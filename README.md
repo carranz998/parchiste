@@ -11,11 +11,9 @@ folder.
 The Makefile wraps every Docker command below. Run `make` to list them.
 
 ```
-make run                                   # default 4-player board
-make run ARGS="--players 15"               # options for the program go in ARGS
-make json ARGS="--players 6"               # the whole board as JSON
-make safe-start                            # the 9-square-hallway preset
 make config CONFIG=my-board.json           # your own config file
+make run                                   # default board_parameters.json
+make run ARGS="--json"
 make test                                  # tests on your current code
 make check                                 # formatting, Clippy and tests
 make shell                                 # a shell with Rust and Cargo
@@ -37,10 +35,8 @@ docker build -t parchis-board .
 Then run it. Anything after the image name is passed to the program:
 
 ```
-docker run --rm parchis-board                              # default 4-player board
-docker run --rm parchis-board --safe-start                 # the safe-start preset
-docker run --rm parchis-board --players 15                 # change parameters with options
-docker run --rm parchis-board --players 6 --json           # the whole board as JSON
+docker run --rm -i parchis-board - < my-board.json
+docker run --rm -i parchis-board --json - < my-board.json
 docker run --rm parchis-board --help                       # every option
 ```
 

@@ -4,24 +4,21 @@
 use std::io::Read;
 use std::process::ExitCode;
 
-use parchis_board::{default_players, Board, Config};
+use parchis_board::{Board, Config};
 
 const USAGE: &str = "\
 Usage: parchis-board [CONFIG.json | -] [options]
 
 Builds a Parchís board from its structure parameters and prints a summary.
-With no config file it starts from the default 4-player board; `-` reads
-the config from standard input.
+Specify a config file, or `-` to read the config from standard input.
 
 Options (each overrides the config):
-  --players N           playerCount; the player list is refilled
   --track-length L      track squares per row
   --hallway-length H    hallway squares
   --goal-is-cell B      true or false
   --safe-gaps LIST      safeGapPattern, e.g. 5,5,7
   --safe-anchor D       safeAnchorDistance
   --start-offset S      startOffset, or `entry` for L - 1
-  --safe-start          start from the safe-start preset instead of the default
   --json                print the built board as JSON instead of a summary
   -h, --help            show this help
 
@@ -38,7 +35,6 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Vec<String>) -> Result<ExitCode, String> {
-    let mut config = Config::default();
     let mut json = false;
     let mut overrides: Vec<(String, String)> = Vec::new();
     let mut source: Option<String> = None;
@@ -51,7 +47,6 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 return Ok(ExitCode::SUCCESS);
             }
             "--json" => json = true,
-            "--safe-start" => config = Config::safe_start(),
             flag if flag.starts_with("--") => {
                 let value = it.next().ok_or_else(|| format!("{flag} needs a value"))?;
                 overrides.push((flag.to_string(), value));
@@ -64,7 +59,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         }
     }
 
-    if let Some(path) = source {
+    let mut config = if let Some(path) = source {
         let text = if path == "-" {
             let mut buf = String::new();
             std::io::stdin()
@@ -74,8 +69,10 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         } else {
             std::fs::read_to_string(&path).map_err(|e| format!("reading {path}: {e}"))?
         };
-        config = Config::from_json(&text).map_err(|e| format!("config {path}: {e}"))?;
-    }
+        Config::from_json(&text).map_err(|e| format!("config {path}: {e}"))?
+    } else {
+        return Err("a config file or '-' on standard input is required".into());
+    };
     for (flag, value) in &overrides {
         apply(&mut config, flag, value)?;
     }
@@ -108,10 +105,6 @@ fn apply(config: &mut Config, flag: &str, value: &str) -> Result<(), String> {
     };
     let b = &mut config.board;
     match flag {
-        "--players" => {
-            b.player_count = number()?;
-            b.players = default_players(b.player_count);
-        }
         "--track-length" => b.track_length = number()?,
         "--hallway-length" => b.hallway_length = number()?,
         "--goal-is-cell" => {

@@ -13,7 +13,6 @@ RUN mkdir src \
  && cargo build --release --locked \
  && rm -rf src
 COPY src ./src
-COPY configs ./configs
 RUN touch src/lib.rs src/main.rs \
  && cargo test --release --locked \
  && cargo build --release --locked
@@ -24,10 +23,9 @@ FROM toolchain AS dev
 ENV CARGO_TARGET_DIR=/target
 CMD ["bash"]
 
-# Default image: just the program and the sample configs.
+# Runtime image: just the program.
 FROM debian:trixie-slim AS runtime
 WORKDIR /app
 COPY --from=build /app/target/release/parchis-board /usr/local/bin/parchis-board
-COPY configs ./configs
 USER nobody
 ENTRYPOINT ["parchis-board"]

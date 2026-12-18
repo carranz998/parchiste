@@ -5,18 +5,12 @@
 //! player's hallway and goal. This crate builds that model from the structure
 //! parameters and validates it.
 //!
-//! ```
-//! use parchis_board::{Board, Config};
-//!
-//! let board = Board::build(&Config::default()).unwrap();
-//! assert_eq!(board.total_track_squares(), 68);
-//! assert_eq!(board.safe_offsets(), &[4, 9, 14]);
-//! ```
+//! Load a fully specified [`Config`] from JSON and build the board.
 
 mod board;
 mod config;
 mod error;
 
 pub use board::{Board, HallwayCell, Player, Position, TrackSquare};
-pub use config::{default_players, BoardConfig, Config, Constraints, PlayerConfig};
+pub use config::{BoardConfig, Config, Constraints, PlayerConfig};
 pub use error::BoardError;

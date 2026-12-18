@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
-use crate::config::{default_players, Config, PlayerConfig};
+use crate::config::{Config, PlayerConfig};
 use crate::error::BoardError;
 
 /// One player's row: who they are and where they start and leave the track.
@@ -88,11 +88,7 @@ impl Board {
                 max: c.max_players,
             });
         }
-        let players_cfg: Vec<PlayerConfig> = if b.players.is_empty() {
-            default_players(n)
-        } else {
-            b.players.clone()
-        };
+        let players_cfg: Vec<PlayerConfig> = b.players.clone();
         if players_cfg.len() != n {
             errors.push(BoardError::PlayerListLength {
                 expected: n,
@@ -405,12 +401,38 @@ fn generate_safe_offsets(l: usize, g: usize, pattern: &[usize], anchor: usize) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{default_players, Config};
+    use crate::config::{Config, Constraints, PlayerConfig};
+
+    fn test_players(n: usize) -> Vec<PlayerConfig> {
+        (0..n).map(|i| PlayerConfig { id: format!("p{}", i + 1), name: format!("Player {}", i + 1) }).collect()
+    }
+
+    fn test_config() -> Config {
+        Config {
+            board: crate::config::BoardConfig {
+                player_count: 4,
+                track_length: 17,
+                hallway_length: 7,
+                goal_is_cell: true,
+                safe_gap_pattern: vec![5, 5, 7],
+                safe_anchor_distance: 10,
+                start_offset: None,
+                players: test_players(4),
+            },
+            constraints: Constraints {
+                min_players: 2,
+                max_players: 15,
+                allowed_safe_gaps: vec![5, 7],
+                required_safe_distances: vec![10, 20],
+                start_must_be_safe: false,
+            },
+        }
+    }
 
     fn with_players(n: usize) -> Config {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.player_count = n;
-        c.board.players = default_players(n);
+        c.board.players = test_players(n);
         c
     }
 
@@ -419,8 +441,8 @@ mod tests {
     }
 
     #[test]
-    fn default_board_matches_the_design() {
-        let b = Board::build(&Config::default()).unwrap();
+    fn explicit_board_matches_the_design() {
+        let b = Board::build(&test_config()).unwrap();
         assert_eq!(b.total_track_squares(), 68);
         assert_eq!(b.safe_offsets(), &[4, 9, 14]);
         assert_eq!(b.steps_to_goal(), 8);
@@ -436,8 +458,8 @@ mod tests {
     }
 
     #[test]
-    fn safe_start_preset() {
-        let b = Board::build(&Config::safe_start()).unwrap();
+    fn custom_safe_start_configuration() {
+        let b = Board::build(&{ let mut c = test_config(); c.board.hallway_length = 9; c.constraints.start_must_be_safe = true; c }).unwrap();
         assert_eq!(b.safe_offsets(), &[6, 11, 16]);
         assert_eq!(b.trip_length(), 78);
         assert!(b.is_safe(b.players()[0].start));
@@ -503,7 +525,7 @@ mod tests {
 
     #[test]
     fn grid_cells() {
-        let b = Board::build(&Config::default()).unwrap();
+        let b = Board::build(&test_config()).unwrap();
         assert_eq!(b.grid_cell(Position::Track { index: 16 }), (0, 16));
         assert_eq!(b.grid_cell(Position::Track { index: 17 }), (1, 0));
         assert_eq!(
@@ -518,7 +540,7 @@ mod tests {
 
     #[test]
     fn goal_as_last_hallway_square() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.goal_is_cell = false;
         c.board.hallway_length = 8;
         let b = Board::build(&c).unwrap();
@@ -529,7 +551,7 @@ mod tests {
 
     #[test]
     fn start_before_entry_adds_the_rest_of_the_row() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.start_offset = Some(4);
         let b = Board::build(&c).unwrap();
         assert_eq!(b.trip_length(), 68 + 12 + 8);
@@ -538,23 +560,21 @@ mod tests {
 
     #[test]
     fn longer_rows_repeat_the_pattern() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.track_length = 34;
         let b = Board::build(&c).unwrap();
         assert_eq!(b.safe_offsets(), &[4, 9, 14, 21, 26, 31]);
     }
 
     #[test]
-    fn default_config_file_matches_the_code() {
-        let c = Config::from_json(include_str!("../configs/default.json")).unwrap();
-        assert_eq!(c, Config::default());
-        assert_eq!(Config::safe_start().board.hallway_length, 9);
-        assert!(Config::safe_start().constraints.start_must_be_safe);
+    fn explicit_test_config_round_trips_through_json() {
+        let text = serde_json::to_string(&test_config()).unwrap();
+        assert_eq!(Config::from_json(&text).unwrap(), test_config());
     }
 
     #[test]
     fn rejects_gaps_outside_the_allowed_set() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.safe_gap_pattern = vec![6, 5, 6];
         assert!(errors_of(&c).contains(&BoardError::GapNotAllowed {
             gap: 6,
@@ -564,7 +584,7 @@ mod tests {
 
     #[test]
     fn rejects_a_pattern_that_does_not_tile_the_row() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.safe_gap_pattern = vec![5, 5, 5];
         assert!(errors_of(&c).contains(&BoardError::PatternDoesNotTile {
             sum: 15,
@@ -574,7 +594,7 @@ mod tests {
 
     #[test]
     fn rejects_too_many_players() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.player_count = 16;
         c.board.players.clear();
         let errors = errors_of(&c);
@@ -585,13 +605,13 @@ mod tests {
         }));
         assert!(errors.contains(&BoardError::PlayerListLength {
             expected: 16,
-            found: 15
+            found: 0
         }));
     }
 
     #[test]
     fn rejects_an_anchor_inside_the_hallway() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.safe_anchor_distance = 7;
         assert!(errors_of(&c).contains(&BoardError::AnchorInHallway {
             anchor: 7,
@@ -601,7 +621,7 @@ mod tests {
 
     #[test]
     fn rejects_required_distances_that_miss_the_safe_squares() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.safe_anchor_distance = 11;
         let errors = errors_of(&c);
         assert!(errors.contains(&BoardError::RequiredDistanceNotSafe {
@@ -616,14 +636,14 @@ mod tests {
 
     #[test]
     fn rejects_an_unsafe_start_when_a_safe_one_is_required() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.constraints.start_must_be_safe = true;
         assert_eq!(errors_of(&c), [BoardError::StartNotSafe { offset: 16 }]);
     }
 
     #[test]
     fn rejects_bad_start_and_duplicate_players() {
-        let mut c = Config::default();
+        let mut c = test_config();
         c.board.start_offset = Some(17);
         c.board.players[2].id = "p1".into();
         let errors = errors_of(&c);

@@ -1,17 +1,19 @@
 {
   "board": {
-    "playerCount": 4,
+    "playerCount": 6,
     "trackLength": 17,
-    "hallwayLength": 7,
+    "hallwayLength": 9,
     "goalIsCell": true,
     "safeGapPattern": [5, 5, 7],
     "safeAnchorDistance": 10,
     "startOffset": null,
     "players": [
-      { "id": "p1", "name": "Player 1" },
-      { "id": "p2", "name": "Player 2" },
-      { "id": "p3", "name": "Player 3" },
-      { "id": "p4", "name": "Player 4" }
+      { "id": "red", "name": "Red" },
+      { "id": "blue", "name": "Blue" },
+      { "id": "green", "name": "Green" },
+      { "id": "yellow", "name": "Yellow" },
+      { "id": "purple", "name": "Purple" },
+      { "id": "orange", "name": "Orange" }
     ]
   },
   "constraints": {

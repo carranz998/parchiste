@@ -1,19 +1,19 @@
 # Docker commands for parchis-board. Run `make` to list them.
 #
 # Pass options to the program with ARGS, for example:
-#   make run ARGS="--players 15 --json"
+#   make run ARGS="--json"
 #   make config CONFIG=my-board.json
 
 IMAGE        ?= parchis-board
 DEV_IMAGE    ?= parchis-board-dev
 CARGO_VOLUME ?= parchis-cargo
 ARGS         ?=
-CONFIG       ?= configs/default.json
+CONFIG       ?= configs/board_parameters.json
 
 DEV_RUN = docker run --rm -v "$(CURDIR)":/app -v $(CARGO_VOLUME):/usr/local/cargo/registry
 
 .DEFAULT_GOAL := help
-.PHONY: help build run json safe-start config dev-image test lint fmt fmt-check dev-run shell check clean
+.PHONY: help build run json config dev-image test lint fmt fmt-check dev-run shell check clean
 
 help: ## List the commands
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-11s %s\n", $$1, $$2}'
@@ -24,13 +24,10 @@ build: ## Build the program image (installs Rust, compiles, runs the tests)
 	docker build -t $(IMAGE) .
 
 run: build ## Build the board and print a summary; options go in ARGS
-	docker run --rm $(IMAGE) $(ARGS)
+	docker run --rm -i $(IMAGE) - $(ARGS) < "$(CONFIG)"
 
 json: build ## Print the whole board as JSON; options go in ARGS
-	docker run --rm $(IMAGE) --json $(ARGS)
-
-safe-start: build ## Build the safe-start preset (9-square hallway)
-	docker run --rm $(IMAGE) --safe-start $(ARGS)
+	docker run --rm -i $(IMAGE) --json - $(ARGS) < "$(CONFIG)"
 
 config: build ## Build the board from your own file: CONFIG=path/to/board.json
 	docker run --rm -i $(IMAGE) - $(ARGS) < "$(CONFIG)"
