@@ -54,7 +54,7 @@ COPY --from=ffi /app/target/release/libparchiste.so /usr/lib/
 USER nobody
 ENTRYPOINT ["/opt/parchiste-cli/bin/parchiste-cli"]
 
-# Android NDK stage: cross-compile Rust for x86_64-linux-android (emulator).
+# Android NDK stage: cross-compile Rust for x86_64-linux-android (emulator) and aarch64-linux-android (real phones).
 FROM build AS android-ndk
 RUN apt-get update && apt-get install -y --no-install-recommends wget unzip && rm -rf /var/lib/apt/lists/*
 ENV NDK_VERSION=r27c
@@ -63,11 +63,12 @@ RUN wget -q "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}
  && unzip -q /tmp/ndk.zip -d /opt \
  && mv /opt/android-ndk-${NDK_VERSION} ${ANDROID_NDK_HOME} \
  && rm /tmp/ndk.zip
-RUN rustup target add x86_64-linux-android
+RUN rustup target add x86_64-linux-android aarch64-linux-android
 RUN mkdir -p /app/.cargo \
- && printf '[target.x86_64-linux-android]\nlinker = "%s/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"\n' \
-    "${ANDROID_NDK_HOME}" > /app/.cargo/config.toml
+ && printf '[target.x86_64-linux-android]\nlinker = "%s/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"\n\n[target.aarch64-linux-android]\nlinker = "%s/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"\n' \
+    "${ANDROID_NDK_HOME}" "${ANDROID_NDK_HOME}" > /app/.cargo/config.toml
 RUN cargo build --release --locked --target x86_64-linux-android --lib
+RUN cargo build --release --locked --target aarch64-linux-android --lib
 
 # Android FFI stage: generate Kotlin bindings for the Android library.
 FROM android-ndk AS android-ffi
@@ -95,5 +96,6 @@ WORKDIR /app
 COPY android/ ./
 COPY --from=android-ffi /app/bindings/uniffi/parchiste/ app/src/main/java/uniffi/parchiste/
 COPY --from=android-ndk /app/target/x86_64-linux-android/release/libparchiste.so app/src/main/jniLibs/x86_64/libparchiste.so
+COPY --from=android-ndk /app/target/aarch64-linux-android/release/libparchiste.so app/src/main/jniLibs/arm64-v8a/libparchiste.so
 COPY configs/board_parameters.json app/src/main/assets/board_parameters.json
 RUN gradle assembleDebug --no-daemon
