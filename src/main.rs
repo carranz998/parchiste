@@ -24,17 +24,13 @@ Options (each overrides the config):
 
 Exit codes: 0 built, 1 the parameters break a rule, 2 bad arguments or config.";
 
-fn main() -> ExitCode {
-    match run(std::env::args().skip(1).collect()) {
-        Ok(code) => code,
-        Err(message) => {
-            eprintln!("error: {message}\n\n{USAGE}");
-            ExitCode::from(2)
-        }
-    }
+struct CliArgs {
+    source: Option<String>,
+    json: bool,
+    overrides: Vec<(String, String)>,
 }
 
-fn run(args: Vec<String>) -> Result<ExitCode, String> {
+fn parse_args(args: Vec<String>) -> Result<Option<CliArgs>, String> {
     let mut json = false;
     let mut overrides: Vec<(String, String)> = Vec::new();
     let mut source: Option<String> = None;
@@ -44,7 +40,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         match arg.as_str() {
             "-h" | "--help" => {
                 println!("{USAGE}");
-                return Ok(ExitCode::SUCCESS);
+                return Ok(None);
             }
             "--json" => json = true,
             flag if flag.starts_with("--") => {
@@ -59,27 +55,52 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         }
     }
 
-    let mut config = if let Some(path) = source {
-        let text = if path == "-" {
-            let mut buf = String::new();
-            std::io::stdin()
-                .read_to_string(&mut buf)
-                .map_err(|e| format!("reading stdin: {e}"))?;
-            buf
-        } else {
-            std::fs::read_to_string(&path).map_err(|e| format!("reading {path}: {e}"))?
-        };
-        Config::from_json(&text).map_err(|e| format!("config {path}: {e}"))?
+    Ok(Some(CliArgs {
+        source,
+        json,
+        overrides,
+    }))
+}
+
+fn load_config(source: Option<String>, overrides: &[(String, String)]) -> Result<Config, String> {
+    let path = source.ok_or("a config file or '-' on standard input is required")?;
+    let text = if path == "-" {
+        let mut buf = String::new();
+        std::io::stdin()
+            .read_to_string(&mut buf)
+            .map_err(|e| format!("reading stdin: {e}"))?;
+        buf
     } else {
-        return Err("a config file or '-' on standard input is required".into());
+        std::fs::read_to_string(&path).map_err(|e| format!("reading {path}: {e}"))?
     };
-    for (flag, value) in &overrides {
+    let mut config = Config::from_json(&text).map_err(|e| format!("config {path}: {e}"))?;
+    for (flag, value) in overrides {
         apply(&mut config, flag, value)?;
     }
+    Ok(config)
+}
+
+fn main() -> ExitCode {
+    match run(std::env::args().skip(1).collect()) {
+        Ok(code) => code,
+        Err(message) => {
+            eprintln!("error: {message}\n\n{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run(args: Vec<String>) -> Result<ExitCode, String> {
+    let cli = match parse_args(args)? {
+        Some(cli) => cli,
+        None => return Ok(ExitCode::SUCCESS),
+    };
+
+    let config = load_config(cli.source, &cli.overrides)?;
 
     match Board::build(&config) {
         Ok(board) => {
-            if json {
+            if cli.json {
                 let text = serde_json::to_string_pretty(&board).map_err(|e| e.to_string())?;
                 println!("{text}");
             } else {

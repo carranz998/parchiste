@@ -16,167 +16,247 @@ impl Board {
         let (n, l, h) = (b.player_count, b.track_length, b.hallway_length);
         let mut errors = Vec::new();
 
-        // 1. Players.
-        if n < c.min_players || n > c.max_players {
-            errors.push(BoardError::PlayerCountOutOfRange {
-                n,
-                min: c.min_players,
-                max: c.max_players,
-            });
-        }
         let players_cfg: Vec<PlayerConfig> = b.players.clone();
-        if players_cfg.len() != n {
-            errors.push(BoardError::PlayerListLength {
-                expected: n,
-                found: players_cfg.len(),
-            });
-        }
-        let mut ids = HashSet::new();
-        for p in &players_cfg {
-            if !ids.insert(p.id.as_str()) {
-                errors.push(BoardError::DuplicatePlayerId(p.id.clone()));
-            }
-        }
+        errors.extend(validate_players(&players_cfg, n, c.min_players, c.max_players));
 
-        // 2. Lengths, and the gap pattern tiles a row.
-        if l == 0 {
-            errors.push(BoardError::TrackLengthZero);
-        }
-        if h == 0 {
-            errors.push(BoardError::HallwayLengthZero);
-        }
         let pattern = &b.safe_gap_pattern;
-        let pattern_ok = if pattern.is_empty() {
-            errors.push(BoardError::EmptyGapPattern);
-            false
-        } else if pattern.contains(&0) {
-            errors.push(BoardError::ZeroGap);
-            false
-        } else {
-            let sum: usize = pattern.iter().sum();
-            let tiles = l > 0 && l % sum == 0;
-            if !tiles {
-                errors.push(BoardError::PatternDoesNotTile {
-                    sum,
-                    track_length: l,
-                });
-            }
-            tiles
-        };
+        let (len_errors, pattern_ok) = validate_lengths_and_pattern(l, h, pattern);
+        errors.extend(len_errors);
 
-        // 3. Every gap is allowed (the pattern tiles the ring, so row breaks are covered).
-        let mut reported = HashSet::new();
-        for &gap in pattern {
-            if !c.allowed_safe_gaps.contains(&gap) && reported.insert(gap) {
-                errors.push(BoardError::GapNotAllowed {
-                    gap,
-                    allowed: c.allowed_safe_gaps.clone(),
-                });
-            }
-        }
+        errors.extend(validate_gap_constraints(pattern, &c.allowed_safe_gaps));
 
-        // 4. The anchor is on the track.
         let g = h + usize::from(b.goal_is_cell);
-        let anchor = b.safe_anchor_distance;
-        let anchor_ok = anchor >= g;
-        if !anchor_ok {
-            errors.push(BoardError::AnchorInHallway {
-                anchor,
-                steps_to_goal: g,
-            });
-        }
+        let (anchor_errors, anchor_ok) = validate_anchor(b.safe_anchor_distance, g);
+        errors.extend(anchor_errors);
+
         let safe_offsets =
-            (pattern_ok && anchor_ok).then(|| generate_safe_offsets(l, g, pattern, anchor));
+            (pattern_ok && anchor_ok).then(|| generate_safe_offsets(l, g, pattern, b.safe_anchor_distance));
 
-        // 5. Required distances land on safe squares.
-        for &d in &c.required_safe_distances {
-            if d < g {
-                errors.push(BoardError::RequiredDistanceInHallway {
-                    distance: d,
-                    steps_to_goal: g,
-                });
-            } else if let Some(offsets) = &safe_offsets {
-                let offset = offset_at_distance(l, g, d);
-                if !offsets.contains(&offset) {
-                    errors.push(BoardError::RequiredDistanceNotSafe {
-                        distance: d,
-                        offset,
-                    });
-                }
-            }
-        }
+        errors.extend(validate_required_distances(
+            &c.required_safe_distances,
+            g,
+            l,
+            safe_offsets.as_deref(),
+        ));
 
-        // 6. The start is on the row, and safe if required.
         let start_offset = b.start_offset.unwrap_or(l.saturating_sub(1));
-        if l > 0 && start_offset >= l {
-            errors.push(BoardError::StartOffsetOutOfRange {
-                offset: start_offset,
-                track_length: l,
-            });
-        } else if c.start_must_be_safe {
-            if let Some(offsets) = &safe_offsets {
-                if !offsets.contains(&start_offset) {
-                    errors.push(BoardError::StartNotSafe {
-                        offset: start_offset,
-                    });
-                }
-            }
-        }
+        errors.extend(validate_start_offset(
+            start_offset,
+            l,
+            c.start_must_be_safe,
+            safe_offsets.as_deref(),
+        ));
 
         if !errors.is_empty() {
             return Err(errors);
         }
         let safe_offsets = safe_offsets.expect("validated above");
 
-        let players = players_cfg
-            .into_iter()
-            .enumerate()
-            .map(|(row, p)| Player {
-                index: row,
-                id: p.id,
-                name: p.name,
-                start: row * l + start_offset,
-                entry: row * l + l - 1,
-            })
-            .collect();
-        let track = (0..n * l)
-            .map(|index| {
-                let (row, column) = (index / l, index % l);
-                TrackSquare {
-                    index,
-                    row,
-                    column,
-                    safe: safe_offsets.contains(&column),
-                    start_of: (column == start_offset).then_some(row),
-                    entry_of: (column == l - 1).then_some(row),
-                }
-            })
-            .collect();
-        let hallways = (0..n)
-            .map(|owner| {
-                (1..=g)
-                    .map(|step| HallwayCell {
-                        owner,
-                        step,
-                        is_goal: step == g,
-                        column: l + step - 1,
-                    })
-                    .collect()
-            })
-            .collect();
-
-        Ok(Self {
-            player_count: n,
-            track_length: l,
-            hallway_length: h,
-            goal_is_cell: b.goal_is_cell,
-            steps_to_goal: g,
-            safe_offsets,
+        Ok(construct_board(
+            players_cfg,
+            n,
+            l,
+            h,
+            b.goal_is_cell,
+            g,
+            &safe_offsets,
             start_offset,
-            players,
-            track,
-            hallways,
+        ))
+    }
+}
+
+fn validate_players(
+    players_cfg: &[PlayerConfig],
+    n: usize,
+    min: usize,
+    max: usize,
+) -> Vec<BoardError> {
+    let mut errors = Vec::new();
+    if n < min || n > max {
+        errors.push(BoardError::PlayerCountOutOfRange { n, min, max });
+    }
+    if players_cfg.len() != n {
+        errors.push(BoardError::PlayerListLength {
+            expected: n,
+            found: players_cfg.len(),
+        });
+    }
+    let mut ids = HashSet::new();
+    for p in players_cfg {
+        if !ids.insert(p.id.as_str()) {
+            errors.push(BoardError::DuplicatePlayerId(p.id.clone()));
+        }
+    }
+    errors
+}
+
+fn validate_lengths_and_pattern(
+    track_length: usize,
+    hallway_length: usize,
+    pattern: &[usize],
+) -> (Vec<BoardError>, bool) {
+    let mut errors = Vec::new();
+    if track_length == 0 {
+        errors.push(BoardError::TrackLengthZero);
+    }
+    if hallway_length == 0 {
+        errors.push(BoardError::HallwayLengthZero);
+    }
+    let pattern_ok = if pattern.is_empty() {
+        errors.push(BoardError::EmptyGapPattern);
+        false
+    } else if pattern.contains(&0) {
+        errors.push(BoardError::ZeroGap);
+        false
+    } else {
+        let sum: usize = pattern.iter().sum();
+        let tiles = track_length > 0 && track_length.is_multiple_of(sum);
+        if !tiles {
+            errors.push(BoardError::PatternDoesNotTile {
+                sum,
+                track_length,
+            });
+        }
+        tiles
+    };
+    (errors, pattern_ok)
+}
+
+fn validate_gap_constraints(pattern: &[usize], allowed: &[usize]) -> Vec<BoardError> {
+    let mut errors = Vec::new();
+    let mut reported = HashSet::new();
+    for &gap in pattern {
+        if !allowed.contains(&gap) && reported.insert(gap) {
+            errors.push(BoardError::GapNotAllowed {
+                gap,
+                allowed: allowed.to_vec(),
+            });
+        }
+    }
+    errors
+}
+
+fn validate_anchor(anchor: usize, steps_to_goal: usize) -> (Vec<BoardError>, bool) {
+    let mut errors = Vec::new();
+    let anchor_ok = anchor >= steps_to_goal;
+    if !anchor_ok {
+        errors.push(BoardError::AnchorInHallway {
+            anchor,
+            steps_to_goal,
+        });
+    }
+    (errors, anchor_ok)
+}
+
+fn validate_required_distances(
+    required: &[usize],
+    steps_to_goal: usize,
+    track_length: usize,
+    safe_offsets: Option<&[usize]>,
+) -> Vec<BoardError> {
+    let mut errors = Vec::new();
+    for &d in required {
+        if d < steps_to_goal {
+            errors.push(BoardError::RequiredDistanceInHallway {
+                distance: d,
+                steps_to_goal,
+            });
+        } else if let Some(offsets) = safe_offsets {
+            let offset = offset_at_distance(track_length, steps_to_goal, d);
+            if !offsets.contains(&offset) {
+                errors.push(BoardError::RequiredDistanceNotSafe {
+                    distance: d,
+                    offset,
+                });
+            }
+        }
+    }
+    errors
+}
+
+fn validate_start_offset(
+    start_offset: usize,
+    track_length: usize,
+    start_must_be_safe: bool,
+    safe_offsets: Option<&[usize]>,
+) -> Vec<BoardError> {
+    let mut errors = Vec::new();
+    if track_length > 0 && start_offset >= track_length {
+        errors.push(BoardError::StartOffsetOutOfRange {
+            offset: start_offset,
+            track_length,
+        });
+    } else if start_must_be_safe {
+        if let Some(offsets) = safe_offsets {
+            if !offsets.contains(&start_offset) {
+                errors.push(BoardError::StartNotSafe {
+                    offset: start_offset,
+                });
+            }
+        }
+    }
+    errors
+}
+
+#[allow(clippy::too_many_arguments)]
+fn construct_board(
+    players_cfg: Vec<PlayerConfig>,
+    n: usize,
+    l: usize,
+    h: usize,
+    goal_is_cell: bool,
+    g: usize,
+    safe_offsets: &[usize],
+    start_offset: usize,
+) -> Board {
+    let players = players_cfg
+        .into_iter()
+        .enumerate()
+        .map(|(row, p)| Player {
+            index: row,
+            id: p.id,
+            name: p.name,
+            start: row * l + start_offset,
+            entry: row * l + l - 1,
         })
+        .collect();
+    let track = (0..n * l)
+        .map(|index| {
+            let (row, column) = (index / l, index % l);
+            TrackSquare {
+                index,
+                row,
+                column,
+                safe: safe_offsets.contains(&column),
+                start_of: (column == start_offset).then_some(row),
+                entry_of: (column == l - 1).then_some(row),
+            }
+        })
+        .collect();
+    let hallways = (0..n)
+        .map(|owner| {
+            (1..=g)
+                .map(|step| HallwayCell {
+                    owner,
+                    step,
+                    is_goal: step == g,
+                    column: l + step - 1,
+                })
+                .collect()
+        })
+        .collect();
+
+    Board {
+        player_count: n,
+        track_length: l,
+        hallway_length: h,
+        goal_is_cell,
+        steps_to_goal: g,
+        safe_offsets: safe_offsets.to_vec(),
+        start_offset,
+        players,
+        track,
+        hallways,
     }
 }
 
