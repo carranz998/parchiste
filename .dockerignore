@@ -1,3 +1,5 @@
 target
 *.zip
 .git
+android/.gradle
+android/app/build

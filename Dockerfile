@@ -53,3 +53,47 @@ COPY --from=kotlin /app/build/install/parchiste-cli/ /opt/parchiste-cli/
 COPY --from=ffi /app/target/release/libparchiste.so /usr/lib/
 USER nobody
 ENTRYPOINT ["/opt/parchiste-cli/bin/parchiste-cli"]
+
+# Android NDK stage: cross-compile Rust for x86_64-linux-android (emulator).
+FROM build AS android-ndk
+RUN apt-get update && apt-get install -y --no-install-recommends wget unzip && rm -rf /var/lib/apt/lists/*
+ENV NDK_VERSION=r27c
+ENV ANDROID_NDK_HOME=/opt/android-ndk
+RUN wget -q "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip" -O /tmp/ndk.zip \
+ && unzip -q /tmp/ndk.zip -d /opt \
+ && mv /opt/android-ndk-${NDK_VERSION} ${ANDROID_NDK_HOME} \
+ && rm /tmp/ndk.zip
+RUN rustup target add x86_64-linux-android
+RUN mkdir -p /app/.cargo \
+ && printf '[target.x86_64-linux-android]\nlinker = "%s/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"\n' \
+    "${ANDROID_NDK_HOME}" > /app/.cargo/config.toml
+RUN cargo build --release --locked --target x86_64-linux-android --lib
+
+# Android FFI stage: generate Kotlin bindings for the Android library.
+FROM android-ndk AS android-ffi
+RUN cargo build --release --locked --features bindgen
+RUN ./target/release/uniffi-bindgen generate \
+    --library target/x86_64-linux-android/release/libparchiste.so \
+    --language kotlin \
+    --out-dir /app/bindings
+
+# Android APK stage: build the debug APK with Gradle.
+FROM gradle:8-jdk21 AS android-apk
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends wget unzip && rm -rf /var/lib/apt/lists/*
+ENV ANDROID_HOME=/opt/android-sdk
+ENV CMDLINE_TOOLS_VERSION=11076708
+RUN mkdir -p ${ANDROID_HOME}/cmdline-tools \
+ && wget -q "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip" -O /tmp/cmdtools.zip \
+ && unzip -q /tmp/cmdtools.zip -d ${ANDROID_HOME}/cmdline-tools \
+ && mv ${ANDROID_HOME}/cmdline-tools/cmdline-tools ${ANDROID_HOME}/cmdline-tools/latest \
+ && rm /tmp/cmdtools.zip
+RUN yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1
+RUN ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager \
+    "platforms;android-35" "build-tools;35.0.0"
+WORKDIR /app
+COPY android/ ./
+COPY --from=android-ffi /app/bindings/uniffi/parchiste/ app/src/main/java/uniffi/parchiste/
+COPY --from=android-ndk /app/target/x86_64-linux-android/release/libparchiste.so app/src/main/jniLibs/x86_64/libparchiste.so
+COPY configs/board_parameters.json app/src/main/assets/board_parameters.json
+RUN gradle assembleDebug --no-daemon

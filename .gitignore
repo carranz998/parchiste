@@ -1,0 +1,6 @@
+target/
+kotlin/.gradle/
+kotlin/build/
+android/.gradle/
+android/app/build/
+parchiste-debug.apk
