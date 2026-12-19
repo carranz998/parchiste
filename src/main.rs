@@ -104,7 +104,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 let text = serde_json::to_string_pretty(&board).map_err(|e| e.to_string())?;
                 println!("{text}");
             } else {
-                print_summary(&board);
+                print!("{}", board.summary());
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -153,60 +153,3 @@ fn apply(config: &mut Config, flag: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn print_summary(b: &Board) {
-    let (l, g) = (b.track_length(), b.steps_to_goal());
-    let (rows, cols) = b.grid_size();
-    let hallway = if b.goal_is_cell() {
-        format!("hallway {} + goal", b.hallway_length())
-    } else {
-        format!(
-            "hallway {}, the last square is the goal",
-            b.hallway_length()
-        )
-    };
-    let offsets: Vec<String> = b.safe_offsets().iter().map(usize::to_string).collect();
-    let to_go: Vec<String> = b
-        .safe_offsets()
-        .iter()
-        .map(|o| (g + l - 1 - o).to_string())
-        .collect();
-    let start = b.start_offset();
-
-    println!(
-        "Board: {} players, {} track squares ({l} per row), {} safe",
-        b.player_count(),
-        b.total_track_squares(),
-        b.safe_square_count()
-    );
-    println!("Grid: {rows} rows × {cols} columns (track {l} + {hallway})");
-    println!("Entry to goal: {g} steps");
-    println!(
-        "Safe squares per row: {} ({} to go)",
-        offsets.join(", "),
-        to_go.join(", ")
-    );
-    println!(
-        "Start: square {start} of each row{}; {}",
-        if start == l - 1 { " (the entry)" } else { "" },
-        if b.safe_offsets().contains(&start) {
-            "safe"
-        } else {
-            "not safe"
-        }
-    );
-    println!("Trip from start to goal: {} steps", b.trip_length());
-    println!();
-    println!(
-        "{:>3}  {:<8}  {:>5}  {:>5}",
-        "Row", "Player", "Start", "Entry"
-    );
-    for p in b.players() {
-        println!(
-            "{:>3}  {:<8}  {:>5}  {:>5}",
-            p.index + 1,
-            p.name,
-            p.start,
-            p.entry
-        );
-    }
-}

@@ -7,10 +7,14 @@
 //!
 //! Load a fully specified [`Config`] from JSON and build the board.
 
+uniffi::setup_scaffolding!();
+
 mod board;
 mod config;
 mod error;
+mod ffi;
 
 pub use board::{Board, HallwayCell, Player, Position, TrackSquare};
 pub use config::{BoardConfig, Config, Constraints, PlayerConfig};
 pub use error::BoardError;
+pub use ffi::build_board_summary;

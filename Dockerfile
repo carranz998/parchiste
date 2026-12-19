@@ -13,6 +13,7 @@ RUN mkdir src \
  && cargo build --release --locked \
  && rm -rf src
 COPY src ./src
+COPY uniffi-bindgen.rs ./
 RUN touch src/lib.rs src/main.rs \
  && cargo test --release --locked \
  && cargo build --release --locked
@@ -29,3 +30,26 @@ WORKDIR /app
 COPY --from=build /app/target/release/parchiste /usr/local/bin/parchiste
 USER nobody
 ENTRYPOINT ["parchiste"]
+
+# FFI stage: build uniffi-bindgen and generate Kotlin bindings.
+FROM build AS ffi
+RUN cargo build --release --locked --features bindgen
+RUN ./target/release/uniffi-bindgen generate \
+    --library target/release/libparchiste.so \
+    --language kotlin \
+    --out-dir /app/bindings
+
+# Kotlin stage: compile the Kotlin application.
+FROM gradle:8-jdk21 AS kotlin
+WORKDIR /app
+COPY kotlin/ ./
+COPY --from=ffi /app/bindings/uniffi/parchiste/ src/main/kotlin/uniffi/parchiste/
+COPY --from=ffi /app/target/release/libparchiste.so /usr/lib/
+RUN gradle installDist --no-daemon
+
+# Kotlin runtime: just the Kotlin app + native library.
+FROM eclipse-temurin:21-jre AS kotlin-rt
+COPY --from=kotlin /app/build/install/parchiste-cli/ /opt/parchiste-cli/
+COPY --from=ffi /app/target/release/libparchiste.so /usr/lib/
+USER nobody
+ENTRYPOINT ["/opt/parchiste-cli/bin/parchiste-cli"]
