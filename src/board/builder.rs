@@ -17,7 +17,12 @@ impl Board {
         let mut errors = Vec::new();
 
         let players_cfg: Vec<PlayerConfig> = b.players.clone();
-        errors.extend(validate_players(&players_cfg, n, c.min_players, c.max_players));
+        errors.extend(validate_players(
+            &players_cfg,
+            n,
+            c.min_players,
+            c.max_players,
+        ));
 
         let pattern = &b.safe_gap_pattern;
         let (len_errors, pattern_ok) = validate_lengths_and_pattern(l, h, pattern);
@@ -29,8 +34,8 @@ impl Board {
         let (anchor_errors, anchor_ok) = validate_anchor(b.safe_anchor_distance, g);
         errors.extend(anchor_errors);
 
-        let safe_offsets =
-            (pattern_ok && anchor_ok).then(|| generate_safe_offsets(l, g, pattern, b.safe_anchor_distance));
+        let safe_offsets = (pattern_ok && anchor_ok)
+            .then(|| generate_safe_offsets(l, g, pattern, b.safe_anchor_distance));
 
         errors.extend(validate_required_distances(
             &c.required_safe_distances,
@@ -112,10 +117,7 @@ fn validate_lengths_and_pattern(
         let sum: usize = pattern.iter().sum();
         let tiles = track_length > 0 && track_length.is_multiple_of(sum);
         if !tiles {
-            errors.push(BoardError::PatternDoesNotTile {
-                sum,
-                track_length,
-            });
+            errors.push(BoardError::PatternDoesNotTile { sum, track_length });
         }
         tiles
     };

@@ -3,6 +3,7 @@ name = "parchiste"
 version = "0.1.0"
 edition = "2021"
 description = "Builds a Parchís board for N players from its structure parameters"
+default-run = "parchiste"
 
 [lib]
 name = "parchiste"

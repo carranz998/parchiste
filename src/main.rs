@@ -4,7 +4,7 @@
 use std::io::Read;
 use std::process::ExitCode;
 
-use parchiste::{Board, Config};
+use parchiste::{describe_build_errors, Board, Config};
 
 const USAGE: &str = "\
 Usage: parchiste [CONFIG.json | -] [options]
@@ -109,10 +109,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Err(errors) => {
-            eprintln!("The board can't be built:");
-            for e in errors {
-                eprintln!("  - {e}");
-            }
+            eprintln!("{}", describe_build_errors(&errors));
             Ok(ExitCode::from(1))
         }
     }
@@ -152,4 +149,3 @@ fn apply(config: &mut Config, flag: &str, value: &str) -> Result<(), String> {
     }
     Ok(())
 }
-

@@ -118,7 +118,11 @@ impl Board {
             self.safe_square_count()
         )
         .unwrap();
-        writeln!(out, "Grid: {rows} rows \u{00d7} {cols} columns (track {l} + {hallway})").unwrap();
+        writeln!(
+            out,
+            "Grid: {rows} rows \u{00d7} {cols} columns (track {l} + {hallway})"
+        )
+        .unwrap();
         writeln!(out, "Entry to goal: {g} steps").unwrap();
         writeln!(
             out,

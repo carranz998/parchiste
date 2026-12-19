@@ -3,7 +3,12 @@ use crate::config::{Config, Constraints, PlayerConfig};
 use crate::error::BoardError;
 
 fn test_players(n: usize) -> Vec<PlayerConfig> {
-    (0..n).map(|i| PlayerConfig { id: format!("p{}", i + 1), name: format!("Player {}", i + 1) }).collect()
+    (0..n)
+        .map(|i| PlayerConfig {
+            id: format!("p{}", i + 1),
+            name: format!("Player {}", i + 1),
+        })
+        .collect()
 }
 
 fn test_config() -> Config {
@@ -58,7 +63,13 @@ fn explicit_board_matches_the_design() {
 
 #[test]
 fn custom_safe_start_configuration() {
-    let b = Board::build(&{ let mut c = test_config(); c.board.hallway_length = 9; c.constraints.start_must_be_safe = true; c }).unwrap();
+    let b = Board::build(&{
+        let mut c = test_config();
+        c.board.hallway_length = 9;
+        c.constraints.start_must_be_safe = true;
+        c
+    })
+    .unwrap();
     assert_eq!(b.safe_offsets(), &[6, 11, 16]);
     assert_eq!(b.trip_length(), 78);
     assert!(b.is_safe(b.players()[0].start));

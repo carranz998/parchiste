@@ -94,3 +94,12 @@ impl fmt::Display for BoardError {
 }
 
 impl std::error::Error for BoardError {}
+
+/// Formats the reasons a board can't be built, one per line.
+pub fn describe_build_errors(errors: &[BoardError]) -> String {
+    let mut text = String::from("The board can't be built:");
+    for e in errors {
+        text.push_str(&format!("\n  - {e}"));
+    }
+    text
+}

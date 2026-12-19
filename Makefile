@@ -13,7 +13,7 @@ CONFIG       ?= configs/board_parameters.json
 DEV_RUN = docker run --rm -v "$(CURDIR)":/app -v $(CARGO_VOLUME):/usr/local/cargo/registry
 
 .DEFAULT_GOAL := help
-.PHONY: help build run json config dev-image test lint fmt fmt-check dev-run shell check kotlin-build kotlin-run android-build android-apk clean
+.PHONY: help build run json config dev-image test lint fmt fmt-check dev-run shell check android-build android-apk clean
 
 help: ## List the commands
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-11s %s\n", $$1, $$2}'
@@ -57,14 +57,6 @@ shell: dev-image ## Open a shell in the development image
 
 check: fmt-check lint test ## Formatting, Clippy and tests together
 
-## Kotlin image
-
-kotlin-build: ## Build the Kotlin CLI image (Rust + UniFFI + Kotlin, all in Docker)
-	docker build --target kotlin-rt -t $(IMAGE)-kotlin .
-
-kotlin-run: kotlin-build ## Build the board from Kotlin; uses CONFIG
-	docker run --rm -v "$(CURDIR)/$(CONFIG)":/config.json:ro $(IMAGE)-kotlin /config.json
-
 ## Android image
 
 android-build: ## Build the Android APK image (Rust + NDK + Gradle, all in Docker)
@@ -78,6 +70,6 @@ android-apk: android-build ## Build and extract the debug APK to ./parchiste-deb
 ## Cleanup
 
 clean: ## Remove all images and the downloaded-crates volume
-	-docker rmi $(IMAGE) $(DEV_IMAGE) $(IMAGE)-kotlin $(IMAGE)-android
+	-docker rmi $(IMAGE) $(DEV_IMAGE) $(IMAGE)-android
 	-docker volume rm $(CARGO_VOLUME)
 	-rm -f parchiste-debug.apk
