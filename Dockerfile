@@ -75,4 +75,4 @@ COPY --from=android-ffi /app/bindings/uniffi/parchiste/ app/src/main/java/uniffi
 COPY --from=android-ndk /app/target/x86_64-linux-android/release/libparchiste.so app/src/main/jniLibs/x86_64/libparchiste.so
 COPY --from=android-ndk /app/target/aarch64-linux-android/release/libparchiste.so app/src/main/jniLibs/arm64-v8a/libparchiste.so
 COPY configs/board_parameters.json app/src/main/assets/board_parameters.json
-RUN gradle assembleDebug --no-daemon
+RUN gradle assembleDebug --no-daemon --stacktrace

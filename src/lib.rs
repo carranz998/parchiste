@@ -17,4 +17,4 @@ mod ffi;
 pub use board::{Board, HallwayCell, Player, Position, TrackSquare};
 pub use config::{BoardConfig, Config, Constraints, PlayerConfig};
 pub use error::{describe_build_errors, BoardError};
-pub use ffi::build_board_json;
+pub use ffi::build_board;

@@ -12,8 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.parchiste.android.model.Player
 import com.parchiste.android.ui.theme.playerColor
+import uniffi.parchiste.Player
 
 @Composable
 fun BoardLegend(players: List<Player>, modifier: Modifier = Modifier) {

@@ -17,6 +17,7 @@ make run ARGS="--json"
 make test                                  # tests on your current code
 make check                                 # formatting, Clippy and tests
 make shell                                 # a shell with Rust and Cargo
+make android-apk                           # build the Android app into parchiste-debug.apk
 make clean                                 # remove the images and the cache volume
 ```
 
@@ -49,6 +50,29 @@ docker run --rm -i parchiste - < my-board.json
 Exit codes: 0 the board was built, 1 the parameters break a rule (the program
 lists which), 2 a bad option or config file.
 
+## Build the Android app
+
+```
+make android-apk
+```
+
+This builds the Rust library for Android phones (arm64) and the emulator
+(x86_64), generates its Kotlin bindings, and builds a debug APK with Gradle, all
+in Docker. The APK is copied to `parchiste-debug.apk` in this folder. The first
+build downloads the Android NDK and SDK, so it takes a while.
+
+Without make, build the image and copy the APK out of it:
+
+```
+docker build --target android-apk -t parchiste-android .
+docker create --name parchiste-apk-tmp parchiste-android true
+docker cp parchiste-apk-tmp:/app/app/build/outputs/apk/debug/app-debug.apk ./parchiste-debug.apk
+docker rm parchiste-apk-tmp
+```
+
+To install it on a connected phone or a running emulator, use `adb` from the
+Android SDK platform-tools: `adb install -r parchiste-debug.apk`.
+
 ## Work on the code
 
 The `dev` image has Rust, Cargo, Clippy and rustfmt. Mount this folder into it
@@ -57,7 +81,7 @@ and run Cargo there:
 ```
 docker build --target dev -t parchiste-dev .
 docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev cargo test
-docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev cargo run -- --players 8
+docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev cargo run -- configs/board_parameters.json --hallway-length 7
 docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev
 ```
 

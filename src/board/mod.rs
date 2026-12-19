@@ -12,7 +12,7 @@ use serde::Serialize;
 pub use model::{HallwayCell, Player, Position, TrackSquare};
 
 /// A built, validated board. Every field is derived from a [`Config`].
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, uniffi::Record)]
 #[serde(rename_all = "camelCase")]
 pub struct Board {
     player_count: usize,

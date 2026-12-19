@@ -11,8 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
-import com.parchiste.android.model.Board
 import com.parchiste.android.ui.theme.playerColor
+import uniffi.parchiste.Board
 
 private val RegularFill = Color(0xFFEEEEEE)
 private val RegularBorder = Color(0xFFBDBDBD)
