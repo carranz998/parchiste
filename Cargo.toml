@@ -1,15 +1,15 @@
 [package]
-name = "parchis-board"
+name = "parchiste"
 version = "0.1.0"
 edition = "2021"
 description = "Builds a Parchís board for N players from its structure parameters"
 
 [lib]
-name = "parchis_board"
+name = "parchiste"
 path = "src/lib.rs"
 
 [[bin]]
-name = "parchis-board"
+name = "parchiste"
 path = "src/main.rs"
 
 [dependencies]

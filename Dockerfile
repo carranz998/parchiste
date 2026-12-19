@@ -26,6 +26,6 @@ CMD ["bash"]
 # Runtime image: just the program.
 FROM debian:trixie-slim AS runtime
 WORKDIR /app
-COPY --from=build /app/target/release/parchis-board /usr/local/bin/parchis-board
+COPY --from=build /app/target/release/parchiste /usr/local/bin/parchiste
 USER nobody
-ENTRYPOINT ["parchis-board"]
+ENTRYPOINT ["parchiste"]

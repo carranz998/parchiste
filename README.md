@@ -1,4 +1,4 @@
-# parchis-board
+# parchiste
 
 Builds a Parchís board for N players from its structure parameters and checks
 it against the design rules.
@@ -29,21 +29,21 @@ Build the image once. This installs Rust, compiles the program and runs the
 tests; the build fails if any test fails.
 
 ```
-docker build -t parchis-board .
+docker build -t parchiste .
 ```
 
 Then run it. Anything after the image name is passed to the program:
 
 ```
-docker run --rm -i parchis-board - < my-board.json
-docker run --rm -i parchis-board --json - < my-board.json
-docker run --rm parchis-board --help                       # every option
+docker run --rm -i parchiste - < my-board.json
+docker run --rm -i parchiste --json - < my-board.json
+docker run --rm parchiste --help                       # every option
 ```
 
 To use your own config file, pipe it in with `-i` and `-`:
 
 ```
-docker run --rm -i parchis-board - < my-board.json
+docker run --rm -i parchiste - < my-board.json
 ```
 
 Exit codes: 0 the board was built, 1 the parameters break a rule (the program
@@ -55,15 +55,15 @@ The `dev` image has Rust, Cargo, Clippy and rustfmt. Mount this folder into it
 and run Cargo there:
 
 ```
-docker build --target dev -t parchis-board-dev .
-docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchis-board-dev cargo test
-docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchis-board-dev cargo run -- --players 8
-docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchis-board-dev
+docker build --target dev -t parchiste-dev .
+docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev cargo test
+docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev cargo run -- --players 8
+docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev
 ```
 
 The last command opens a shell. The `parchis-cargo` volume keeps downloaded
 crates between runs, and build output stays inside the container, out of this
 folder. In Windows PowerShell, write `${PWD}` instead of `"$PWD"`.
 
-After editing the code, run `docker build -t parchis-board .` again to update
+After editing the code, run `docker build -t parchiste .` again to update
 the program image.

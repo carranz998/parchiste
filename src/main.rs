@@ -4,10 +4,10 @@
 use std::io::Read;
 use std::process::ExitCode;
 
-use parchis_board::{Board, Config};
+use parchiste::{Board, Config};
 
 const USAGE: &str = "\
-Usage: parchis-board [CONFIG.json | -] [options]
+Usage: parchiste [CONFIG.json | -] [options]
 
 Builds a Parchís board from its structure parameters and prints a summary.
 Specify a config file, or `-` to read the config from standard input.

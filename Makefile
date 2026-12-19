@@ -1,11 +1,11 @@
-# Docker commands for parchis-board. Run `make` to list them.
+# Docker commands for parchiste. Run `make` to list them.
 #
 # Pass options to the program with ARGS, for example:
 #   make run ARGS="--json"
 #   make config CONFIG=my-board.json
 
-IMAGE        ?= parchis-board
-DEV_IMAGE    ?= parchis-board-dev
+IMAGE        ?= parchiste
+DEV_IMAGE    ?= parchiste-dev
 CARGO_VOLUME ?= parchis-cargo
 ARGS         ?=
 CONFIG       ?= configs/board_parameters.json
