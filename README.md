@@ -3,8 +3,9 @@
 Builds a Parchís board for N players from its structure parameters and checks
 it against the design rules.
 
-The only thing you need installed is Docker. Run every command below from this
-folder.
+The only thing you need installed is Docker with the buildx plugin (BuildKit).
+Docker Desktop includes it; on Linux install the `docker-buildx-plugin` package.
+Run every command below from this folder.
 
 ## Quick start with make
 
@@ -18,7 +19,8 @@ make test                                  # tests on your current code
 make check                                 # formatting, Clippy and tests
 make shell                                 # a shell with Rust and Cargo
 make android-apk                           # build the Android app into parchiste-debug.apk
-make clean                                 # remove the images and the cache volume
+make android-apk ABIS=x86_64               # faster: emulator only (or ABIS=arm64-v8a for phones)
+make clean                                 # remove the images and the build caches
 ```
 
 `make` comes with macOS and Linux. On Windows, use it from WSL or Git Bash, or
@@ -58,17 +60,19 @@ make android-apk
 
 This builds the Rust library for Android phones (arm64) and the emulator
 (x86_64), generates its Kotlin bindings, and builds a debug APK with Gradle, all
-in Docker. The APK is copied to `parchiste-debug.apk` in this folder. The first
-build downloads the Android NDK and SDK, so it takes a while.
+in Docker. The APK is written to `parchiste-debug.apk` in this folder. The first
+build downloads the Android NDK, SDK and Gradle dependencies, so it takes a
+while; later builds reuse them and only recompile what changed. Building one ABI
+(`ABIS=x86_64` for the emulator, `ABIS=arm64-v8a` for phones) is faster still.
 
-Without make, build the image and copy the APK out of it:
+Without make:
 
 ```
-docker build --target android-apk -t parchiste-android .
-docker create --name parchiste-apk-tmp parchiste-android true
-docker cp parchiste-apk-tmp:/app/app/build/outputs/apk/debug/app-debug.apk ./parchiste-debug.apk
-docker rm parchiste-apk-tmp
+docker build --target apk --output type=local,dest=. .
+docker build --target apk --build-arg ANDROID_ABIS=x86_64 --output type=local,dest=. .
 ```
+
+The Android build does not run the Rust tests; use `make test` for that.
 
 To install it on a connected phone or a running emulator, use `adb` from the
 Android SDK platform-tools: `adb install -r parchiste-debug.apk`.

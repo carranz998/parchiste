@@ -9,11 +9,12 @@ DEV_IMAGE    ?= parchiste-dev
 CARGO_VOLUME ?= parchis-cargo
 ARGS         ?=
 CONFIG       ?= configs/board_parameters.json
+ABIS         ?= x86_64 arm64-v8a
 
 DEV_RUN = docker run --rm -v "$(CURDIR)":/app -v $(CARGO_VOLUME):/usr/local/cargo/registry
 
 .DEFAULT_GOAL := help
-.PHONY: help build run config dev-image test lint fmt fmt-check dev-run shell check android-build android-apk clean
+.PHONY: help build run config dev-image test lint fmt fmt-check dev-run shell check android-apk clean
 
 help: ## List the commands
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-11s %s\n", $$1, $$2}'
@@ -56,17 +57,13 @@ check: fmt-check lint test ## Formatting, Clippy and tests together
 
 ## Android image
 
-android-build: ## Build the Android APK image (Rust + NDK + Gradle, all in Docker)
-	docker build --target android-apk -t $(IMAGE)-android .
-
-android-apk: android-build ## Build and extract the debug APK to ./parchiste-debug.apk
-	docker create --name parchiste-apk-tmp $(IMAGE)-android true
-	docker cp parchiste-apk-tmp:/app/app/build/outputs/apk/debug/app-debug.apk ./parchiste-debug.apk
-	docker rm parchiste-apk-tmp
+android-apk: ## Build the debug APK into ./parchiste-debug.apk; ABIS="x86_64" for the emulator only
+	docker build --target apk --build-arg ANDROID_ABIS="$(ABIS)" --output type=local,dest=. .
 
 ## Cleanup
 
-clean: ## Remove all images and the downloaded-crates volume
+clean: ## Remove the images, the downloaded-crates volume and the build caches
 	-docker rmi $(IMAGE) $(DEV_IMAGE) $(IMAGE)-android
 	-docker volume rm $(CARGO_VOLUME)
+	-docker builder prune -f --filter type=exec.cachemount
 	-rm -f parchiste-debug.apk

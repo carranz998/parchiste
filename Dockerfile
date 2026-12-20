@@ -1,22 +1,24 @@
+# syntax=docker/dockerfile:1
+#
+# Needs BuildKit (docker buildx). Cache mounts keep downloaded crates, Rust build
+# output and Gradle dependencies between builds, so a rebuild after a code change
+# only recompiles what changed. Independent stages run in parallel.
+
 # Everything needed to build and test the project: Rust, Cargo, Clippy, rustfmt.
 FROM rust:1-slim-trixie AS toolchain
 RUN rustup component add clippy rustfmt
 WORKDIR /app
 
-# Builds the program. Dependencies are compiled in their own layer, so editing
-# the source does not download or rebuild them again.
+# Builds and tests the program. The build output lives in a cache mount, so the
+# binary is copied out of it.
 FROM toolchain AS build
-COPY Cargo.toml Cargo.lock ./
-RUN mkdir src \
- && echo 'fn main() {}' > src/main.rs \
- && touch src/lib.rs \
- && cargo build --release --locked \
- && rm -rf src
+COPY Cargo.toml Cargo.lock uniffi-bindgen.rs ./
 COPY src ./src
-COPY uniffi-bindgen.rs ./
-RUN touch src/lib.rs src/main.rs \
- && cargo test --release --locked \
- && cargo build --release --locked
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=target-host,sharing=locked,target=/app/target \
+    cargo test --release --locked \
+ && cargo build --release --locked \
+ && cp target/release/parchiste /usr/local/bin/parchiste
 
 # Development shell: mount the project at /app and run cargo commands.
 # Build output goes to /target so it doesn't land in your project folder.
@@ -27,12 +29,13 @@ CMD ["bash"]
 # Runtime image: just the program.
 FROM debian:trixie-slim AS runtime
 WORKDIR /app
-COPY --from=build /app/target/release/parchiste /usr/local/bin/parchiste
+COPY --from=build /usr/local/bin/parchiste /usr/local/bin/parchiste
 USER nobody
 ENTRYPOINT ["parchiste"]
 
-# Android NDK stage: cross-compile Rust for x86_64-linux-android (emulator) and aarch64-linux-android (real phones).
-FROM build AS android-ndk
+# Android NDK and Rust Android targets. Does not depend on the source code, so
+# editing the code never downloads the NDK again.
+FROM toolchain AS android-ndk
 RUN apt-get update && apt-get install -y --no-install-recommends wget unzip && rm -rf /var/lib/apt/lists/*
 ENV NDK_VERSION=r27c
 ENV ANDROID_NDK_HOME=/opt/android-ndk
@@ -44,19 +47,47 @@ RUN rustup target add x86_64-linux-android aarch64-linux-android
 RUN mkdir -p /app/.cargo \
  && printf '[target.x86_64-linux-android]\nlinker = "%s/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"\n\n[target.aarch64-linux-android]\nlinker = "%s/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"\n' \
     "${ANDROID_NDK_HOME}" "${ANDROID_NDK_HOME}" > /app/.cargo/config.toml
-RUN cargo build --release --locked --target x86_64-linux-android --lib
-RUN cargo build --release --locked --target aarch64-linux-android --lib
 
-# Android FFI stage: generate Kotlin bindings for the Android library.
-FROM android-ndk AS android-ffi
-RUN cargo build --release --locked --features bindgen
-RUN ./target/release/uniffi-bindgen generate \
-    --library target/x86_64-linux-android/release/libparchiste.so \
+# Cross-compiles the Rust library for the Android ABIs in ANDROID_ABIS:
+# x86_64 (emulator) and/or arm64-v8a (real phones).
+FROM android-ndk AS android-lib
+ARG ANDROID_ABIS="x86_64 arm64-v8a"
+COPY Cargo.toml Cargo.lock uniffi-bindgen.rs ./
+COPY src ./src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=target-android,sharing=locked,target=/app/target \
+    set -e; targets=""; \
+    for abi in ${ANDROID_ABIS}; do \
+      case "$abi" in \
+        x86_64) t=x86_64-linux-android ;; \
+        arm64-v8a) t=aarch64-linux-android ;; \
+        *) echo "Unknown ABI: $abi (use x86_64 or arm64-v8a)" >&2; exit 1 ;; \
+      esac; \
+      targets="$targets --target $t"; \
+    done; \
+    cargo build --release --locked --lib $targets; \
+    for abi in ${ANDROID_ABIS}; do \
+      case "$abi" in x86_64) t=x86_64-linux-android ;; arm64-v8a) t=aarch64-linux-android ;; esac; \
+      mkdir -p /out/jniLibs/$abi; \
+      cp target/$t/release/libparchiste.so /out/jniLibs/$abi/; \
+    done
+
+# Generates the Kotlin bindings. The bindings are the same for every platform,
+# so they are read from the host library: no NDK needed, and this stage runs in
+# parallel with the Android build.
+FROM toolchain AS android-ffi
+COPY Cargo.toml Cargo.lock uniffi-bindgen.rs ./
+COPY src ./src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=target-bindgen,sharing=locked,target=/app/target \
+    cargo build --release --locked --features bindgen \
+ && ./target/release/uniffi-bindgen generate \
+    --library target/release/libparchiste.so \
     --language kotlin \
     --out-dir /app/bindings
 
-# Android APK stage: build the debug APK with Gradle.
-FROM gradle:8-jdk21 AS android-apk
+# Android SDK. Does not depend on the Rust stages, so it runs in parallel.
+FROM gradle:8-jdk21 AS android-sdk
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends wget unzip && rm -rf /var/lib/apt/lists/*
 ENV ANDROID_HOME=/opt/android-sdk
@@ -69,10 +100,19 @@ RUN mkdir -p ${ANDROID_HOME}/cmdline-tools \
 RUN yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1
 RUN ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager \
     "platforms;android-35" "build-tools;35.0.0"
+
+# Android APK stage: build the debug APK with Gradle. Gradle's downloaded
+# dependencies stay in a cache mount between builds.
+FROM android-sdk AS android-apk
+ENV GRADLE_USER_HOME=/cache/gradle
 WORKDIR /app
 COPY android/ ./
-COPY --from=android-ffi /app/bindings/uniffi/parchiste/ app/src/main/java/uniffi/parchiste/
-COPY --from=android-ndk /app/target/x86_64-linux-android/release/libparchiste.so app/src/main/jniLibs/x86_64/libparchiste.so
-COPY --from=android-ndk /app/target/aarch64-linux-android/release/libparchiste.so app/src/main/jniLibs/arm64-v8a/libparchiste.so
 COPY configs/board_parameters.json app/src/main/assets/board_parameters.json
-RUN gradle assembleDebug --no-daemon --stacktrace
+COPY --from=android-ffi /app/bindings/uniffi/parchiste/ app/src/main/java/uniffi/parchiste/
+COPY --from=android-lib /out/jniLibs/ app/src/main/jniLibs/
+RUN --mount=type=cache,id=gradle,target=/cache/gradle \
+    gradle assembleDebug --no-daemon --stacktrace
+
+# Just the APK, for `docker build --output` to write into a folder.
+FROM scratch AS apk
+COPY --from=android-apk /app/app/build/outputs/apk/debug/app-debug.apk /parchiste-debug.apk
