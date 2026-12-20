@@ -105,3 +105,44 @@ RUN --mount=type=cache,id=gradle,target=/cache/gradle \
 # Just the APK, for `docker build --output` to write into a folder.
 FROM scratch AS apk
 COPY --from=android-apk /app/app/build/outputs/apk/debug/app-debug.apk /parchiste-debug.apk
+
+# Ubuntu desktop app: the library built on the oldest supported Ubuntu LTS, so
+# its glibc requirement is met on that release and every later one, plus its
+# Python bindings and the GTK app, packaged as a .deb.
+FROM ubuntu:22.04 AS desktop-toolchain
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev \
+ && rm -rf /var/lib/apt/lists/*
+ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:$PATH
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+WORKDIR /app
+
+FROM desktop-toolchain AS desktop-deb
+COPY Cargo.toml Cargo.lock uniffi-bindgen.rs ./
+COPY src ./src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=target-desktop,sharing=locked,target=/app/target \
+    cargo build --release --locked --features bindgen \
+ && ./target/release/uniffi-bindgen generate \
+    --library target/release/libparchiste.so \
+    --language python \
+    --out-dir /out/lib \
+ && cp target/release/libparchiste.so /out/lib/
+COPY desktop/ ./desktop/
+RUN set -e; \
+    version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1); \
+    arch=$(dpkg --print-architecture); \
+    root=/pkg/parchiste; \
+    install -d $root/DEBIAN $root/usr/bin $root/usr/lib/parchiste $root/usr/share/applications; \
+    sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$arch/" desktop/control > $root/DEBIAN/control; \
+    install -m 644 /out/lib/parchiste.py $root/usr/lib/parchiste/; \
+    install -m 644 /out/lib/libparchiste.so $root/usr/lib/parchiste/; \
+    install -m 755 desktop/parchiste_desktop.py $root/usr/lib/parchiste/; \
+    install -m 755 desktop/parchiste $root/usr/bin/; \
+    install -m 644 desktop/parchiste.desktop $root/usr/share/applications/; \
+    strip --strip-unneeded $root/usr/lib/parchiste/libparchiste.so; \
+    mkdir -p /out/deb; \
+    dpkg-deb --root-owner-group --build $root /out/deb/parchiste_${version}_${arch}.deb
+
+# Just the .deb, for `docker build --output` to write into a folder.
+FROM scratch AS deb
+COPY --from=desktop-deb /out/deb/ /

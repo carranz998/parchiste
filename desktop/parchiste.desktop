@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Parchiste
+Comment=Build a Parchís board for any number of players
+Exec=parchiste
+Icon=applications-games
+Terminal=false
+Categories=Game;BoardGame;
+StartupWMClass=parchiste_desktop.py
