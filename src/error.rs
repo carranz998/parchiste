@@ -9,11 +9,6 @@ pub enum BoardError {
         min: usize,
         max: usize,
     },
-    PlayerListLength {
-        expected: usize,
-        found: usize,
-    },
-    DuplicatePlayerId(String),
     TooLarge {
         field: &'static str,
         value: usize,
@@ -59,10 +54,6 @@ impl fmt::Display for BoardError {
             PlayerCountOutOfRange { n, min, max } => {
                 write!(f, "playerCount is {n}; it must be between {min} and {max}")
             }
-            PlayerListLength { expected, found } => {
-                write!(f, "players has {found} entries; playerCount needs {expected}")
-            }
-            DuplicatePlayerId(id) => write!(f, "player id {id:?} is used more than once"),
             TooLarge { field, value, max } => {
                 write!(f, "{field} is {value}; it can be at most {max}")
             }
@@ -100,8 +91,6 @@ impl fmt::Display for BoardError {
         }
     }
 }
-
-impl std::error::Error for BoardError {}
 
 /// Formats the reasons a board can't be built, one per line.
 pub fn describe_build_errors(errors: &[BoardError]) -> String {

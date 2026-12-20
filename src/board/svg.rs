@@ -29,29 +29,12 @@ const SAFE_FILL: &str = "#c8e6c9";
 const SAFE_BORDER: &str = "#66bb6a";
 const HALLWAY_OPACITY: &str = "0.3";
 
-/// Colours of the named players, matched by id, case ignored.
-const NAMED_COLORS: [(&str, &str); 6] = [
-    ("red", "#e53935"),
-    ("blue", "#1e88e5"),
-    ("green", "#43a047"),
-    ("yellow", "#fdd835"),
-    ("purple", "#8e24aa"),
-    ("orange", "#fb8c00"),
-];
-
-/// Colours for other ids, by row.
+/// Colours of the players, by row: red, blue, green, yellow, purple, orange,
+/// then the rest, repeating past 15 players.
 const PALETTE: [&str; 15] = [
     "#e53935", "#1e88e5", "#43a047", "#fdd835", "#8e24aa", "#fb8c00", "#00acc1", "#d81b60",
     "#7cb342", "#3949ab", "#ff7043", "#26a69a", "#c0ca33", "#5c6bc0", "#ec407a",
 ];
-
-/// The colour a player's markers and hallway are drawn in.
-pub fn player_color(id: &str, row: usize) -> &'static str {
-    NAMED_COLORS
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(id))
-        .map_or(PALETTE[row % PALETTE.len()], |&(_, color)| color)
-}
 
 impl Board {
     /// Width and height of the SVG document, margin included.
@@ -133,9 +116,9 @@ impl Board {
             CELL_SIZE as f32 * 0.25,
             CELL_SIZE as f32 * 0.22,
         );
-        for player in &self.players {
-            let color = player_color(&player.id, player.index);
-            let y = player.index * CELL_SIZE;
+        for row in 0..n {
+            let color = PALETTE[row % PALETTE.len()];
+            let y = row * CELL_SIZE;
             let cy = y + center;
             let _ = write!(
                 s,

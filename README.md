@@ -24,9 +24,13 @@ make clean                                 # remove the images and the build cac
 `make` comes with macOS and Linux. On Windows, use it from WSL or Git Bash, or
 run the Docker commands below directly.
 
-The board parameters come from the Android app: its start screen sends them
-to the Rust library, which builds and validates the board and returns it drawn
-as an SVG document. The app shows that SVG as vector graphics: pinch to zoom,
+The Rust library owns the board parameters: their defaults
+(`BoardConfig::default` in `src/config.rs`), the design rules every board must
+follow (`Constraints::design_rules`) and the players and their colours. The
+Android app gets the defaults from it, lets you edit them on its start screen
+and sends them back as the same `BoardConfig` record, generated for Kotlin by
+UniFFI; the library checks them, builds the board and returns it drawn as an
+SVG document. The app shows that SVG as vector graphics: pinch to zoom,
 drag to scroll, double-tap to zoom in on a spot or back out to the whole board.
 A config the library rejects is shown as a list of reasons, not a crash.
 

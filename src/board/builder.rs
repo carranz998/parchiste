@@ -1,41 +1,50 @@
-//! Board validation and construction from a [`Config`].
+//! Board validation and construction from a [`BoardConfig`].
 
 use std::collections::HashSet;
 
-use crate::config::{Config, PlayerConfig, MAX_HALLWAY_LENGTH, MAX_PLAYER_COUNT, MAX_TRACK_LENGTH};
+use crate::config::{
+    BoardConfig, Constraints, MAX_HALLWAY_LENGTH, MAX_PLAYER_COUNT, MAX_TRACK_LENGTH,
+};
 use crate::error::BoardError;
 
-use super::{Board, Player};
+use super::Board;
+
+/// Widens a parameter from the app; every u32 fits in usize on its targets.
+fn size(value: u32) -> usize {
+    value as usize
+}
 
 impl Board {
-    /// Validates the config and builds the board. All problems found are
-    /// returned together, in the order the checks run.
-    pub fn build(config: &Config) -> Result<Self, Vec<BoardError>> {
-        let b = &config.board;
-        let c = &config.constraints;
-        let (n, l, h) = (b.player_count, b.track_length, b.hallway_length);
+    /// Validates the parameters against the design rules and builds the board.
+    pub fn build(config: &BoardConfig) -> Result<Self, Vec<BoardError>> {
+        Self::build_with(config, &Constraints::design_rules())
+    }
+
+    /// Validates the parameters `b` against the rules `c` and builds it. All
+    /// problems found are returned together, in the order the checks run.
+    pub(super) fn build_with(b: &BoardConfig, c: &Constraints) -> Result<Self, Vec<BoardError>> {
+        let (n, l, h) = (
+            size(b.player_count),
+            size(b.track_length),
+            size(b.hallway_length),
+        );
+        let pattern: Vec<usize> = b.safe_gap_pattern.iter().copied().map(size).collect();
+        let anchor = size(b.safe_anchor_distance);
         let mut errors = Vec::new();
 
-        let players_cfg: Vec<PlayerConfig> = b.players.clone();
-        errors.extend(validate_players(
-            &players_cfg,
-            n,
-            c.min_players,
-            c.max_players,
-        ));
+        errors.extend(validate_player_count(n, c.min_players, c.max_players));
 
-        let pattern = &b.safe_gap_pattern;
-        let (len_errors, pattern_ok) = validate_lengths_and_pattern(l, h, pattern);
+        let (len_errors, pattern_ok) = validate_lengths_and_pattern(l, h, &pattern);
         errors.extend(len_errors);
 
-        errors.extend(validate_gap_constraints(pattern, &c.allowed_safe_gaps));
+        errors.extend(validate_gap_constraints(&pattern, &c.allowed_safe_gaps));
 
         let g = h.saturating_add(usize::from(b.goal_is_cell));
-        let (anchor_errors, anchor_ok) = validate_anchor(b.safe_anchor_distance, g);
+        let (anchor_errors, anchor_ok) = validate_anchor(anchor, g);
         errors.extend(anchor_errors);
 
-        let safe_offsets = (pattern_ok && anchor_ok)
-            .then(|| generate_safe_offsets(l, g, pattern, b.safe_anchor_distance));
+        let safe_offsets =
+            (pattern_ok && anchor_ok).then(|| generate_safe_offsets(l, g, &pattern, anchor));
 
         errors.extend(validate_required_distances(
             &c.required_safe_distances,
@@ -44,7 +53,7 @@ impl Board {
             safe_offsets.as_deref(),
         ));
 
-        let start_offset = b.start_offset.unwrap_or(l.saturating_sub(1));
+        let start_offset = b.start_offset.map_or(l.saturating_sub(1), size);
         errors.extend(validate_start_offset(
             start_offset,
             l,
@@ -55,27 +64,17 @@ impl Board {
         if !errors.is_empty() {
             return Err(errors);
         }
-        let safe_offsets = safe_offsets.expect("validated above");
-
-        Ok(construct_board(
-            players_cfg,
-            n,
-            l,
-            h,
-            b.goal_is_cell,
-            g,
-            &safe_offsets,
+        Ok(Board {
+            player_count: n,
+            track_length: l,
+            steps_to_goal: g,
+            safe_offsets: safe_offsets.expect("validated above"),
             start_offset,
-        ))
+        })
     }
 }
 
-fn validate_players(
-    players_cfg: &[PlayerConfig],
-    n: usize,
-    min: usize,
-    max: usize,
-) -> Vec<BoardError> {
+fn validate_player_count(n: usize, min: usize, max: usize) -> Vec<BoardError> {
     let mut errors = Vec::new();
     if n < min || n > max {
         errors.push(BoardError::PlayerCountOutOfRange { n, min, max });
@@ -86,18 +85,6 @@ fn validate_players(
             value: n,
             max: MAX_PLAYER_COUNT,
         });
-    }
-    if players_cfg.len() != n {
-        errors.push(BoardError::PlayerListLength {
-            expected: n,
-            found: players_cfg.len(),
-        });
-    }
-    let mut ids = HashSet::new();
-    for p in players_cfg {
-        if !ids.insert(p.id.as_str()) {
-            errors.push(BoardError::DuplicatePlayerId(p.id.clone()));
-        }
     }
     errors
 }
@@ -226,40 +213,6 @@ fn validate_start_offset(
         }
     }
     errors
-}
-
-#[allow(clippy::too_many_arguments)]
-fn construct_board(
-    players_cfg: Vec<PlayerConfig>,
-    n: usize,
-    l: usize,
-    h: usize,
-    goal_is_cell: bool,
-    g: usize,
-    safe_offsets: &[usize],
-    start_offset: usize,
-) -> Board {
-    let players = players_cfg
-        .into_iter()
-        .enumerate()
-        .map(|(row, p)| Player {
-            index: row,
-            id: p.id,
-            name: p.name,
-            start: row * l + start_offset,
-            entry: row * l + l - 1,
-        })
-        .collect();
-    Board {
-        player_count: n,
-        track_length: l,
-        hallway_length: h,
-        goal_is_cell,
-        steps_to_goal: g,
-        safe_offsets: safe_offsets.to_vec(),
-        start_offset,
-        players,
-    }
 }
 
 /// Column of the square `distance` steps from the goal on the owner's row (or a row before it).

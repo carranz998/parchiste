@@ -22,11 +22,12 @@ import com.parchiste.android.BoardState
 import com.parchiste.android.loadBoard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import uniffi.parchiste.BoardConfig
 
 @Composable
-fun BoardScreen(configJson: String, onBack: () -> Unit) {
-    val state by produceState<BoardState>(BoardState.Loading, configJson) {
-        value = withContext(Dispatchers.Default) { loadBoard(configJson) }
+fun BoardScreen(config: BoardConfig, onBack: () -> Unit) {
+    val state by produceState<BoardState>(BoardState.Loading, config) {
+        value = withContext(Dispatchers.Default) { loadBoard(config) }
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {

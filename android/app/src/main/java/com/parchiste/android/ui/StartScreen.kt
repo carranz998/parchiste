@@ -26,76 +26,45 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import uniffi.parchiste.BoardConfig
+import uniffi.parchiste.defaultBoardConfig
 
-private val NamedPlayers = listOf(
-    "red" to "Red",
-    "blue" to "Blue",
-    "green" to "Green",
-    "yellow" to "Yellow",
-    "purple" to "Purple",
-    "orange" to "Orange",
+/**
+ * Reads the form back into board parameters. A field that is not a number
+ * keeps the default value; an empty start offset means "start at the entry".
+ */
+private fun BoardConfig.withForm(
+    playerCount: String,
+    trackLength: String,
+    hallwayLength: String,
+    goalIsCell: Boolean,
+    safeGapPattern: String,
+    safeAnchorDistance: String,
+    startOffset: String,
+): BoardConfig = copy(
+    playerCount = playerCount.trim().toUIntOrNull() ?: this.playerCount,
+    trackLength = trackLength.trim().toUIntOrNull() ?: this.trackLength,
+    hallwayLength = hallwayLength.trim().toUIntOrNull() ?: this.hallwayLength,
+    goalIsCell = goalIsCell,
+    safeGapPattern = safeGapPattern
+        .split(",")
+        .mapNotNull { it.trim().toUIntOrNull() }
+        .ifEmpty { this.safeGapPattern },
+    safeAnchorDistance = safeAnchorDistance.trim().toUIntOrNull() ?: this.safeAnchorDistance,
+    startOffset = if (startOffset.isBlank()) null else startOffset.trim().toUIntOrNull() ?: this.startOffset,
 )
 
-private fun generatePlayers(count: Int): String {
-    val sb = StringBuilder("[")
-    for (i in 0 until count) {
-        if (i > 0) sb.append(",")
-        val (id, name) = if (i < NamedPlayers.size) {
-            NamedPlayers[i]
-        } else {
-            val n = i + 1
-            "player$n" to "Player $n"
-        }
-        sb.append("""{"id":"$id","name":"$name"}""")
-    }
-    sb.append("]")
-    return sb.toString()
-}
-
-private fun buildConfigJson(
-    playerCount: Int,
-    trackLength: Int,
-    hallwayLength: Int,
-    goalIsCell: Boolean,
-    safeGapPattern: List<Int>,
-    safeAnchorDistance: Int,
-    startOffset: Int?,
-): String {
-    val players = generatePlayers(playerCount)
-    val gaps = safeGapPattern.joinToString(",")
-    val startOffsetJson = startOffset?.toString() ?: "null"
-    return """
-        {
-          "board": {
-            "playerCount": $playerCount,
-            "trackLength": $trackLength,
-            "hallwayLength": $hallwayLength,
-            "goalIsCell": $goalIsCell,
-            "safeGapPattern": [$gaps],
-            "safeAnchorDistance": $safeAnchorDistance,
-            "startOffset": $startOffsetJson,
-            "players": $players
-          },
-          "constraints": {
-            "minPlayers": 2,
-            "maxPlayers": 15,
-            "allowedSafeGaps": [5, 7],
-            "requiredSafeDistances": [10, 20],
-            "startMustBeSafe": false
-          }
-        }
-    """.trimIndent()
-}
-
 @Composable
-fun StartScreen(onSubmit: (String) -> Unit) {
-    var playerCount by remember { mutableStateOf("6") }
-    var trackLength by remember { mutableStateOf("17") }
-    var hallwayLength by remember { mutableStateOf("9") }
-    var goalIsCell by remember { mutableStateOf(true) }
-    var safeGapPattern by remember { mutableStateOf("5,5,7") }
-    var safeAnchorDistance by remember { mutableStateOf("10") }
-    var startOffset by remember { mutableStateOf("") }
+fun StartScreen(onSubmit: (BoardConfig) -> Unit) {
+    // The defaults live in Rust; the form only shows and edits them.
+    val defaults = remember { defaultBoardConfig() }
+    var playerCount by remember { mutableStateOf(defaults.playerCount.toString()) }
+    var trackLength by remember { mutableStateOf(defaults.trackLength.toString()) }
+    var hallwayLength by remember { mutableStateOf(defaults.hallwayLength.toString()) }
+    var goalIsCell by remember { mutableStateOf(defaults.goalIsCell) }
+    var safeGapPattern by remember { mutableStateOf(defaults.safeGapPattern.joinToString(",")) }
+    var safeAnchorDistance by remember { mutableStateOf(defaults.safeAnchorDistance.toString()) }
+    var startOffset by remember { mutableStateOf(defaults.startOffset?.toString() ?: "") }
 
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -172,25 +141,17 @@ fun StartScreen(onSubmit: (String) -> Unit) {
                     )
                     Button(
                         onClick = {
-                            val pc = playerCount.toIntOrNull() ?: 6
-                            val tl = trackLength.toIntOrNull() ?: 17
-                            val hl = hallwayLength.toIntOrNull() ?: 9
-                            val sad = safeAnchorDistance.toIntOrNull() ?: 10
-                            val so = startOffset.toIntOrNull()
-                            val gaps = safeGapPattern
-                                .split(",")
-                                .mapNotNull { it.trim().toIntOrNull() }
-                                .ifEmpty { listOf(5, 5, 7) }
-                            val json = buildConfigJson(
-                                playerCount = pc,
-                                trackLength = tl,
-                                hallwayLength = hl,
-                                goalIsCell = goalIsCell,
-                                safeGapPattern = gaps,
-                                safeAnchorDistance = sad,
-                                startOffset = so,
+                            onSubmit(
+                                defaults.withForm(
+                                    playerCount = playerCount,
+                                    trackLength = trackLength,
+                                    hallwayLength = hallwayLength,
+                                    goalIsCell = goalIsCell,
+                                    safeGapPattern = safeGapPattern,
+                                    safeAnchorDistance = safeAnchorDistance,
+                                    startOffset = startOffset,
+                                ),
                             )
-                            onSubmit(json)
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {

@@ -1,23 +1,24 @@
-//! UniFFI exports: build a board from its JSON config and hand it over as an
-//! SVG document, so bindings need no model of the board and nothing of size
-//! N × L crosses the boundary.
+//! UniFFI exports: the default board parameters, and a board built from
+//! parameters and handed over as an SVG document, so bindings need no model of
+//! the board and nothing of size N × L crosses the boundary.
 
 use std::fmt;
 
+use crate::board::{Board, CELL_SIZE};
+use crate::config::BoardConfig;
 use crate::error::describe_build_errors;
-use crate::{Board, Config, CELL_SIZE};
 
-#[derive(Debug, uniffi::Error)]
+#[derive(Debug, PartialEq, Eq, uniffi::Error)]
 #[uniffi(flat_error)]
 pub enum ParchisteError {
-    Config(String),
+    /// The parameters break a design rule; the message lists every reason.
     Build(String),
 }
 
 impl fmt::Display for ParchisteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Config(msg) | Self::Build(msg) => f.write_str(msg),
+            Self::Build(msg) => f.write_str(msg),
         }
     }
 }
@@ -32,11 +33,16 @@ pub struct BoardSvg {
     pub cell_size: f32,
 }
 
-/// Parses the JSON config, builds the board and draws it as SVG.
+/// The parameters of the default board, for the app to start from.
 #[uniffi::export]
-pub fn render_board_svg(config_json: String) -> Result<BoardSvg, ParchisteError> {
-    let config =
-        Config::from_json(&config_json).map_err(|e| ParchisteError::Config(e.to_string()))?;
+pub fn default_board_config() -> BoardConfig {
+    BoardConfig::default()
+}
+
+/// Checks the parameters against the design rules, builds the board and
+/// draws it as SVG.
+#[uniffi::export]
+pub fn render_board_svg(config: BoardConfig) -> Result<BoardSvg, ParchisteError> {
     let board = Board::build(&config)
         .map_err(|errors| ParchisteError::Build(describe_build_errors(&errors)))?;
     let (width, height) = board.svg_size();

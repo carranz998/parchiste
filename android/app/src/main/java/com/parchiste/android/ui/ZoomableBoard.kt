@@ -40,11 +40,13 @@ fun ZoomableBoard(image: BoardImage, modifier: Modifier = Modifier) {
     val maxCellPx = with(LocalDensity.current) { MaxCellSize.toPx() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     // Screen position = offset + board position × scale. 0 = not fitted yet.
-    var scale by remember(image) { mutableFloatStateOf(0f) }
-    var offset by remember(image) { mutableStateOf(Offset.Zero) }
+    var scale by remember { mutableFloatStateOf(0f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val boardWidth = image.picture.width.toFloat()
+    val boardHeight = image.picture.height.toFloat()
 
     fun fitScale(): Float =
-        minOf(viewport.width / image.width, viewport.height / image.height)
+        minOf(viewport.width / boardWidth, viewport.height / boardHeight)
 
     fun maxScale(): Float = maxOf(fitScale() * DoubleTapZoom, maxCellPx / image.cellSize)
 
@@ -54,7 +56,7 @@ fun ZoomableBoard(image: BoardImage, modifier: Modifier = Modifier) {
             val size = content * s
             return if (size <= view) (view - size) / 2f else value.coerceIn(view - size, 0f)
         }
-        return Offset(axis(o.x, viewport.width, image.width), axis(o.y, viewport.height, image.height))
+        return Offset(axis(o.x, viewport.width, boardWidth), axis(o.y, viewport.height, boardHeight))
     }
 
     /** Sets the scale, keeping the board point under [focus] where it is. */
@@ -80,12 +82,12 @@ fun ZoomableBoard(image: BoardImage, modifier: Modifier = Modifier) {
                     if (scale == 0f) fit() else zoomTo(scale, Offset.Zero)
                 }
             }
-            .pointerInput(image) {
+            .pointerInput(Unit) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     if (scale > 0f) zoomTo(scale * zoom, centroid, pan)
                 }
             }
-            .pointerInput(image) {
+            .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = { tap ->
                     if (scale > 0f) {
                         if (scale > fitScale() * 1.01f) fit() else zoomTo(scale * DoubleTapZoom, tap)
