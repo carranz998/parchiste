@@ -1,5 +1,5 @@
 //! Command-line front end: reads the structure parameters, builds the board
-//! and prints a summary (or the whole board as JSON).
+//! and prints it as JSON.
 
 use std::io::Read;
 use std::process::ExitCode;
@@ -9,7 +9,7 @@ use parchiste::{describe_build_errors, Board, Config};
 const USAGE: &str = "\
 Usage: parchiste [CONFIG.json | -] [options]
 
-Builds a Parchís board from its structure parameters and prints a summary.
+Builds a Parchís board from its structure parameters and prints it as JSON.
 Specify a config file, or `-` to read the config from standard input.
 
 Options (each overrides the config):
@@ -19,19 +19,16 @@ Options (each overrides the config):
   --safe-gaps LIST      safeGapPattern, e.g. 5,5,7
   --safe-anchor D       safeAnchorDistance
   --start-offset S      startOffset, or `entry` for L - 1
-  --json                print the built board as JSON instead of a summary
   -h, --help            show this help
 
 Exit codes: 0 built, 1 the parameters break a rule, 2 bad arguments or config.";
 
 struct CliArgs {
     source: Option<String>,
-    json: bool,
     overrides: Vec<(String, String)>,
 }
 
 fn parse_args(args: Vec<String>) -> Result<Option<CliArgs>, String> {
-    let mut json = false;
     let mut overrides: Vec<(String, String)> = Vec::new();
     let mut source: Option<String> = None;
 
@@ -42,7 +39,6 @@ fn parse_args(args: Vec<String>) -> Result<Option<CliArgs>, String> {
                 println!("{USAGE}");
                 return Ok(None);
             }
-            "--json" => json = true,
             flag if flag.starts_with("--") => {
                 let value = it.next().ok_or_else(|| format!("{flag} needs a value"))?;
                 overrides.push((flag.to_string(), value));
@@ -55,11 +51,7 @@ fn parse_args(args: Vec<String>) -> Result<Option<CliArgs>, String> {
         }
     }
 
-    Ok(Some(CliArgs {
-        source,
-        json,
-        overrides,
-    }))
+    Ok(Some(CliArgs { source, overrides }))
 }
 
 fn load_config(source: Option<String>, overrides: &[(String, String)]) -> Result<Config, String> {
@@ -100,12 +92,8 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
 
     match Board::build(&config) {
         Ok(board) => {
-            if cli.json {
-                let text = serde_json::to_string_pretty(&board).map_err(|e| e.to_string())?;
-                println!("{text}");
-            } else {
-                print!("{}", board.summary());
-            }
+            let text = serde_json::to_string_pretty(&board).map_err(|e| e.to_string())?;
+            println!("{text}");
             Ok(ExitCode::SUCCESS)
         }
         Err(errors) => {

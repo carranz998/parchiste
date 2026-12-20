@@ -13,7 +13,7 @@ The Makefile wraps every Docker command below. Run `make` to list them.
 ```
 make config CONFIG=my-board.json           # your own config file
 make run                                   # default board_parameters.json
-make run ARGS="--json"
+make run ARGS="--hallway-length 7"
 make test                                  # tests on your current code
 make check                                 # formatting, Clippy and tests
 make shell                                 # a shell with Rust and Cargo
@@ -33,11 +33,11 @@ tests; the build fails if any test fails.
 docker build -t parchiste .
 ```
 
-Then run it. Anything after the image name is passed to the program:
+Then run it. It prints the built board as JSON; the Android app draws it.
+Anything after the image name is passed to the program:
 
 ```
 docker run --rm -i parchiste - < my-board.json
-docker run --rm -i parchiste --json - < my-board.json
 docker run --rm parchiste --help                       # every option
 ```
 

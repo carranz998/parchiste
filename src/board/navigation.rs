@@ -1,4 +1,4 @@
-//! Path helpers: positions, distances, and grid mapping.
+//! Path helpers: positions and distances.
 
 use super::{Board, Position};
 
@@ -64,14 +64,6 @@ impl Board {
                 Some(self.steps_to_goal - step)
             }
             _ => None,
-        }
-    }
-
-    /// (row, column) of a position in the board grid.
-    pub fn grid_cell(&self, position: Position) -> (usize, usize) {
-        match position {
-            Position::Track { index } => (index / self.track_length, index % self.track_length),
-            Position::Hallway { owner, step } => (owner, self.track_length + step - 1),
         }
     }
 }

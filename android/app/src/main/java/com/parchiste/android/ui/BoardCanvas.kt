@@ -77,7 +77,7 @@ fun BoardCanvas(board: Board, modifier: Modifier = Modifier) {
         for (row in 0 until rows) {
             val pColor = playerColor(board.players[row].id, row)
             for (cell in board.hallways[row]) {
-                val x = cell.column * cellW
+                val x = (board.trackLength + cell.step - 1) * cellW
                 val y = row * cellH
                 val hallFill = pColor.copy(alpha = HallwayAlpha)
 

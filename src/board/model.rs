@@ -38,8 +38,6 @@ pub struct HallwayCell {
     pub owner: usize,
     pub step: usize,
     pub is_goal: bool,
-    /// Column in the board grid: L + step − 1, right after the track.
-    pub column: usize,
 }
 
 /// Where a piece can stand.

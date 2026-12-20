@@ -1,7 +1,7 @@
 # Docker commands for parchiste. Run `make` to list them.
 #
 # Pass options to the program with ARGS, for example:
-#   make run ARGS="--json"
+#   make run ARGS="--hallway-length 7"
 #   make config CONFIG=my-board.json
 
 IMAGE        ?= parchiste
@@ -13,7 +13,7 @@ CONFIG       ?= configs/board_parameters.json
 DEV_RUN = docker run --rm -v "$(CURDIR)":/app -v $(CARGO_VOLUME):/usr/local/cargo/registry
 
 .DEFAULT_GOAL := help
-.PHONY: help build run json config dev-image test lint fmt fmt-check dev-run shell check android-build android-apk clean
+.PHONY: help build run config dev-image test lint fmt fmt-check dev-run shell check android-build android-apk clean
 
 help: ## List the commands
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-11s %s\n", $$1, $$2}'
@@ -23,11 +23,8 @@ help: ## List the commands
 build: ## Build the program image (installs Rust, compiles, runs the tests)
 	docker build -t $(IMAGE) .
 
-run: build ## Build the board and print a summary; options go in ARGS
+run: build ## Build the board and print it as JSON; options go in ARGS
 	docker run --rm -i $(IMAGE) - $(ARGS) < "$(CONFIG)"
-
-json: build ## Print the whole board as JSON; options go in ARGS
-	docker run --rm -i $(IMAGE) --json - $(ARGS) < "$(CONFIG)"
 
 config: build ## Build the board from your own file: CONFIG=path/to/board.json
 	docker run --rm -i $(IMAGE) - $(ARGS) < "$(CONFIG)"

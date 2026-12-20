@@ -50,7 +50,6 @@ fn explicit_board_matches_the_design() {
     assert_eq!(b.total_track_squares(), 68);
     assert_eq!(b.safe_offsets(), &[4, 9, 14]);
     assert_eq!(b.steps_to_goal(), 8);
-    assert_eq!(b.grid_size(), (4, 25));
     assert_eq!(b.safe_square_count(), 12);
     assert_eq!(b.trip_length(), 76);
     let starts: Vec<_> = b.players().iter().map(|p| p.start).collect();
@@ -134,21 +133,6 @@ fn path_runs_from_start_through_own_entry_to_goal() {
 }
 
 #[test]
-fn grid_cells() {
-    let b = Board::build(&test_config()).unwrap();
-    assert_eq!(b.grid_cell(Position::Track { index: 16 }), (0, 16));
-    assert_eq!(b.grid_cell(Position::Track { index: 17 }), (1, 0));
-    assert_eq!(
-        b.grid_cell(Position::Hallway { owner: 2, step: 1 }),
-        (2, 17)
-    );
-    assert_eq!(
-        b.grid_cell(Position::Hallway { owner: 2, step: 8 }),
-        (2, 24)
-    );
-}
-
-#[test]
 fn goal_as_last_hallway_square() {
     let mut c = test_config();
     c.board.goal_is_cell = false;
@@ -156,7 +140,6 @@ fn goal_as_last_hallway_square() {
     let b = Board::build(&c).unwrap();
     assert_eq!(b.steps_to_goal(), 8);
     assert_eq!(b.safe_offsets(), &[4, 9, 14]);
-    assert_eq!(b.grid_size(), (4, 25));
 }
 
 #[test]

@@ -242,7 +242,6 @@ fn construct_board(
                     owner,
                     step,
                     is_goal: step == g,
-                    column: l + step - 1,
                 })
                 .collect()
         })
