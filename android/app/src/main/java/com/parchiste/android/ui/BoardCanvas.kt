@@ -2,7 +2,6 @@ package com.parchiste.android.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,9 +26,9 @@ fun BoardCanvas(board: Board, modifier: Modifier = Modifier) {
     val aspect = cols.toFloat() / rows.toFloat()
 
     Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(aspect)
+        // No fill modifier: aspectRatio picks the largest size with this
+        // ratio that fits both the available width and height.
+        modifier = modifier.aspectRatio(aspect)
     ) {
         val cellW = size.width / cols
         val cellH = size.height / rows

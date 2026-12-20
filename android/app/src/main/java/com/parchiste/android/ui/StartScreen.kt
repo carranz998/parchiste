@@ -1,5 +1,6 @@
 package com.parchiste.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -108,93 +109,94 @@ fun StartScreen(onSubmit: (String) -> Unit) {
             )
             Spacer(Modifier.height(16.dp))
 
-            OutlinedTextField(
-                value = playerCount,
-                onValueChange = { playerCount = it },
-                label = { Text("Player count") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = trackLength,
-                onValueChange = { trackLength = it },
-                label = { Text("Track length") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = hallwayLength,
-                onValueChange = { hallwayLength = it },
-                label = { Text("Hallway length") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Goal is cell", modifier = Modifier.weight(1f))
-                Switch(checked = goalIsCell, onCheckedChange = { goalIsCell = it })
-            }
-            Spacer(Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = safeGapPattern,
-                onValueChange = { safeGapPattern = it },
-                label = { Text("Safe gap pattern (comma-separated)") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = safeAnchorDistance,
-                onValueChange = { safeAnchorDistance = it },
-                label = { Text("Safe anchor distance") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = startOffset,
-                onValueChange = { startOffset = it },
-                label = { Text("Start offset (optional)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(16.dp))
-
-            Button(
-                onClick = {
-                    val pc = playerCount.toIntOrNull() ?: 6
-                    val tl = trackLength.toIntOrNull() ?: 17
-                    val hl = hallwayLength.toIntOrNull() ?: 9
-                    val sad = safeAnchorDistance.toIntOrNull() ?: 10
-                    val so = startOffset.toIntOrNull()
-                    val gaps = safeGapPattern
-                        .split(",")
-                        .mapNotNull { it.trim().toIntOrNull() }
-                        .ifEmpty { listOf(5, 5, 7) }
-                    val json = buildConfigJson(
-                        playerCount = pc,
-                        trackLength = tl,
-                        hallwayLength = hl,
-                        goalIsCell = goalIsCell,
-                        safeGapPattern = gaps,
-                        safeAnchorDistance = sad,
-                        startOffset = so,
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                // Left column: players, track and hallways.
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = playerCount,
+                        onValueChange = { playerCount = it },
+                        label = { Text("Player count") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    onSubmit(json)
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Build Board")
+                    OutlinedTextField(
+                        value = trackLength,
+                        onValueChange = { trackLength = it },
+                        label = { Text("Track length") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = hallwayLength,
+                        onValueChange = { hallwayLength = it },
+                        label = { Text("Hallway length") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Goal is cell", modifier = Modifier.weight(1f))
+                        Switch(checked = goalIsCell, onCheckedChange = { goalIsCell = it })
+                    }
+                }
+
+                // Right column: safe squares, start offset and the build button.
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = safeGapPattern,
+                        onValueChange = { safeGapPattern = it },
+                        label = { Text("Safe gap pattern (comma-separated)") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = safeAnchorDistance,
+                        onValueChange = { safeAnchorDistance = it },
+                        label = { Text("Safe anchor distance") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = startOffset,
+                        onValueChange = { startOffset = it },
+                        label = { Text("Start offset (optional)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            val pc = playerCount.toIntOrNull() ?: 6
+                            val tl = trackLength.toIntOrNull() ?: 17
+                            val hl = hallwayLength.toIntOrNull() ?: 9
+                            val sad = safeAnchorDistance.toIntOrNull() ?: 10
+                            val so = startOffset.toIntOrNull()
+                            val gaps = safeGapPattern
+                                .split(",")
+                                .mapNotNull { it.trim().toIntOrNull() }
+                                .ifEmpty { listOf(5, 5, 7) }
+                            val json = buildConfigJson(
+                                playerCount = pc,
+                                trackLength = tl,
+                                hallwayLength = hl,
+                                goalIsCell = goalIsCell,
+                                safeGapPattern = gaps,
+                                safeAnchorDistance = sad,
+                                startOffset = so,
+                            )
+                            onSubmit(json)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Build Board")
+                    }
+                }
             }
         }
     }
