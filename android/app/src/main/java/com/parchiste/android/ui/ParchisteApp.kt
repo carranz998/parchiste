@@ -24,7 +24,7 @@ fun ParchisteApp() {
         }
         is Screen.BoardView -> {
             BackHandler { screen = Screen.Start }
-            BoardScreen(configJson = current.configJson)
+            BoardScreen(configJson = current.configJson, onBack = { screen = Screen.Start })
         }
     }
 }

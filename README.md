@@ -25,7 +25,14 @@ make clean                                 # remove the images and the build cac
 run the Docker commands below directly.
 
 The board parameters come from the Android app: its start screen sends them
-to the Rust library, which builds and validates the board.
+to the Rust library, which builds and validates the board and returns it drawn
+as an SVG document. The app shows that SVG as vector graphics: pinch to zoom,
+drag to scroll, double-tap to zoom in on a spot or back out to the whole board.
+A config the library rejects is shown as a list of reasons, not a crash.
+
+The SVG grows with the number of rows and columns, not with the number of
+squares, so long rows stay cheap. The library still refuses boards above
+100 players, 10 000 track squares per row or 1 000 hallway squares.
 
 ## Build the Android app
 

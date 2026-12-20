@@ -1,5 +1,7 @@
 use super::*;
-use crate::config::{Config, Constraints, PlayerConfig};
+use crate::config::{
+    Config, Constraints, PlayerConfig, MAX_HALLWAY_LENGTH, MAX_PLAYER_COUNT, MAX_TRACK_LENGTH,
+};
 use crate::error::BoardError;
 
 fn test_players(n: usize) -> Vec<PlayerConfig> {
@@ -245,4 +247,113 @@ fn rejects_bad_start_and_duplicate_players() {
         track_length: 17
     }));
     assert!(errors.contains(&BoardError::DuplicatePlayerId("p1".into())));
+}
+
+#[test]
+fn track_squares_are_derived_on_demand() {
+    let b = Board::build(&test_config()).unwrap();
+    assert_eq!(b.track().count(), 68);
+    let s = b.track_square(16).unwrap();
+    assert_eq!((s.row, s.column, s.safe), (0, 16, false));
+    assert_eq!((s.start_of, s.entry_of), (Some(0), Some(0)));
+    assert!(b.track_square(21).unwrap().safe);
+    assert_eq!(b.track_square(68), None);
+    assert!(b.hallway(4).is_empty());
+}
+
+#[test]
+fn rejects_boards_too_large_to_draw() {
+    let mut c = with_players(MAX_PLAYER_COUNT + 1);
+    c.constraints.max_players = usize::MAX;
+    c.board.track_length = MAX_TRACK_LENGTH + 17;
+    c.board.hallway_length = MAX_HALLWAY_LENGTH + 1;
+    let errors = errors_of(&c);
+    for (field, value, max) in [
+        ("playerCount", MAX_PLAYER_COUNT + 1, MAX_PLAYER_COUNT),
+        ("trackLength", MAX_TRACK_LENGTH + 17, MAX_TRACK_LENGTH),
+        ("hallwayLength", MAX_HALLWAY_LENGTH + 1, MAX_HALLWAY_LENGTH),
+    ] {
+        assert!(errors.contains(&BoardError::TooLarge { field, value, max }));
+    }
+}
+
+#[test]
+fn huge_values_are_rejected_without_overflowing() {
+    let mut c = test_config();
+    c.board.track_length = usize::MAX;
+    c.board.hallway_length = usize::MAX;
+    c.board.safe_gap_pattern = vec![usize::MAX, usize::MAX];
+    c.board.safe_anchor_distance = usize::MAX;
+    c.constraints.required_safe_distances = vec![usize::MAX];
+    assert!(!errors_of(&c).is_empty());
+
+    let mut c = test_config();
+    c.board.safe_gap_pattern = vec![usize::MAX, 2];
+    c.constraints.allowed_safe_gaps.extend([usize::MAX, 2]);
+    assert!(errors_of(&c).contains(&BoardError::PatternDoesNotTile {
+        sum: usize::MAX,
+        track_length: 17
+    }));
+}
+
+#[test]
+fn svg_draws_the_whole_board() {
+    let b = Board::build(&test_config()).unwrap();
+    let svg = b.to_svg();
+    assert!(svg.starts_with("<svg "));
+    assert!(svg.ends_with("</svg>"));
+    // Width covers L + G squares, height N rows, plus a 1-unit margin each side.
+    assert_eq!(b.svg_size(), (25 * CELL_SIZE + 2, 4 * CELL_SIZE + 2));
+    assert!(svg.contains(r#"width="502" height="82""#));
+    // One outline per safe column, one hallway grid per player.
+    assert_eq!(svg.matches("<use ").count(), 3 + 4);
+    // Hallway fill, goal and start markers, entry diamond: one each per player.
+    assert_eq!(svg.matches("fill-opacity").count(), 4);
+    assert_eq!(svg.matches("<circle ").count(), 2 * 4);
+    for color in ["#e53935", "#1e88e5", "#43a047", "#fdd835"] {
+        assert!(svg.contains(color), "missing {color}");
+    }
+    assert_eq!(svg.matches('<').count(), svg.matches('>').count());
+}
+
+#[test]
+fn svg_grows_with_rows_and_columns_not_with_squares() {
+    let mut c = with_players(15);
+    c.constraints.max_players = MAX_PLAYER_COUNT;
+    c.board.track_length = 9_996; // 588 × 17, the largest that tiles
+    c.board.hallway_length = MAX_HALLWAY_LENGTH;
+    c.board.safe_anchor_distance = MAX_HALLWAY_LENGTH + 1;
+    c.constraints.required_safe_distances.clear();
+    let b = Board::build(&c).unwrap();
+    assert_eq!(b.total_track_squares(), 149_940);
+    let svg = b.to_svg();
+    assert!(svg.len() < 1_000_000, "svg is {} bytes", svg.len());
+
+    let mut c = with_players(MAX_PLAYER_COUNT);
+    c.constraints.max_players = MAX_PLAYER_COUNT;
+    c.board.track_length = 9_996;
+    c.board.hallway_length = MAX_HALLWAY_LENGTH;
+    c.board.safe_anchor_distance = MAX_HALLWAY_LENGTH + 1;
+    c.constraints.required_safe_distances.clear();
+    let svg = Board::build(&c).unwrap().to_svg();
+    assert!(svg.len() < 2_000_000, "svg is {} bytes", svg.len());
+}
+
+#[test]
+fn render_board_svg_reports_bad_configs_as_errors() {
+    use crate::{render_board_svg, ParchisteError};
+    let json = serde_json::to_string(&test_config()).unwrap();
+    let out = render_board_svg(json).unwrap();
+    assert_eq!((out.width, out.height), (502.0, 82.0));
+    assert!(matches!(
+        render_board_svg("{".into()),
+        Err(ParchisteError::Config(_))
+    ));
+    let mut c = with_players(15);
+    c.board.track_length = 1_000_000;
+    let json = serde_json::to_string(&c).unwrap();
+    assert!(matches!(
+        render_board_svg(json),
+        Err(ParchisteError::Build(_))
+    ));
 }

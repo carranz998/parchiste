@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 /// One player's row: who they are and where they start and leave the track.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
     /// Row number, 0 to N − 1.
@@ -17,7 +17,7 @@ pub struct Player {
 }
 
 /// A square of the shared track. `index` is h = row × L + column.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackSquare {
     pub index: usize,
@@ -32,7 +32,7 @@ pub struct TrackSquare {
 
 /// A square of a player's hallway. `step` counts from the entry: 1 is the
 /// first hallway square, G (steps from entry to goal) is the goal.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HallwayCell {
     pub owner: usize,

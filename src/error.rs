@@ -14,6 +14,11 @@ pub enum BoardError {
         found: usize,
     },
     DuplicatePlayerId(String),
+    TooLarge {
+        field: &'static str,
+        value: usize,
+        max: usize,
+    },
     TrackLengthZero,
     HallwayLengthZero,
     EmptyGapPattern,
@@ -58,6 +63,9 @@ impl fmt::Display for BoardError {
                 write!(f, "players has {found} entries; playerCount needs {expected}")
             }
             DuplicatePlayerId(id) => write!(f, "player id {id:?} is used more than once"),
+            TooLarge { field, value, max } => {
+                write!(f, "{field} is {value}; it can be at most {max}")
+            }
             TrackLengthZero => write!(f, "trackLength must be at least 1"),
             HallwayLengthZero => write!(f, "hallwayLength must be at least 1"),
             EmptyGapPattern => write!(f, "safeGapPattern must have at least one gap"),

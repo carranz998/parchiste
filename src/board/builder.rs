@@ -2,10 +2,10 @@
 
 use std::collections::HashSet;
 
-use crate::config::{Config, PlayerConfig};
+use crate::config::{Config, PlayerConfig, MAX_HALLWAY_LENGTH, MAX_PLAYER_COUNT, MAX_TRACK_LENGTH};
 use crate::error::BoardError;
 
-use super::{Board, HallwayCell, Player, TrackSquare};
+use super::{Board, Player};
 
 impl Board {
     /// Validates the config and builds the board. All problems found are
@@ -30,7 +30,7 @@ impl Board {
 
         errors.extend(validate_gap_constraints(pattern, &c.allowed_safe_gaps));
 
-        let g = h + usize::from(b.goal_is_cell);
+        let g = h.saturating_add(usize::from(b.goal_is_cell));
         let (anchor_errors, anchor_ok) = validate_anchor(b.safe_anchor_distance, g);
         errors.extend(anchor_errors);
 
@@ -80,6 +80,13 @@ fn validate_players(
     if n < min || n > max {
         errors.push(BoardError::PlayerCountOutOfRange { n, min, max });
     }
+    if n > MAX_PLAYER_COUNT {
+        errors.push(BoardError::TooLarge {
+            field: "playerCount",
+            value: n,
+            max: MAX_PLAYER_COUNT,
+        });
+    }
     if players_cfg.len() != n {
         errors.push(BoardError::PlayerListLength {
             expected: n,
@@ -104,17 +111,38 @@ fn validate_lengths_and_pattern(
     if track_length == 0 {
         errors.push(BoardError::TrackLengthZero);
     }
+    let track_too_long = track_length > MAX_TRACK_LENGTH;
+    if track_too_long {
+        errors.push(BoardError::TooLarge {
+            field: "trackLength",
+            value: track_length,
+            max: MAX_TRACK_LENGTH,
+        });
+    }
     if hallway_length == 0 {
         errors.push(BoardError::HallwayLengthZero);
     }
-    let pattern_ok = if pattern.is_empty() {
+    if hallway_length > MAX_HALLWAY_LENGTH {
+        errors.push(BoardError::TooLarge {
+            field: "hallwayLength",
+            value: hallway_length,
+            max: MAX_HALLWAY_LENGTH,
+        });
+    }
+    // An oversized row is never tiled: that would allocate its safe squares.
+    let pattern_ok = if track_too_long {
+        false
+    } else if pattern.is_empty() {
         errors.push(BoardError::EmptyGapPattern);
         false
     } else if pattern.contains(&0) {
         errors.push(BoardError::ZeroGap);
         false
     } else {
-        let sum: usize = pattern.iter().sum();
+        // Saturates instead of overflowing; a saturated sum never divides L.
+        let sum = pattern
+            .iter()
+            .fold(0usize, |acc, &gap| acc.saturating_add(gap));
         let tiles = track_length > 0 && track_length.is_multiple_of(sum);
         if !tiles {
             errors.push(BoardError::PatternDoesNotTile { sum, track_length });
@@ -222,31 +250,6 @@ fn construct_board(
             entry: row * l + l - 1,
         })
         .collect();
-    let track = (0..n * l)
-        .map(|index| {
-            let (row, column) = (index / l, index % l);
-            TrackSquare {
-                index,
-                row,
-                column,
-                safe: safe_offsets.contains(&column),
-                start_of: (column == start_offset).then_some(row),
-                entry_of: (column == l - 1).then_some(row),
-            }
-        })
-        .collect();
-    let hallways = (0..n)
-        .map(|owner| {
-            (1..=g)
-                .map(|step| HallwayCell {
-                    owner,
-                    step,
-                    is_goal: step == g,
-                })
-                .collect()
-        })
-        .collect();
-
     Board {
         player_count: n,
         track_length: l,
@@ -256,8 +259,6 @@ fn construct_board(
         safe_offsets: safe_offsets.to_vec(),
         start_offset,
         players,
-        track,
-        hallways,
     }
 }
 

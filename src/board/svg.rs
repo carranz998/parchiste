@@ -1,0 +1,195 @@
+//! Draws a board as an SVG document.
+//!
+//! The drawing grows with N + L + G, not with N × L squares:
+//!
+//! - Every row has the same safe columns, so the track is one background
+//!   rectangle, one rectangle per run of adjacent safe columns spanning all
+//!   rows, and a grid of lines instead of a rectangle per square.
+//! - The grid is split into tiles of [`TILE`] × [`TILE`] squares, so a viewer
+//!   zoomed into one part of the board skips the paths it cannot see.
+//! - The safe-column outline and the hallway grid are defined once in `<defs>`
+//!   and placed with `<use>`, which takes its colour from the placement.
+//! - Coordinates are whole numbers wherever possible, which keeps the text
+//!   short and avoids float formatting.
+
+use std::fmt::Write;
+
+use super::Board;
+
+/// Side of one square, in SVG user units (pixels at scale 1).
+pub const CELL_SIZE: usize = 20;
+/// Squares per side of one grid tile.
+const TILE: usize = 64;
+/// Space around the board so its outer lines are not cut in half.
+const MARGIN: usize = 1;
+
+const REGULAR_FILL: &str = "#eeeeee";
+const REGULAR_BORDER: &str = "#bdbdbd";
+const SAFE_FILL: &str = "#c8e6c9";
+const SAFE_BORDER: &str = "#66bb6a";
+const HALLWAY_OPACITY: &str = "0.3";
+
+/// Colours of the named players, matched by id, case ignored.
+const NAMED_COLORS: [(&str, &str); 6] = [
+    ("red", "#e53935"),
+    ("blue", "#1e88e5"),
+    ("green", "#43a047"),
+    ("yellow", "#fdd835"),
+    ("purple", "#8e24aa"),
+    ("orange", "#fb8c00"),
+];
+
+/// Colours for other ids, by row.
+const PALETTE: [&str; 15] = [
+    "#e53935", "#1e88e5", "#43a047", "#fdd835", "#8e24aa", "#fb8c00", "#00acc1", "#d81b60",
+    "#7cb342", "#3949ab", "#ff7043", "#26a69a", "#c0ca33", "#5c6bc0", "#ec407a",
+];
+
+/// The colour a player's markers and hallway are drawn in.
+pub fn player_color(id: &str, row: usize) -> &'static str {
+    NAMED_COLORS
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(id))
+        .map_or(PALETTE[row % PALETTE.len()], |&(_, color)| color)
+}
+
+impl Board {
+    /// Width and height of the SVG document, margin included.
+    pub fn svg_size(&self) -> (usize, usize) {
+        (
+            (self.track_length + self.steps_to_goal) * CELL_SIZE + 2 * MARGIN,
+            self.player_count * CELL_SIZE + 2 * MARGIN,
+        )
+    }
+
+    /// The board as an SVG document: the rows top to bottom, each row's track
+    /// squares left to right followed by its owner's hallway and goal.
+    pub fn to_svg(&self) -> String {
+        let (n, l, g) = (self.player_count, self.track_length, self.steps_to_goal);
+        let (width, height) = self.svg_size();
+        let (track_w, board_h) = (l * CELL_SIZE, n * CELL_SIZE);
+
+        let mut s = String::with_capacity(self.svg_capacity());
+        // Writing to a String cannot fail, so the results of write! are ignored.
+        let _ = write!(
+            s,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="-{MARGIN} -{MARGIN} {width} {height}" stroke-width="1">"#
+        );
+
+        // One safe column's outline, and one hallway's grid.
+        s.push_str(r#"<defs><path id="s" fill="none" d=""#);
+        grid(&mut s, 0, 0, 1, n);
+        s.push_str(r#""/><path id="h" fill="none" d=""#);
+        grid(&mut s, 0, 0, g, 1);
+        s.push_str(r#""/></defs>"#);
+
+        // Track fills: the whole track, then each run of safe columns.
+        let _ = write!(
+            s,
+            r#"<rect width="{track_w}" height="{board_h}" fill="{REGULAR_FILL}"/>"#
+        );
+        let _ = write!(s, r#"<g fill="{SAFE_FILL}">"#);
+        for (first, count) in runs(&self.safe_offsets) {
+            let _ = write!(
+                s,
+                r#"<rect x="{}" width="{}" height="{board_h}"/>"#,
+                first * CELL_SIZE,
+                count * CELL_SIZE
+            );
+        }
+        s.push_str("</g>");
+
+        // Track grid, in tiles.
+        let _ = write!(s, r#"<g fill="none" stroke="{REGULAR_BORDER}">"#);
+        for row in (0..n).step_by(TILE) {
+            for column in (0..l).step_by(TILE) {
+                s.push_str(r#"<path d=""#);
+                grid(
+                    &mut s,
+                    column * CELL_SIZE,
+                    row * CELL_SIZE,
+                    TILE.min(l - column),
+                    TILE.min(n - row),
+                );
+                s.push_str(r#""/>"#);
+            }
+        }
+        s.push_str("</g>");
+
+        // Safe-square outlines, over the regular grid.
+        let _ = write!(s, r#"<g stroke="{SAFE_BORDER}">"#);
+        for &column in &self.safe_offsets {
+            let _ = write!(s, r##"<use xlink:href="#s" x="{}"/>"##, column * CELL_SIZE);
+        }
+        s.push_str("</g>");
+
+        // Each player's hallway, goal, start and entry markers.
+        let center = CELL_SIZE / 2;
+        let start_x = self.start_offset * CELL_SIZE + center;
+        let entry_x = (l - 1) * CELL_SIZE + center;
+        let goal_x = (l + g - 1) * CELL_SIZE + center;
+        let (start_r, goal_r, diamond) = (
+            CELL_SIZE as f32 * 0.2,
+            CELL_SIZE as f32 * 0.25,
+            CELL_SIZE as f32 * 0.22,
+        );
+        for player in &self.players {
+            let color = player_color(&player.id, player.index);
+            let y = player.index * CELL_SIZE;
+            let cy = y + center;
+            let _ = write!(
+                s,
+                r##"<rect x="{track_w}" y="{y}" width="{}" height="{CELL_SIZE}" fill="{color}" fill-opacity="{HALLWAY_OPACITY}"/><use xlink:href="#h" x="{track_w}" y="{y}" stroke="{color}"/><g fill="{color}"><circle cx="{goal_x}" cy="{cy}" r="{goal_r:.1}"/><circle cx="{start_x}" cy="{cy}" r="{start_r:.1}"/><path d="M{entry_x} {:.1}l{diamond:.1} {diamond:.1}l-{diamond:.1} {diamond:.1}l-{diamond:.1}-{diamond:.1}z"/></g>"##,
+                g * CELL_SIZE,
+                cy as f32 - diamond,
+            );
+        }
+
+        s.push_str("</svg>");
+        s
+    }
+
+    /// A close upper bound on the length of [`Board::to_svg`], so the string
+    /// is allocated once.
+    fn svg_capacity(&self) -> usize {
+        let (n, l, g) = (self.player_count, self.track_length, self.steps_to_goal);
+        let tiles = n.div_ceil(TILE) * l.div_ceil(TILE);
+        let grid_lines = tiles * 2 + n + l + tiles * 2 + n + g + 4;
+        1024 + grid_lines * 20 + self.safe_offsets.len() * 80 + n * 420
+    }
+}
+
+/// Path data for a grid of `cols` × `rows` squares with its top-left corner at
+/// (`x`, `y`): every horizontal line, then every vertical line.
+fn grid(s: &mut String, x: usize, y: usize, cols: usize, rows: usize) {
+    let (w, h) = (cols * CELL_SIZE, rows * CELL_SIZE);
+    for r in 0..=rows {
+        let _ = write!(s, "M{x} {}h{w}", y + r * CELL_SIZE);
+    }
+    for c in 0..=cols {
+        let _ = write!(s, "M{} {y}v{h}", x + c * CELL_SIZE);
+    }
+}
+
+/// Runs of consecutive columns in an ascending list, as (first, count).
+fn runs(columns: &[usize]) -> Vec<(usize, usize)> {
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for &c in columns {
+        match runs.last_mut() {
+            Some((first, count)) if *first + *count == c => *count += 1,
+            _ => runs.push((c, 1)),
+        }
+    }
+    runs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::runs;
+
+    #[test]
+    fn runs_merge_adjacent_columns() {
+        assert_eq!(runs(&[]), []);
+        assert_eq!(runs(&[1, 2, 3, 7, 9, 10]), [(1, 3), (7, 1), (9, 2)]);
+    }
+}

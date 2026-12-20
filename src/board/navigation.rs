@@ -10,7 +10,7 @@ impl Board {
     }
 
     pub fn is_safe(&self, index: usize) -> bool {
-        self.track.get(index).is_some_and(|s| s.safe)
+        index < self.total_track_squares() && self.is_safe_column(index % self.track_length)
     }
 
     /// Steps from a player's start to their goal: T + (L − 1 − startOffset) + G.

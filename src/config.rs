@@ -2,6 +2,14 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Largest board the library builds, whatever the constraints allow. These
+/// keep the board, and the SVG drawn from it, small enough for a phone.
+pub const MAX_PLAYER_COUNT: usize = 100;
+/// Largest L, track squares per row.
+pub const MAX_TRACK_LENGTH: usize = 10_000;
+/// Largest H, hallway squares per player.
+pub const MAX_HALLWAY_LENGTH: usize = 1_000;
+
 /// A whole config: the board's structure plus the rules it must satisfy.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
