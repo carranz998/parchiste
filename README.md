@@ -12,9 +12,7 @@ Run every command below from this folder.
 The Makefile wraps every Docker command below. Run `make` to list them.
 
 ```
-make config CONFIG=my-board.json           # your own config file
-make run                                   # default board_parameters.json
-make run ARGS="--hallway-length 7"
+make build                                 # build the library in Docker and run the tests
 make test                                  # tests on your current code
 make check                                 # formatting, Clippy and tests
 make shell                                 # a shell with Rust and Cargo
@@ -26,31 +24,8 @@ make clean                                 # remove the images and the build cac
 `make` comes with macOS and Linux. On Windows, use it from WSL or Git Bash, or
 run the Docker commands below directly.
 
-## Run the program
-
-Build the image once. This installs Rust, compiles the program and runs the
-tests; the build fails if any test fails.
-
-```
-docker build -t parchiste .
-```
-
-Then run it. It prints the built board as JSON; the Android app draws it.
-Anything after the image name is passed to the program:
-
-```
-docker run --rm -i parchiste - < my-board.json
-docker run --rm parchiste --help                       # every option
-```
-
-To use your own config file, pipe it in with `-i` and `-`:
-
-```
-docker run --rm -i parchiste - < my-board.json
-```
-
-Exit codes: 0 the board was built, 1 the parameters break a rule (the program
-lists which), 2 a bad option or config file.
+The board parameters come from the Android app: its start screen sends them
+to the Rust library, which builds and validates the board.
 
 ## Build the Android app
 
@@ -85,7 +60,6 @@ and run Cargo there:
 ```
 docker build --target dev -t parchiste-dev .
 docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev cargo test
-docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev cargo run -- configs/board_parameters.json --hallway-length 7
 docker run --rm -it -v "$PWD":/app -v parchis-cargo:/usr/local/cargo/registry parchiste-dev
 ```
 
@@ -93,5 +67,5 @@ The last command opens a shell. The `parchis-cargo` volume keeps downloaded
 crates between runs, and build output stays inside the container, out of this
 folder. In Windows PowerShell, write `${PWD}` instead of `"$PWD"`.
 
-After editing the code, run `docker build -t parchiste .` again to update
-the program image.
+`make build` (or `docker build --target build -t parchiste .`) compiles the
+library and runs the tests in a fresh image.

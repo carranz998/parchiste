@@ -5,7 +5,8 @@
 //! player's hallway and goal. This crate builds that model from the structure
 //! parameters and validates it.
 //!
-//! Load a fully specified [`Config`] from JSON and build the board.
+//! The Android app sends a fully specified [`Config`] as JSON to
+//! [`build_board`], which parses it and builds the board.
 
 uniffi::setup_scaffolding!();
 

@@ -1,8 +1,8 @@
-//! Structure parameters and constraint parameters, as stored in a board config.
+//! Structure parameters and constraint parameters of a board config.
 
 use serde::{Deserialize, Serialize};
 
-/// A whole config file: the board's structure plus the rules it must satisfy.
+/// A whole config: the board's structure plus the rules it must satisfy.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {

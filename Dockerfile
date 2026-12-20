@@ -9,29 +9,19 @@ FROM rust:1-slim-trixie AS toolchain
 RUN rustup component add clippy rustfmt
 WORKDIR /app
 
-# Builds and tests the program. The build output lives in a cache mount, so the
-# binary is copied out of it.
+# Compiles and tests the library. The build output lives in a cache mount.
 FROM toolchain AS build
 COPY Cargo.toml Cargo.lock uniffi-bindgen.rs ./
 COPY src ./src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,id=target-host,sharing=locked,target=/app/target \
-    cargo test --release --locked \
- && cargo build --release --locked \
- && cp target/release/parchiste /usr/local/bin/parchiste
+    cargo test --release --locked
 
 # Development shell: mount the project at /app and run cargo commands.
 # Build output goes to /target so it doesn't land in your project folder.
 FROM toolchain AS dev
 ENV CARGO_TARGET_DIR=/target
 CMD ["bash"]
-
-# Runtime image: just the program.
-FROM debian:trixie-slim AS runtime
-WORKDIR /app
-COPY --from=build /usr/local/bin/parchiste /usr/local/bin/parchiste
-USER nobody
-ENTRYPOINT ["parchiste"]
 
 # Android NDK and Rust Android targets. Does not depend on the source code, so
 # editing the code never downloads the NDK again.
@@ -107,7 +97,6 @@ FROM android-sdk AS android-apk
 ENV GRADLE_USER_HOME=/cache/gradle
 WORKDIR /app
 COPY android/ ./
-COPY configs/board_parameters.json app/src/main/assets/board_parameters.json
 COPY --from=android-ffi /app/bindings/uniffi/parchiste/ app/src/main/java/uniffi/parchiste/
 COPY --from=android-lib /out/jniLibs/ app/src/main/jniLibs/
 RUN --mount=type=cache,id=gradle,target=/cache/gradle \

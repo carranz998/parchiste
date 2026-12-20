@@ -1,34 +1,22 @@
 # Docker commands for parchiste. Run `make` to list them.
-#
-# Pass options to the program with ARGS, for example:
-#   make run ARGS="--hallway-length 7"
-#   make config CONFIG=my-board.json
 
 IMAGE        ?= parchiste
 DEV_IMAGE    ?= parchiste-dev
 CARGO_VOLUME ?= parchis-cargo
-ARGS         ?=
-CONFIG       ?= configs/board_parameters.json
 ABIS         ?= x86_64 arm64-v8a
 
 DEV_RUN = docker run --rm -v "$(CURDIR)":/app -v $(CARGO_VOLUME):/usr/local/cargo/registry
 
 .DEFAULT_GOAL := help
-.PHONY: help build run config dev-image test lint fmt fmt-check dev-run shell check android-apk clean
+.PHONY: help build dev-image test lint fmt fmt-check shell check android-apk clean
 
 help: ## List the commands
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-11s %s\n", $$1, $$2}'
 
-## Program image
+## Build image
 
-build: ## Build the program image (installs Rust, compiles, runs the tests)
-	docker build -t $(IMAGE) .
-
-run: build ## Build the board and print it as JSON; options go in ARGS
-	docker run --rm -i $(IMAGE) - $(ARGS) < "$(CONFIG)"
-
-config: build ## Build the board from your own file: CONFIG=path/to/board.json
-	docker run --rm -i $(IMAGE) - $(ARGS) < "$(CONFIG)"
+build: ## Build the library in Docker and run the tests
+	docker build --target build -t $(IMAGE) .
 
 ## Development image (mounts this folder)
 
@@ -46,9 +34,6 @@ fmt: dev-image ## Format the code
 
 fmt-check: dev-image ## Check the formatting without changing files
 	$(DEV_RUN) $(DEV_IMAGE) cargo fmt --check
-
-dev-run: dev-image ## Run your current code without rebuilding the program image; options go in ARGS
-	$(DEV_RUN) $(DEV_IMAGE) cargo run --quiet -- $(ARGS)
 
 shell: dev-image ## Open a shell in the development image
 	$(DEV_RUN) -it $(DEV_IMAGE) bash
