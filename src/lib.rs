@@ -9,6 +9,10 @@
 //! against the design rules, builds the board and returns it drawn as an SVG
 //! document. The app draws that document once and
 //! shows it as is: the board never changes after it is built.
+//!
+//! [`protocol`] runs a game between peers with no trusted machine: each
+//! player keeps the full state, peers exchange signed moves and dice
+//! contributions, and every peer checks every move.
 
 uniffi::setup_scaffolding!();
 
@@ -16,6 +20,7 @@ mod board;
 mod config;
 mod error;
 mod ffi;
+pub mod protocol;
 
 pub use config::BoardConfig;
 pub use ffi::{default_board_config, render_board_svg, BoardSvg, ParchisteError};

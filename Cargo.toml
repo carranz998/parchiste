@@ -2,7 +2,7 @@
 name = "parchiste"
 version = "0.1.0"
 edition = "2021"
-description = "Builds a Parchís board for N players from its structure parameters"
+description = "Builds a Parchís board for N players and runs the peer-to-peer turn-based game protocol"
 
 [lib]
 name = "parchiste"
@@ -19,3 +19,6 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 uniffi = "0.29"
+ed25519-dalek = "2.2"
+getrandom = "0.2"
+sha2 = "0.10"
