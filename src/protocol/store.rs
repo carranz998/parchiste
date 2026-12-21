@@ -211,7 +211,8 @@ impl FileStore {
         let mut pos = LOG_MAGIC.len();
         let mut valid_len = pos;
         while bytes.len() - pos >= 5 {
-            let len = u32::from_be_bytes(bytes[pos + 1..pos + 5].try_into().expect("4 bytes")) as usize;
+            let len =
+                u32::from_be_bytes(bytes[pos + 1..pos + 5].try_into().expect("4 bytes")) as usize;
             let end = pos + 5 + len;
             if end > bytes.len() {
                 break; // cut short by a crash

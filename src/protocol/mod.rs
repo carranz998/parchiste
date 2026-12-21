@@ -49,7 +49,9 @@ mod tests;
 
 pub use crypto::{Hash, KeyPair, PublicKey, Signature};
 pub use dice::Roll;
-pub use genesis::{GameSettings, GenesisPlayer, GenesisRecord, PlayerSecrets, SignedGenesis, TimeoutRule};
+pub use genesis::{
+    GameSettings, GenesisPlayer, GenesisRecord, PlayerSecrets, SignedGenesis, TimeoutRule,
+};
 pub use message::{LogEntry, SignedMessage, VoteChoice};
 pub use peer::{Event, GameEnd, Outgoing, Peer, PeerConfig, PeerError};
 pub use rules::{GameRules, RuleViolation};

@@ -1,7 +1,8 @@
 # parchiste
 
 Builds a Parchís board for N players from its structure parameters and checks
-it against the design rules.
+it against the design rules, and runs games between players' machines with a
+peer-to-peer protocol (see [Peer-to-peer play](#peer-to-peer-play)).
 
 The only thing you need installed is Docker with the buildx plugin (BuildKit).
 Docker Desktop includes it; on Linux install the `docker-buildx-plugin` package.
@@ -44,6 +45,32 @@ start screen.
 The SVG grows with the number of rows and columns, not with the number of
 squares, so long rows stay cheap. The library still refuses boards above
 100 players, 10 000 track squares per row or 1 000 hallway squares.
+
+## Peer-to-peer play
+
+`src/protocol/` runs a game between players' own machines with no server and
+no trusted machine. Each peer keeps the whole state and applies the same
+moves in the same order (deterministic lockstep):
+
+- Every message is signed with the sender's Ed25519 key and encoded
+  canonically, so hashes and signatures match on every machine.
+- Before turn 1 every player signs a genesis record (keys, turn order,
+  timeouts, dice-chain anchors, initial state hash); its SHA-256 is the game ID.
+- A turn ends when every connected peer, and a majority of the players still
+  in the game, acknowledge the same new state hash.
+- Dice combine a hash-chain link from every connected player, so no single
+  machine can choose or predict a roll.
+- Cheating (out-of-turn or illegal moves, different messages to different
+  peers, fake or withheld dice links) is caught with signed proof and
+  forfeits the cheater. Timeouts, long absences (vote to skip or let a bot
+  play), reconnects and crashes are handled from the signed log, which is
+  written to disk before each acknowledgement and can be replayed by anyone.
+
+The protocol works with any game through the `GameRules` trait
+(`src/protocol/rules.rs`): integer-only and deterministic. `Peer` is the
+protocol without I/O; `net::NetPeer` runs it over TCP, and `FileStore` keeps
+the log and the player's secrets (readable only by its owner). The Parchís
+move rules and the app bindings are not written yet.
 
 ## Build the Android app
 

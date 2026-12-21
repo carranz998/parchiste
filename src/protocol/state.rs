@@ -184,7 +184,10 @@ impl<S: Clone> GameState<S> {
 pub enum Rejection {
     NotAProposal,
     WrongGame,
-    WrongTurn { expected: Turn, got: Turn },
+    WrongTurn {
+        expected: Turn,
+        got: Turn,
+    },
     WrongPrevHash,
     GameOver,
     /// The sender is not the active player.
@@ -312,7 +315,9 @@ pub fn transition<R: GameRules>(
             if !matches!(r.ruling, Ruling::BotTurn { .. }) && !rolls.is_empty() {
                 return Err(Rejection::WrongRolls);
             }
-            apply_ruling(rules, genesis, game_id, state, &mut next, from, &r.ruling, rolls)?;
+            apply_ruling(
+                rules, genesis, game_id, state, &mut next, from, &r.ruling, rolls,
+            )?;
         }
         _ => unreachable!(),
     }
@@ -347,9 +352,8 @@ fn apply_ruling<R: GameRules>(
         next.set_status(p, PlayerStatus::Forfeited, turn);
         next.game = rules.forfeit(&next.game, p);
     };
-    let not_forfeited = |p: PlayerId| {
-        matches!(state.status(p), Some(s) if s != PlayerStatus::Forfeited)
-    };
+    let not_forfeited =
+        |p: PlayerId| matches!(state.status(p), Some(s) if s != PlayerStatus::Forfeited);
 
     match ruling {
         Ruling::Timeout { player, owed } => {
@@ -393,8 +397,7 @@ fn apply_ruling<R: GameRules>(
             if !not_forfeited(*accused) {
                 return Err(Rejection::InvalidRuling("that player already forfeited"));
             }
-            verify_static(genesis, game_id, *accused, proof)
-                .map_err(Rejection::InvalidRuling)?;
+            verify_static(genesis, game_id, *accused, proof).map_err(Rejection::InvalidRuling)?;
             forfeit(next, *accused);
         }
         Ruling::Vote {
@@ -445,7 +448,9 @@ fn apply_ruling<R: GameRules>(
                 return Err(Rejection::InvalidRuling("not a bot's turn"));
             }
             if state.referee() != Some(proposer) {
-                return Err(Rejection::InvalidRuling("only the referee proposes a bot's turn"));
+                return Err(Rejection::InvalidRuling(
+                    "only the referee proposes a bot's turn",
+                ));
             }
             if rolls.len() as u64 != rules.bot_rolls(&state.game, p) as u64 {
                 return Err(Rejection::WrongRolls);

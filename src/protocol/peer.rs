@@ -16,8 +16,10 @@
 //! 4. A valid move is written to the log on disk, applied, and acknowledged
 //!    to every peer with the new state hash (ACK).
 //! 5. The turn ends once every connected peer, and more than half of the
-//!    players still in the game, acknowledged the same entry with the same
-//!    hash.
+//!    players still in the game, acknowledged the same new state hash.
+//!    Entries that lead to the same state (several peers proposing the same
+//!    forfeit, say) are interchangeable: the state, which every later MOVE
+//!    chains to, is what is agreed.
 //!
 //! When the active player cannot or will not move, a ruling takes the turn's
 //! place in the log: a timeout, a proven cheat, a vote on a long absence, a
@@ -47,9 +49,7 @@ use super::state::{
     Rejection,
 };
 use super::store::{LogStore, Record, SavedGame};
-use super::{
-    Hash, LogEntry, PlayerId, RollIndex, Turn, RENEW_WHEN_LINKS_REMAIN, SNAPSHOT_EVERY,
-};
+use super::{Hash, LogEntry, PlayerId, RollIndex, Turn, RENEW_WHEN_LINKS_REMAIN, SNAPSHOT_EVERY};
 use crate::protocol::dice::ChainError;
 
 /// Local tuning: how often to show we are alive and when to give up on a
@@ -104,7 +104,11 @@ pub enum Event {
     RollCompleted(Roll),
     /// This peer applied and acknowledged an entry; the turn ends when
     /// enough peers have too.
-    EntryApplied { turn: Turn, kind: EntryKind, proposer: PlayerId },
+    EntryApplied {
+        turn: Turn,
+        kind: EntryKind,
+        proposer: PlayerId,
+    },
     TurnCompleted {
         turn: Turn,
         kind: EntryKind,
@@ -113,23 +117,50 @@ pub enum Event {
     },
     /// Our move for this turn lost to another entry; submit it again if it
     /// is still our turn.
-    MoveDiscarded { turn: Turn },
-    StatusChanged { player: PlayerId, status: PlayerStatus },
-    CheatDetected { accused: PlayerId, what: &'static str },
+    MoveDiscarded {
+        turn: Turn,
+    },
+    StatusChanged {
+        player: PlayerId,
+        status: PlayerStatus,
+    },
+    CheatDetected {
+        accused: PlayerId,
+        what: &'static str,
+    },
     /// A message was dropped.
-    Rejected { from: PlayerId, what: &'static str, reason: String },
+    Rejected {
+        from: PlayerId,
+        what: &'static str,
+        reason: String,
+    },
     /// A ROLL left out a player this peer sees connected.
-    RollLeavesOutConnected { roll_index: RollIndex, missing: Vec<PlayerId> },
+    RollLeavesOutConnected {
+        roll_index: RollIndex,
+        missing: Vec<PlayerId>,
+    },
     /// `player` acknowledged a different state hash for `turn`.
-    StateMismatch { turn: Turn, player: PlayerId },
+    StateMismatch {
+        turn: Turn,
+        player: PlayerId,
+    },
     /// Replaying the log showed this peer's own state was wrong; it now
     /// follows the log.
-    SelfRepaired { turn: Turn },
+    SelfRepaired {
+        turn: Turn,
+    },
     /// Caught up from another peer's log.
-    Synced { turn: Turn },
+    Synced {
+        turn: Turn,
+    },
     /// `player` has been gone past the turn timeout: the others may vote.
-    LongAbsence { player: PlayerId },
-    IncompatiblePeer { player: PlayerId, reason: String },
+    LongAbsence {
+        player: PlayerId,
+    },
+    IncompatiblePeer {
+        player: PlayerId,
+        reason: String,
+    },
     GameOver(GameEnd),
     Warning(String),
 }
@@ -311,7 +342,9 @@ impl<R: GameRules> Peer<R> {
         store.save_secrets(&secrets)?;
         store.append(&Record::Genesis(genesis.clone()))?;
         let ledger = Ledger::new(&rules, &genesis.record);
-        Ok(Self::assemble(rules, genesis, secrets, store, config, ledger, now))
+        Ok(Self::assemble(
+            rules, genesis, secrets, store, config, ledger, now,
+        ))
     }
 
     /// Restarts from a saved log, checking every signature and hash again.
@@ -336,9 +369,17 @@ impl<R: GameRules> Peer<R> {
                 )
             })
         });
-        let ledger = Ledger::from_log(&rules, &saved.genesis.record, &saved.entries, snapshot, true)?;
+        let ledger = Ledger::from_log(
+            &rules,
+            &saved.genesis.record,
+            &saved.entries,
+            snapshot,
+            true,
+        )?;
         let genesis = saved.genesis;
-        Ok(Self::assemble(rules, genesis, secrets, store, config, ledger, now))
+        Ok(Self::assemble(
+            rules, genesis, secrets, store, config, ledger, now,
+        ))
     }
 
     fn assemble(
@@ -555,7 +596,9 @@ impl<R: GameRules> Peer<R> {
         let silent: Vec<PlayerId> = self
             .links
             .iter()
-            .filter(|(_, l)| l.connected && now.saturating_sub(l.last_heard) >= self.config.disconnect_after_ms)
+            .filter(|(_, l)| {
+                l.connected && now.saturating_sub(l.last_heard) >= self.config.disconnect_after_ms
+            })
             .map(|(p, _)| *p)
             .collect();
         for p in silent {
@@ -564,7 +607,9 @@ impl<R: GameRules> Peer<R> {
         let idle: Vec<PlayerId> = self
             .links
             .iter()
-            .filter(|(_, l)| l.connected && now.saturating_sub(l.last_sent) >= self.config.heartbeat_interval_ms)
+            .filter(|(_, l)| {
+                l.connected && now.saturating_sub(l.last_sent) >= self.config.heartbeat_interval_ms
+            })
             .map(|(p, _)| *p)
             .collect();
         if !idle.is_empty() {
@@ -624,7 +669,12 @@ impl<R: GameRules> Peer<R> {
     }
 
     /// Votes on what to do about a long-absent player.
-    pub fn vote(&mut self, absent: PlayerId, choice: VoteChoice, now: u64) -> Result<(), PeerError> {
+    pub fn vote(
+        &mut self,
+        absent: PlayerId,
+        choice: VoteChoice,
+        now: u64,
+    ) -> Result<(), PeerError> {
         self.now = now;
         self.check_playable()?;
         let absent_ok = absent != self.me
@@ -754,13 +804,17 @@ impl<R: GameRules> Peer<R> {
             }
             return;
         }
+        // The hash covers the signature: a message seen before is the same
+        // bytes, already verified.
+        let hash = msg.hash();
+        if self.seen.contains(&hash) {
+            return;
+        }
         if !msg.verify(&self.genesis.record) {
             self.reject(conn, msg.body.name(), "bad signature");
             return;
         }
-        if !self.seen.insert(msg.hash()) {
-            return;
-        }
+        self.seen.insert(hash);
         if self.should_relay(&msg) {
             let except = [conn, msg.from];
             self.broadcast_except(&msg, &except);
@@ -858,9 +912,9 @@ impl<R: GameRules> Peer<R> {
                 if let Slot::Move(t) = slot {
                     if t == self.pending.turn {
                         let from = msg.from;
-                        self.pending
-                            .candidates
-                            .retain(|_, c| !(c.msg.from == from && matches!(c.msg.body, Body::Move(_))));
+                        self.pending.candidates.retain(|_, c| {
+                            !(c.msg.from == from && matches!(c.msg.body, Body::Move(_)))
+                        });
                         self.generation += 1;
                     }
                 }
@@ -953,12 +1007,14 @@ impl<R: GameRules> Peer<R> {
         let mut applied = false;
         if let Some(first) = r.entries.first().map(|e| e.turn) {
             let mine = self.ledger.turn();
-            let diverged = r.entries.iter().any(|e| {
-                e.turn <= mine
-                    && self.ledger.entry(e.turn).map(|x| x.entry_hash()) != Some(e.entry_hash())
-            }) || r.entries.iter().any(|e| {
-                e.turn == mine + 1 && e.proposal.proposal_prev_hash() != Some(&self.ledger.state_hash())
-            });
+            let diverged = r
+                .entries
+                .iter()
+                .any(|e| e.turn <= mine && self.ledger.hash_at(e.turn) != Some(e.state_hash))
+                || r.entries.iter().any(|e| {
+                    e.turn == mine + 1
+                        && e.proposal.proposal_prev_hash() != Some(&self.ledger.state_hash())
+                });
             if diverged {
                 if first == 1 {
                     applied = self.rebuild_from(&r.entries);
@@ -1021,7 +1077,9 @@ impl<R: GameRules> Peer<R> {
             if !excused {
                 // Undo by rebuilding from our own log without the entry.
                 let entries = self.ledger.entries()[..self.ledger.entries().len() - 1].to_vec();
-                if let Ok(l) = Ledger::from_log(&self.rules, &self.genesis.record, &entries, None, true) {
+                if let Ok(l) =
+                    Ledger::from_log(&self.rules, &self.genesis.record, &entries, None, true)
+                {
                     self.ledger = l;
                 }
                 return Err(LogError::NoQuorum(e.turn));
@@ -1063,7 +1121,9 @@ impl<R: GameRules> Peer<R> {
     }
 
     fn on_ack(&mut self, msg: SignedMessage) {
-        let Some(a) = msg.as_ack().cloned() else { return };
+        let Some(a) = msg.as_ack().cloned() else {
+            return;
+        };
         let pt = self.ledger.pending_turn();
         let from = msg.from;
         if a.turn > pt {
@@ -1073,7 +1133,11 @@ impl<R: GameRules> Peer<R> {
         if a.turn == pt {
             self.pending.acks.insert(from, msg);
             self.generation += 1;
-            if let Some(c) = self.pending.chosen.and_then(|h| self.pending.candidates.get(&h)) {
+            if let Some(c) = self
+                .pending
+                .chosen
+                .and_then(|h| self.pending.candidates.get(&h))
+            {
                 if a.entry_hash == c.entry_hash {
                     if a.state_hash != c.state_hash {
                         self.on_mismatch(from, a.turn);
@@ -1084,7 +1148,9 @@ impl<R: GameRules> Peer<R> {
             }
             return;
         }
-        let Some(e) = self.ledger.entry(a.turn) else { return };
+        let Some(e) = self.ledger.entry(a.turn) else {
+            return;
+        };
         if a.entry_hash == e.entry_hash() {
             if a.state_hash != e.state_hash {
                 self.on_mismatch(from, a.turn);
@@ -1100,9 +1166,13 @@ impl<R: GameRules> Peer<R> {
         if !self.mismatch_checked.insert((player, turn)) {
             return;
         }
-        if let Ok(replayed) =
-            Ledger::from_log(&self.rules, &self.genesis.record, self.ledger.entries(), None, true)
-        {
+        if let Ok(replayed) = Ledger::from_log(
+            &self.rules,
+            &self.genesis.record,
+            self.ledger.entries(),
+            None,
+            true,
+        ) {
             if replayed.state_hash() != self.ledger.state_hash() {
                 let carry_over = self.ledger.pending_messages();
                 self.ledger = replayed;
@@ -1131,7 +1201,9 @@ impl<R: GameRules> Peer<R> {
     }
 
     fn on_roll(&mut self, conn: PlayerId, msg: SignedMessage) {
-        let Some(r) = msg.as_roll().cloned() else { return };
+        let Some(r) = msg.as_roll().cloned() else {
+            return;
+        };
         let pt = self.ledger.pending_turn();
         if r.turn > pt {
             self.buffer(conn, msg);
@@ -1194,7 +1266,9 @@ impl<R: GameRules> Peer<R> {
     }
 
     fn on_reveal(&mut self, conn: PlayerId, msg: SignedMessage) {
-        let Some(rv) = msg.as_reveal().cloned() else { return };
+        let Some(rv) = msg.as_reveal().cloned() else {
+            return;
+        };
         if self.ledger.roll(rv.roll_index).is_none() {
             if rv.roll_index >= self.ledger.next_roll_index() {
                 self.buffer(conn, msg);
@@ -1255,7 +1329,8 @@ impl<R: GameRules> Peer<R> {
             }
             if let Some(e) = self.ledger.entry(t) {
                 let logged = &e.proposal;
-                if logged.from == msg.from && matches!(logged.body, Body::Move(_)) && *logged != msg {
+                if logged.from == msg.from && matches!(logged.body, Body::Move(_)) && *logged != msg
+                {
                     let proof = CheatProof::Equivocation {
                         a: Box::new(logged.clone()),
                         b: Box::new(msg.clone()),
@@ -1398,7 +1473,9 @@ impl<R: GameRules> Peer<R> {
     }
 
     fn on_vote(&mut self, msg: SignedMessage) {
-        let Some(v) = msg.as_vote().cloned() else { return };
+        let Some(v) = msg.as_vote().cloned() else {
+            return;
+        };
         if v.absent == msg.from {
             return;
         }
@@ -1415,7 +1492,9 @@ impl<R: GameRules> Peer<R> {
 
     fn tally(&mut self, absent: PlayerId) {
         let s = self.state();
-        let Some(slot) = s.slot(absent).cloned() else { return };
+        let Some(slot) = s.slot(absent).cloned() else {
+            return;
+        };
         if slot.status == PlayerStatus::Forfeited {
             return;
         }
@@ -1465,7 +1544,9 @@ impl<R: GameRules> Peer<R> {
                 if self.active_player() != Some(*player) {
                     return Gate::Invalid("that player does not owe a move");
                 }
-                if self.now.saturating_sub(self.pending.started_at) >= self.genesis.record.turn_timeout_ms {
+                if self.now.saturating_sub(self.pending.started_at)
+                    >= self.genesis.record.turn_timeout_ms
+                {
                     Gate::Ripe
                 } else {
                     Gate::Hold
@@ -1521,11 +1602,17 @@ impl<R: GameRules> Peer<R> {
                         if !its_turn {
                             return Gate::Ripe;
                         }
-                        let Some(outcomes) = self.outcomes_from_evidence(&m.roll_indexes, rolls) else {
+                        let Some(outcomes) = self.outcomes_from_evidence(&m.roll_indexes, rolls)
+                        else {
                             return Gate::Invalid("the proof lacks the move's dice");
                         };
                         let too_many = outcomes.len() as u64 > self.rules.max_rolls(&s.game) as u64;
-                        if too_many || self.rules.apply(&s.game, accused, &m.move_data, &outcomes).is_err() {
+                        if too_many
+                            || self
+                                .rules
+                                .apply(&s.game, accused, &m.move_data, &outcomes)
+                                .is_err()
+                        {
                             Gate::Ripe
                         } else {
                             Gate::Invalid("the move is legal")
@@ -1569,7 +1656,11 @@ impl<R: GameRules> Peer<R> {
 
     /// Roll outcomes computed only from signed evidence, every link checked
     /// against the chains.
-    fn outcomes_from_evidence(&self, indexes: &[RollIndex], evidence: &[SignedMessage]) -> Option<Vec<Roll>> {
+    fn outcomes_from_evidence(
+        &self,
+        indexes: &[RollIndex],
+        evidence: &[SignedMessage],
+    ) -> Option<Vec<Roll>> {
         let genuine =
             |m: &SignedMessage| m.body.game_id() == &self.game_id && m.verify(&self.genesis.record);
         let mut out = Vec::new();
@@ -1598,8 +1689,7 @@ impl<R: GameRules> Peer<R> {
     // --- The turn ---------------------------------------------------------------------
 
     /// Picks the entry for the turn being played: a move first, then the
-    /// ruling with the lowest hash. Switching writes the entry to disk and
-    /// then acknowledges it.
+    /// ruling with the lowest hash.
     fn choose(&mut self) {
         let best = self
             .pending
@@ -1610,14 +1700,24 @@ impl<R: GameRules> Peer<R> {
         if best == self.pending.chosen || self.end.is_some() {
             return;
         }
-        self.pending.chosen = best;
+        match best {
+            Some(h) => self.adopt(h),
+            None => self.pending.chosen = None,
+        }
+    }
+
+    /// Makes `h` this peer's entry for the turn: writes it to disk, then
+    /// acknowledges it.
+    fn adopt(&mut self, h: Hash) {
+        self.pending.chosen = Some(h);
         self.pending.chosen_at = self.now;
-        let Some(h) = best else { return };
         let c = &self.pending.candidates[&h];
         let entry = LogEntry {
             turn: self.pending.turn,
             proposal: c.msg.clone(),
-            rolls: self.ledger.roll_evidence(&self.ledger.pending_roll_indexes()),
+            rolls: self
+                .ledger
+                .roll_evidence(&self.ledger.pending_roll_indexes()),
             anchors: self.ledger.pending_anchors().to_vec(),
             acks: Vec::new(),
             state_hash: c.state_hash,
@@ -1639,42 +1739,87 @@ impl<R: GameRules> Peer<R> {
         self.publish(Body::Ack(ack));
     }
 
-    /// Ends the turn when every connected peer, and a majority of the players
-    /// still in the game, acknowledged the chosen entry with the same hash.
-    fn check_completion(&mut self) -> bool {
-        let Some(h) = self.pending.chosen else { return false };
-        let c = &self.pending.candidates[&h];
+    /// The players whose ACK reaches candidate `h`'s state, among those
+    /// still in the game after it.
+    fn matching_acks(&self, h: &Hash) -> BTreeSet<PlayerId> {
+        let c = &self.pending.candidates[h];
         let eligible: BTreeSet<PlayerId> = c.state.eligible().collect();
-        let matching: BTreeSet<PlayerId> = self
-            .pending
+        self.pending
             .acks
             .iter()
             .filter(|(p, m)| {
-                eligible.contains(p)
-                    && m.as_ack()
-                        .is_some_and(|a| a.entry_hash == c.entry_hash && a.state_hash == c.state_hash)
+                eligible.contains(p) && m.as_ack().is_some_and(|a| a.state_hash == c.state_hash)
             })
             .map(|(p, _)| *p)
-            .collect();
+            .collect()
+    }
+
+    /// Whether candidate `h` has the ACKs to end the turn: a majority of the
+    /// players still in the game, and every connected one. With
+    /// `without_me`, the majority must come from the other peers alone (so
+    /// some of them may already have ended the turn with it), and this
+    /// peer's own ACK is not required.
+    fn is_decided(&self, h: &Hash, without_me: bool) -> bool {
+        let c = &self.pending.candidates[h];
+        let eligible: BTreeSet<PlayerId> = c.state.eligible().collect();
+        let mut matching = self.matching_acks(h);
+        if without_me {
+            matching.remove(&self.me);
+        }
         if matching.len() < c.state.quorum() {
             return false;
         }
+        if without_me && eligible.contains(&self.me) {
+            matching.insert(self.me);
+        }
         let timeout = self.genesis.record.turn_timeout_ms;
-        let stalled = self.now.saturating_sub(self.pending.chosen_at) >= timeout && eligible.len() > 2;
-        let required = eligible.iter().filter(|p| {
-            if **p == self.me {
+        let stalled =
+            self.now.saturating_sub(self.pending.chosen_at) >= timeout && eligible.len() > 2;
+        eligible.iter().all(|p| {
+            if matching.contains(p) {
                 return true;
             }
-            let Some(l) = self.links.get(p) else { return false };
+            if *p == self.me {
+                return false;
+            }
+            let Some(l) = self.links.get(p) else {
+                return true;
+            };
             let excused = l
                 .desynced_since
                 .is_some_and(|t| self.now.saturating_sub(t) >= timeout)
                 || stalled;
-            l.connected && !excused
-        });
-        if !required.into_iter().all(|p| matching.contains(p)) {
+            !l.connected || excused
+        })
+    }
+
+    /// Ends the turn once an entry has the ACKs it needs. Usually that is
+    /// this peer's own choice; but if a majority of the other peers, every
+    /// connected one among them, already settled on another valid candidate
+    /// (their choices raced), that entry may already be final for them: this
+    /// peer adopts it. Its own ACK never counts toward that majority, so two
+    /// peers cannot swap to each other's choice and fork.
+    fn check_completion(&mut self) -> bool {
+        let Some(chosen) = self.pending.chosen else {
+            return false;
+        };
+        if self.is_decided(&chosen, false) {
+            let matching = self.matching_acks(&chosen);
+            self.complete(Some(matching));
+            return true;
+        }
+        let other = self
+            .pending
+            .candidates
+            .keys()
+            .copied()
+            .find(|h| *h != chosen && self.is_decided(h, true));
+        let Some(h) = other else { return false };
+        self.adopt(h);
+        if !self.is_decided(&h, false) {
             return false;
         }
+        let matching = self.matching_acks(&h);
         self.complete(Some(matching));
         true
     }
@@ -1683,15 +1828,18 @@ impl<R: GameRules> Peer<R> {
     /// turn is completed without a majority (two players, ACK timeout).
     fn complete(&mut self, matching: Option<BTreeSet<PlayerId>>) {
         let Some(h) = self.pending.chosen else { return };
-        let c = self.pending.candidates.remove(&h).expect("chosen is a candidate");
+        let c = self
+            .pending
+            .candidates
+            .remove(&h)
+            .expect("chosen is a candidate");
         let acks: Vec<SignedMessage> = self
             .pending
             .acks
             .iter()
             .filter(|(p, m)| {
                 matching.as_ref().is_none_or(|s| s.contains(p))
-                    && m.as_ack()
-                        .is_some_and(|a| a.entry_hash == c.entry_hash && a.state_hash == c.state_hash)
+                    && m.as_ack().is_some_and(|a| a.state_hash == c.state_hash)
             })
             .map(|(_, m)| m.clone())
             .collect();
@@ -1718,7 +1866,7 @@ impl<R: GameRules> Peer<R> {
     fn persist_entry(&mut self, entry: LogEntry) {
         let turn = entry.turn;
         self.persist(Record::Entry(entry));
-        if turn % SNAPSHOT_EVERY == 0 {
+        if turn.is_multiple_of(SNAPSHOT_EVERY) {
             if let Some((t, snap)) = self.ledger.latest_snapshot() {
                 if t == turn {
                     let record = Record::Snapshot {
@@ -1824,13 +1972,18 @@ impl<R: GameRules> Peer<R> {
         }
 
         // Back from being skipped or played by a bot.
-        if matches!(my_status, Some(PlayerStatus::Skipped) | Some(PlayerStatus::Bot)) {
+        if matches!(
+            my_status,
+            Some(PlayerStatus::Skipped) | Some(PlayerStatus::Bot)
+        ) {
             self.want(Ruling::Return { player: self.me });
         }
 
         // Withheld reveals.
         for k in self.ledger.pending_roll_indexes() {
-            let Some(rec) = self.ledger.roll(k) else { continue };
+            let Some(rec) = self.ledger.roll(k) else {
+                continue;
+            };
             if rec.is_complete() {
                 continue;
             }
@@ -1857,10 +2010,10 @@ impl<R: GameRules> Peer<R> {
             if eligible_after.len() == 2 && now.saturating_sub(self.pending.chosen_at) >= timeout {
                 let other = eligible_after.iter().copied().find(|p| *p != self.me);
                 if let Some(other) = other {
-                    let acked = self.pending.acks.get(&other).is_some_and(|m| {
-                        m.as_ack()
-                            .is_some_and(|a| a.entry_hash == c.entry_hash && a.state_hash == c.state_hash)
-                    });
+                    let acked =
+                        self.pending.acks.get(&other).is_some_and(|m| {
+                            m.as_ack().is_some_and(|a| a.state_hash == c.state_hash)
+                        });
                     if !acked && eligible_after.contains(&self.me) {
                         self.complete(None);
                         self.want(Ruling::Timeout {
@@ -1872,11 +2025,7 @@ impl<R: GameRules> Peer<R> {
             }
         } else if let Some(a) = active {
             // The active player owes a move past the timeout.
-            let has_move = self
-                .pending
-                .candidates
-                .values()
-                .any(|c| c.priority == 0);
+            let has_move = self.pending.candidates.values().any(|c| c.priority == 0);
             if a != self.me && !has_move && now.saturating_sub(self.pending.started_at) >= timeout {
                 self.propose(Ruling::Timeout {
                     player: a,
@@ -1914,7 +2063,8 @@ impl<R: GameRules> Peer<R> {
 
     fn still_wanted(&self, w: &Ruling) -> bool {
         let s = self.state();
-        let not_out = |p: PlayerId| matches!(s.status(p), Some(st) if st != PlayerStatus::Forfeited);
+        let not_out =
+            |p: PlayerId| matches!(s.status(p), Some(st) if st != PlayerStatus::Forfeited);
         match w {
             Ruling::Cheat { accused, .. } => not_out(*accused),
             Ruling::Timeout { player, .. } => not_out(*player) && s.eligible_count() == 2,
@@ -1986,8 +2136,9 @@ impl<R: GameRules> Peer<R> {
             .retain(|c| c.base() + c.length() >= used || c.base() >= end);
         if let Err(e) = self.store.save_secrets(&self.secrets) {
             self.secrets.chains.pop();
-            self.events
-                .push(Event::Warning(format!("could not save the new dice chain: {e}")));
+            self.events.push(Event::Warning(format!(
+                "could not save the new dice chain: {e}"
+            )));
             return;
         }
         self.publish(Body::NewAnchor(NewAnchor {

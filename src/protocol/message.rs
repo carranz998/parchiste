@@ -268,7 +268,13 @@ pub struct SignedMessage {
 
 impl fmt::Debug for SignedMessage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} from {}: {:?}", self.body.name(), self.from, self.body)
+        write!(
+            f,
+            "{} from {}: {:?}",
+            self.body.name(),
+            self.from,
+            self.body
+        )
     }
 }
 
@@ -291,9 +297,13 @@ impl SignedMessage {
 
     /// Checks the signature against the sender's key in the genesis record.
     pub fn verify(&self, genesis: &GenesisRecord) -> bool {
-        genesis
-            .player(self.from)
-            .is_some_and(|p| verify(&p.public_key, &signing_bytes(self.from, &self.body), &self.signature))
+        genesis.player(self.from).is_some_and(|p| {
+            verify(
+                &p.public_key,
+                &signing_bytes(self.from, &self.body),
+                &self.signature,
+            )
+        })
     }
 
     /// SHA-256 of the whole signed message: what an ACK confirms.

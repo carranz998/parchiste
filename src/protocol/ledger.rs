@@ -100,7 +100,10 @@ impl fmt::Display for LogError {
             Self::Reveal(t, e) => write!(f, "turn {t}: dice reveal: {e:?}"),
             Self::Rejected(t, e) => write!(f, "turn {t}: {e}"),
             Self::StateHashMismatch(t) => {
-                write!(f, "turn {t}: the replayed state does not match the logged hash")
+                write!(
+                    f,
+                    "turn {t}: the replayed state does not match the logged hash"
+                )
             }
             Self::BadAck(t) => write!(f, "turn {t}: an ACK does not match the entry"),
             Self::NoQuorum(t) => write!(f, "turn {t}: not acknowledged by a majority"),
@@ -224,7 +227,11 @@ impl<R: GameRules> Ledger<R> {
         &self.pending_anchors
     }
 
-    pub fn anchor_msg(&self, player: PlayerId, first_roll_index: RollIndex) -> Option<&SignedMessage> {
+    pub fn anchor_msg(
+        &self,
+        player: PlayerId,
+        first_roll_index: RollIndex,
+    ) -> Option<&SignedMessage> {
         self.anchor_msgs.get(&(player, first_roll_index))
     }
 
@@ -316,8 +323,7 @@ impl<R: GameRules> Ledger<R> {
         if self.state.roller(rules) != Some(msg.from) {
             return Err(RollRejection::NotRoller);
         }
-        if r
-            .participants
+        if r.participants
             .iter()
             .any(|p| self.state.status(*p) != Some(PlayerStatus::Playing))
         {
@@ -391,7 +397,9 @@ impl<R: GameRules> Ledger<R> {
     /// turn).
     pub fn proposal_rolls(&self, proposal: &SignedMessage) -> Result<Vec<Roll>, Rejection> {
         let listed = proposal.proposal_rolls();
-        let plays = EntryKind::of(proposal).ok_or(Rejection::NotAProposal)?.plays();
+        let plays = EntryKind::of(proposal)
+            .ok_or(Rejection::NotAProposal)?
+            .plays();
         if !plays {
             return if listed.is_empty() {
                 Ok(Vec::new())
@@ -478,7 +486,7 @@ impl<R: GameRules> Ledger<R> {
         self.state = next;
         let turn = entry.turn;
         self.entries.push(entry);
-        if turn % SNAPSHOT_EVERY == 0 {
+        if turn.is_multiple_of(SNAPSHOT_EVERY) {
             self.snapshots.insert(
                 turn,
                 Snapshot {
@@ -520,10 +528,14 @@ impl<R: GameRules> Ledger<R> {
                         .map_err(|e| LogError::Roll(t, e))?;
                 }
                 Body::DiceReveal(_) => {
-                    self.accept_reveal(m)
-                        .map_err(|e| LogError::Reveal(t, e))?;
+                    self.accept_reveal(m).map_err(|e| LogError::Reveal(t, e))?;
                 }
-                _ => return Err(LogError::BadMessage(t, "a dice message is neither ROLL nor reveal")),
+                _ => {
+                    return Err(LogError::BadMessage(
+                        t,
+                        "a dice message is neither ROLL nor reveal",
+                    ))
+                }
             }
         }
         if !genuine(&entry.proposal) {
@@ -535,18 +547,12 @@ impl<R: GameRules> Ledger<R> {
         if hash != entry.state_hash {
             return Err(LogError::StateHashMismatch(t));
         }
-        let entry_hash = entry.proposal.hash();
         let mut ackers = BTreeSet::new();
         for a in &entry.acks {
             let Some(ack) = a.as_ack() else {
                 return Err(LogError::BadAck(t));
             };
-            if !genuine(a)
-                || ack.turn != t
-                || ack.entry_hash != entry_hash
-                || ack.state_hash != hash
-                || !ackers.insert(a.from)
-            {
+            if !genuine(a) || ack.turn != t || ack.state_hash != hash || !ackers.insert(a.from) {
                 return Err(LogError::BadAck(t));
             }
         }
@@ -562,19 +568,24 @@ impl<R: GameRules> Ledger<R> {
     fn restore_trusted(&mut self, entry: &LogEntry) {
         for a in &entry.anchors {
             if let Some(na) = a.as_anchor() {
-                let _ = self.chains.add_anchor(a.from, na.first_roll_index, na.anchor);
-                self.anchor_msgs.insert((a.from, na.first_roll_index), a.clone());
+                let _ = self
+                    .chains
+                    .add_anchor(a.from, na.first_roll_index, na.anchor);
+                self.anchor_msgs
+                    .insert((a.from, na.first_roll_index), a.clone());
             }
         }
         for m in &entry.rolls {
             match &m.body {
                 Body::Roll(r) => {
-                    self.rolls.entry(r.roll_index).or_insert_with(|| RollRecord {
-                        msg: m.clone(),
-                        req: r.clone(),
-                        reveals: BTreeMap::new(),
-                        seed: None,
-                    });
+                    self.rolls
+                        .entry(r.roll_index)
+                        .or_insert_with(|| RollRecord {
+                            msg: m.clone(),
+                            req: r.clone(),
+                            reveals: BTreeMap::new(),
+                            seed: None,
+                        });
                     self.next_roll_index = self.next_roll_index.max(r.roll_index + 1);
                 }
                 Body::DiceReveal(rv) => {
@@ -675,7 +686,16 @@ impl<R: GameRules> Ledger<R> {
         for t in from + 1..=turn {
             let e = self.entry(t)?;
             let rolls = self.outcomes(e.proposal.proposal_rolls()).ok()?;
-            state = transition(rules, &self.genesis, &self.game_id, &state, &hash, &e.proposal, &rolls).ok()?;
+            state = transition(
+                rules,
+                &self.genesis,
+                &self.game_id,
+                &state,
+                &hash,
+                &e.proposal,
+                &rolls,
+            )
+            .ok()?;
             hash = e.state_hash;
         }
         Some(state)

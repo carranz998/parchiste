@@ -122,7 +122,11 @@ pub fn verify_static(
 
 /// A ROLL anyone can see is wrong: fewer than two participants, not sorted
 /// and unique, an unknown player, or a roller that does not take part.
-pub fn roll_is_malformed(genesis: &GenesisRecord, roller: PlayerId, participants: &[PlayerId]) -> bool {
+pub fn roll_is_malformed(
+    genesis: &GenesisRecord,
+    roller: PlayerId,
+    participants: &[PlayerId],
+) -> bool {
     participants.len() < 2
         || participants.windows(2).any(|w| w[0] >= w[1])
         || participants.iter().any(|p| genesis.player(*p).is_none())

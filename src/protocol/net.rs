@@ -135,7 +135,8 @@ where
                         if connected.lock().expect("lock").contains(p) {
                             continue;
                         }
-                        if let Ok(stream) = TcpStream::connect_timeout(addr, Duration::from_secs(2)) {
+                        if let Ok(stream) = TcpStream::connect_timeout(addr, Duration::from_secs(2))
+                        {
                             let conn = take_id(&next_conn);
                             connected.lock().expect("lock").insert(*p);
                             attach(conn, stream, Some(*p), &tx);
@@ -210,10 +211,17 @@ fn take_id(next: &Mutex<u64>) -> u64 {
 }
 
 /// Hands a new connection to the peer thread and starts reading from it.
-fn attach<R: GameRules + 'static>(conn: u64, stream: TcpStream, player: Option<PlayerId>, tx: &Sender<Input<R>>) {
+fn attach<R: GameRules + 'static>(
+    conn: u64,
+    stream: TcpStream,
+    player: Option<PlayerId>,
+    tx: &Sender<Input<R>>,
+) {
     let _ = stream.set_nodelay(true);
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-    let Ok(reader) = stream.try_clone() else { return };
+    let Ok(reader) = stream.try_clone() else {
+        return;
+    };
     if tx
         .send(Input::Connected {
             conn,
@@ -276,10 +284,10 @@ fn run_peer<R: GameRules>(
     let mut last_tick = Instant::now();
 
     let unbind = |conn: u64,
-                      conns: &mut BTreeMap<u64, Conn>,
-                      by_player: &mut BTreeMap<PlayerId, u64>,
-                      peer: &mut Peer<R>,
-                      t: u64| {
+                  conns: &mut BTreeMap<u64, Conn>,
+                  by_player: &mut BTreeMap<PlayerId, u64>,
+                  peer: &mut Peer<R>,
+                  t: u64| {
         if let Some(c) = conns.remove(&conn) {
             let _ = c.stream.shutdown(Shutdown::Both);
             if let Some(p) = c.player {

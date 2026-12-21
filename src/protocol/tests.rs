@@ -7,7 +7,7 @@ use super::codec::{Canonical, DecodeResult, Decoder, Encoder};
 use super::dice::{ChainBook, ChainError, HashChain};
 use super::genesis::GenesisError;
 use super::ledger::{Ledger, LogError};
-use super::message::{Body, CheatProof, Move, Owed, Ruling, Slot};
+use super::message::{Body, CheatProof, Move, Owed, Ruling};
 use super::store::Record;
 use super::*;
 
@@ -125,8 +125,13 @@ impl GameRules for Race {
             _ => return Err(RuleViolation("unknown move".into())),
         };
         let mut next = s.clone();
-        let p = next.pos.get_mut(&player).ok_or(RuleViolation("no such player".into()))?;
-        *p = p.checked_add(step).ok_or(RuleViolation("overflow".into()))?;
+        let p = next
+            .pos
+            .get_mut(&player)
+            .ok_or(RuleViolation("no such player".into()))?;
+        *p = p
+            .checked_add(step)
+            .ok_or(RuleViolation("overflow".into()))?;
         if *p >= self.goal {
             next.winner = Some(player);
         }
@@ -143,7 +148,12 @@ impl GameRules for Race {
     fn forfeit(&self, s: &RaceState, player: PlayerId) -> RaceState {
         let mut next = s.clone();
         next.out.insert(player);
-        let left: Vec<PlayerId> = next.order.iter().copied().filter(|p| !next.out.contains(p)).collect();
+        let left: Vec<PlayerId> = next
+            .order
+            .iter()
+            .copied()
+            .filter(|p| !next.out.contains(p))
+            .collect();
         if left.len() == 1 {
             next.winner = Some(left[0]);
         }
@@ -203,7 +213,9 @@ impl Sim {
         );
         let mut genesis = SignedGenesis::unsigned(record.clone());
         for s in secrets.values() {
-            genesis.add_signature(s.player, record.sign(&s.key)).unwrap();
+            genesis
+                .add_signature(s.player, record.sign(&s.key))
+                .unwrap();
         }
         let mut stores = BTreeMap::new();
         let mut peers = BTreeMap::new();
@@ -248,7 +260,10 @@ impl Sim {
     }
 
     fn up(&self) -> Vec<PlayerId> {
-        self.ids().into_iter().filter(|p| !self.down.contains(p)).collect()
+        self.ids()
+            .into_iter()
+            .filter(|p| !self.down.contains(p))
+            .collect()
     }
 
     fn peer(&mut self, p: PlayerId) -> &mut Peer<Race> {
@@ -257,7 +272,10 @@ impl Sim {
 
     fn collect_events(&mut self) {
         for (p, peer) in self.peers.iter_mut() {
-            self.events.entry(*p).or_default().extend(peer.take_events());
+            self.events
+                .entry(*p)
+                .or_default()
+                .extend(peer.take_events());
         }
     }
 
@@ -268,7 +286,9 @@ impl Sim {
                 let out = self.peer(from).take_outgoing();
                 for o in out {
                     any = true;
-                    let Outgoing::Send { to, bytes } = o else { continue };
+                    let Outgoing::Send { to, bytes } = o else {
+                        continue;
+                    };
                     if self.down.contains(&from) || self.down.contains(&to) {
                         continue;
                     }
@@ -329,7 +349,9 @@ impl Sim {
                 return;
             }
             match self.active() {
-                Some(p) if !self.down.contains(&p) && self.peers[&p].is_my_turn() => self.play_turn(0),
+                Some(p) if !self.down.contains(&p) && self.peers[&p].is_my_turn() => {
+                    self.play_turn(0)
+                }
                 _ => self.advance(1000),
             }
         }
@@ -340,7 +362,11 @@ impl Sim {
         for p in &ids[1..] {
             let other = &self.peers[p];
             assert_eq!(other.turn(), first.turn(), "player {p} is at another turn");
-            assert_eq!(other.state_hash(), first.state_hash(), "player {p} has another state");
+            assert_eq!(
+                other.state_hash(),
+                first.state_hash(),
+                "player {p} has another state"
+            );
         }
     }
 
@@ -410,7 +436,10 @@ fn messages_round_trip_and_signatures_bind_content() {
 
     let mut longer = bytes.clone();
     longer.push(0);
-    assert!(SignedMessage::from_bytes(&longer).is_err(), "trailing bytes are refused");
+    assert!(
+        SignedMessage::from_bytes(&longer).is_err(),
+        "trailing bytes are refused"
+    );
 
     let record = GenesisRecord {
         protocol_version: PROTOCOL_VERSION,
@@ -437,12 +466,18 @@ fn messages_round_trip_and_signatures_bind_content() {
     assert!(msg.verify(&record));
     let mut forged = msg.clone();
     forged.from = 10;
-    assert!(!forged.verify(&record), "a message cannot be passed off as another player's");
+    assert!(
+        !forged.verify(&record),
+        "a message cannot be passed off as another player's"
+    );
     let mut edited = msg;
     if let Body::Move(m) = &mut edited.body {
         m.move_data = vec![9];
     }
-    assert!(!edited.verify(&record), "an edited message fails its signature");
+    assert!(
+        !edited.verify(&record),
+        "an edited message fails its signature"
+    );
 }
 
 #[test]
@@ -457,20 +492,29 @@ fn hash_chains_reveal_backwards_and_skip_missed_rolls() {
     assert_eq!(book.check(4, 201, &[0; 32]), Err(ChainError::NoChain));
     let other = HashChain::generate(5, 0, 200);
     let mut book = ChainBook::new(200, [(4, chain.anchor())]);
-    assert_eq!(book.check(4, 1, &other.link_for(1).unwrap()), Err(ChainError::BadLink));
+    assert_eq!(
+        book.check(4, 1, &other.link_for(1).unwrap()),
+        Err(ChainError::BadLink)
+    );
     // A copy of another player's chain fails: the player ID is in each hash.
     let copy = HashChain::from_secret(4, 0, other.secret(), 200);
     assert_ne!(copy.anchor(), other.anchor());
 
     let next = HashChain::generate(4, 200, 200);
     assert_eq!(book.add_anchor(4, 201, next.anchor()), Ok(true));
-    assert_eq!(book.add_anchor(4, 201, [1; 32]), Err(ChainError::AnchorConflict));
+    assert_eq!(
+        book.add_anchor(4, 201, [1; 32]),
+        Err(ChainError::AnchorConflict)
+    );
     book.check(4, 250, &next.link_for(250).unwrap()).unwrap();
 }
 
 #[test]
 fn dice_are_in_range_and_depend_on_every_link() {
-    let a = Roll { index: 1, seed: [3; 32] };
+    let a = Roll {
+        index: 1,
+        seed: [3; 32],
+    };
     let mut seen = BTreeSet::new();
     for j in 1..200 {
         let d = a.die(j, 6);
@@ -508,10 +552,6 @@ fn genesis_needs_every_signature_and_fixes_the_game_id() {
     let mut other = record.clone();
     other.turn_timeout_ms += 1;
     assert_ne!(other.game_id(), record.game_id());
-
-    let wrong_rules = Race { goal: 30, bonus: 0 };
-    struct V2(Race);
-    let _ = V2(wrong_rules);
 }
 
 // --- Normal play ---------------------------------------------------------------------
@@ -543,10 +583,16 @@ fn moves_must_use_the_turns_roll_and_illegal_moves_are_not_sent() {
         sim.peer(1).submit_move(vec![0], now),
         Err(PeerError::Rejected(_))
     ));
-    assert!(matches!(sim.peer(2).start_roll(now), Err(PeerError::NotYourTurn)));
+    assert!(matches!(
+        sim.peer(2).start_roll(now),
+        Err(PeerError::NotYourTurn)
+    ));
     sim.peer(1).start_roll(now).unwrap();
     sim.pump();
-    assert!(matches!(sim.peer(1).start_roll(now), Err(PeerError::TooManyRolls)));
+    assert!(matches!(
+        sim.peer(1).start_roll(now),
+        Err(PeerError::TooManyRolls)
+    ));
     assert!(matches!(
         sim.peer(1).submit_move(vec![9], now),
         Err(PeerError::Rejected(_))
@@ -571,9 +617,14 @@ fn dice_chains_are_renewed_before_they_run_out() {
     sim.assert_in_sync(&[1, 2]);
     assert_eq!(sim.peers[&1].turn(), 150);
     let anchors: usize = sim.peers[&1].log().iter().map(|e| e.anchors.len()).sum();
-    assert_eq!(anchors, 2, "each player sent one NEW_ANCHOR");
+    // 100 links left at roll 20 and again at roll 140: two renewals each.
+    assert_eq!(anchors, 4, "each player sent two NEW_ANCHORs");
     let secrets = sim.stores[&1].secrets().unwrap();
-    assert!(secrets.chains.iter().any(|c| c.base() == 120));
+    assert!(secrets.chains.iter().any(|c| c.base() == 240));
+    assert!(
+        secrets.chains.iter().all(|c| c.base() + c.length() >= 149),
+        "used-up chains are dropped"
+    );
 }
 
 // --- Cheating -----------------------------------------------------------------------
@@ -648,7 +699,11 @@ fn an_illegal_move_is_proof_of_cheating() {
         assert!(forfeited(&sim, p, 1), "player {p} should see 1 forfeit");
     }
     sim.assert_in_sync(&[1, 2, 3]);
-    assert_eq!(sim.game(2).pos[&1], 0, "a rejected move changes no one's state");
+    assert_eq!(
+        sim.game(2).pos[&1],
+        0,
+        "a rejected move changes no one's state"
+    );
 }
 
 #[test]
@@ -686,7 +741,10 @@ fn a_forged_message_is_dropped() {
     );
     mv.from = 1; // signed by 2, claimed as 1
     sim.inject(2, 1, mv);
-    assert!(sim.saw(1, |e| matches!(e, Event::Rejected { reason, .. } if reason == "bad signature")));
+    assert!(sim.saw(
+        1,
+        |e| matches!(e, Event::Rejected { reason, .. } if reason == "bad signature")
+    ));
     assert_eq!(sim.peers[&1].turn(), 0);
     assert_eq!(sim.peers[&1].status(2), Some(PlayerStatus::Playing));
 }
@@ -695,7 +753,9 @@ fn a_forged_message_is_dropped() {
 fn a_fake_dice_link_is_proof_of_cheating() {
     let mut sim = Sim::new(3, settings());
     // Player 2's real reveal never leaves; a fake one does.
-    sim.filter = Some(Box::new(|from, _, m| from == 2 && matches!(m.body, Body::DiceReveal(_))));
+    sim.filter = Some(Box::new(|from, _, m| {
+        from == 2 && matches!(m.body, Body::DiceReveal(_))
+    }));
     let now = sim.now;
     sim.peer(1).start_roll(now).unwrap();
     sim.pump();
@@ -718,7 +778,9 @@ fn a_fake_dice_link_is_proof_of_cheating() {
 #[test]
 fn a_withheld_reveal_forfeits_after_the_reveal_timeout() {
     let mut sim = Sim::new(3, settings());
-    sim.filter = Some(Box::new(|from, _, m| from == 3 && matches!(m.body, Body::DiceReveal(_))));
+    sim.filter = Some(Box::new(|from, _, m| {
+        from == 3 && matches!(m.body, Body::DiceReveal(_))
+    }));
     let now = sim.now;
     sim.peer(1).start_roll(now).unwrap();
     sim.pump();
@@ -762,7 +824,10 @@ fn a_modified_client_is_found_by_its_state_hash() {
     sim.play_turn(0);
     for p in [1, 2] {
         assert!(sim.saw(p, |e| matches!(e, Event::StateMismatch { .. })));
-        assert!(matches!(sim.peers[&p].game_end(), Some(GameEnd::Dispute { .. })));
+        assert!(matches!(
+            sim.peers[&p].game_end(),
+            Some(GameEnd::Dispute { .. })
+        ));
     }
 
     // Three players: the honest majority goes on once the odd peer is
@@ -815,7 +880,10 @@ fn rolls_wait_for_two_connected_players() {
     let mut sim = Sim::new(2, settings());
     sim.disconnect(2);
     let now = sim.now;
-    assert!(matches!(sim.peer(1).start_roll(now), Err(PeerError::NotEnoughPlayers)));
+    assert!(matches!(
+        sim.peer(1).start_roll(now),
+        Err(PeerError::NotEnoughPlayers)
+    ));
 }
 
 #[test]
@@ -834,7 +902,14 @@ fn two_players_and_one_goes_silent_owing_an_ack() {
     assert_eq!(sim.game(1).winner, Some(1));
     // The log still checks out, the short-acknowledged turn included.
     let saved = sim.stores[&1].saved_game().unwrap();
-    Ledger::from_log(&Race::default(), &saved.genesis.record, &saved.entries, None, false).unwrap();
+    Ledger::from_log(
+        &Race::default(),
+        &saved.genesis.record,
+        &saved.entries,
+        None,
+        false,
+    )
+    .unwrap();
 }
 
 #[test]
@@ -887,7 +962,11 @@ fn a_long_absence_is_voted_on_and_a_bot_plays() {
     let now = sim.now;
     sim.peer(1).vote(3, VoteChoice::Bot, now).unwrap();
     sim.pump();
-    assert_eq!(sim.peers[&1].status(3), Some(PlayerStatus::Playing), "one vote is no majority");
+    assert_eq!(
+        sim.peers[&1].status(3),
+        Some(PlayerStatus::Playing),
+        "one vote is no majority"
+    );
     sim.peer(2).vote(3, VoteChoice::Bot, now).unwrap();
     sim.pump();
     assert_eq!(sim.peers[&1].status(3), Some(PlayerStatus::Bot));
@@ -1062,10 +1141,21 @@ fn a_crashed_peer_restarts_from_its_files_and_reconnects() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(dir.join("secrets.bin")).unwrap().permissions().mode();
+        let mode = std::fs::metadata(dir.join("secrets.bin"))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o600, "only its owner can read the secrets");
     }
-    let peer = Peer::resume(Race::default(), saved, secrets, Box::new(store), PeerConfig::default(), sim.now).unwrap();
+    let peer = Peer::resume(
+        Race::default(),
+        saved,
+        secrets,
+        Box::new(store),
+        PeerConfig::default(),
+        sim.now,
+    )
+    .unwrap();
     assert_eq!(peer.turn(), 4);
     sim.peers.insert(2, peer);
     sim.reconnect(2);
@@ -1097,7 +1187,6 @@ fn a_diverged_peer_resyncs_from_genesis() {
     assert_eq!(sim.peers[&3].state_hash(), ruling_hash_before);
     sim.reconnect(3);
     sim.assert_in_sync(&[1, 2, 3]);
-    let _ = Slot::Move(0);
 }
 
 // --- Real TCP ------------------------------------------------------------------------
@@ -1122,7 +1211,9 @@ fn three_peers_over_tcp() {
     );
     let mut genesis = SignedGenesis::unsigned(record.clone());
     for s in &secrets {
-        genesis.add_signature(s.player, record.sign(&s.key)).unwrap();
+        genesis
+            .add_signature(s.player, record.sign(&s.key))
+            .unwrap();
     }
     let addrs: BTreeMap<PlayerId, SocketAddr> = (1..=3).map(|p| (p, free())).collect();
     let nets: Vec<NetPeer<Race>> = secrets
@@ -1159,14 +1250,23 @@ fn three_peers_over_tcp() {
     });
 
     for turn in 0..6u64 {
-        wait_until(&|| nets.iter().all(|n| n.call(|p, _| p.turn()).unwrap() == turn));
+        wait_until(&|| {
+            nets.iter()
+                .all(|n| n.call(|p, _| p.turn()).unwrap() == turn)
+        });
         let active = nets[0].call(|p, _| p.active_player()).unwrap().unwrap();
         let net = &nets[(active - 1) as usize];
         wait_until(&|| net.call(|p, now| p.start_roll(now).is_ok()).unwrap());
-        wait_until(&|| net.call(|p, now| p.submit_move(vec![0], now).is_ok()).unwrap());
+        wait_until(&|| {
+            net.call(|p, now| p.submit_move(vec![0], now).is_ok())
+                .unwrap()
+        });
     }
     wait_until(&|| nets.iter().all(|n| n.call(|p, _| p.turn()).unwrap() == 6));
-    let hashes: Vec<Hash> = nets.iter().map(|n| n.call(|p, _| p.state_hash()).unwrap()).collect();
+    let hashes: Vec<Hash> = nets
+        .iter()
+        .map(|n| n.call(|p, _| p.state_hash()).unwrap())
+        .collect();
     assert!(hashes.windows(2).all(|w| w[0] == w[1]));
     for n in nets {
         n.shutdown();

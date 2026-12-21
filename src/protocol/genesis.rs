@@ -118,7 +118,9 @@ impl fmt::Display for GenesisError {
             Self::PlayersNotSorted => write!(f, "players must be listed by ascending, unique ID"),
             Self::BadTurnOrder => write!(f, "the turn order must list every player once"),
             Self::ZeroTimeout => write!(f, "timeouts must be positive"),
-            Self::ChainTooShort { min } => write!(f, "dice chains must cover more than {min} rolls"),
+            Self::ChainTooShort { min } => {
+                write!(f, "dice chains must cover more than {min} rolls")
+            }
             Self::MissingSignature(p) => write!(f, "player {p} has not signed the genesis record"),
             Self::BadSignature(p) => write!(f, "player {p}'s genesis signature is invalid"),
             Self::UnknownSigner(p) => write!(f, "player {p} is not in the genesis record"),
@@ -126,7 +128,10 @@ impl fmt::Display for GenesisError {
                 write!(f, "the initial state hash does not match these rules")
             }
             Self::WrongRulesVersion { ours, theirs } => {
-                write!(f, "the record uses rules version {theirs}, these rules are {ours}")
+                write!(
+                    f,
+                    "the record uses rules version {theirs}, these rules are {ours}"
+                )
             }
         }
     }
