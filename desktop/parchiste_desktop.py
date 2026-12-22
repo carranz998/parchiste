@@ -3,7 +3,8 @@
 
 The same app as on Android: a start screen that edits the board parameters,
 starting from the library's defaults, and a board screen that shows the board
-the Rust library builds and draws as SVG. Scroll to zoom, drag to move,
+the Rust library builds and draws as SVG, with the pawns on top. The players
+take turns: a 5 brings a pawn out, other rolls move the pawn you click. Scroll to zoom, drag to move,
 double-click to zoom in on a spot or back out to the whole board, Escape or
 Back to return to the start screen. A config the library rejects is shown as
 a list of reasons, not a crash.
@@ -12,8 +13,10 @@ The library is reached through its UniFFI Python bindings, `parchiste.py`,
 which load `libparchiste.so` from the folder they are in.
 """
 
+import math
 import threading
 
+import cairo
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -21,7 +24,12 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Rsvg", "2.0")
 from gi.repository import Gdk, GLib, Gtk, Rsvg  # noqa: E402
 
-from parchiste import default_board_config, render_board_svg  # noqa: E402
+from parchiste import (  # noqa: E402
+    Game,
+    default_board_config,
+    default_dice_sides,
+    render_board_svg,
+)
 
 # How large one square can get when zoomed all the way in, in pixels.
 MAX_CELL_SIZE = 120.0
@@ -29,6 +37,10 @@ MAX_CELL_SIZE = 120.0
 DOUBLE_CLICK_ZOOM = 4.0
 # Zoom factor of one scroll-wheel notch.
 SCROLL_ZOOM = 1.2
+# How far the pointer can move during a click before it is a drag, in pixels.
+CLICK_SLOP = 6.0
+# How far from its centre a pawn can be clicked, however small it is drawn.
+MIN_PAWN_REACH = 16.0
 
 
 def _uint(text, fallback):
@@ -61,14 +73,29 @@ def config_from_form(defaults, fields, goal_is_cell):
     return defaults
 
 
-def load_board(config):
-    """Builds the board in Rust and parses its SVG. Slow for big boards: call
-    it off the main thread. Returns (handle, width, height, cell_size) or an
-    error message."""
+def dice_sides_from_form(text):
+    """The dice sides typed in the form, or the default if they are not a
+    number from 1 to the largest the library takes."""
+    sides = _uint(text, 0)
+    return sides if 1 <= sides <= 0xFFFFFFFF else default_dice_sides()
+
+
+def rgba(color):
+    """A colour from the library, #rrggbb, for GTK."""
+    result = Gdk.RGBA()
+    result.parse(color)
+    return result
+
+
+def load_board(config, dice_sides):
+    """Builds the board in Rust, parses its SVG and starts a game on it. Slow
+    for big boards: call it off the main thread. Returns (game, (handle, width,
+    height, cell_size)) or an error message."""
     try:
         board = render_board_svg(config)
         handle = Rsvg.Handle.new_from_data(board.svg.encode("utf-8"))
-        return handle, board.width, board.height, board.cell_size
+        size = board.width, board.height, board.cell_size
+        return Game(config, dice_sides), (handle, *size)
     except MemoryError:
         return "The board is too large for this computer's memory."
     except Exception as e:  # the library's ParchisteError, or a parse error
@@ -80,6 +107,7 @@ class StartScreen(Gtk.Box):
         ("player_count", "Player count"),
         ("track_length", "Track length"),
         ("hallway_length", "Hallway length"),
+        ("dice_sides", "Dice sides"),
     ]
     RIGHT = [
         ("safe_gap_pattern", "Safe gap pattern (comma-separated)"),
@@ -98,6 +126,7 @@ class StartScreen(Gtk.Box):
             "player_count": str(d.player_count),
             "track_length": str(d.track_length),
             "hallway_length": str(d.hallway_length),
+            "dice_sides": str(default_dice_sides()),
             "safe_gap_pattern": ",".join(str(g) for g in d.safe_gap_pattern),
             "safe_anchor_distance": str(d.safe_anchor_distance),
             "start_offset": "" if d.start_offset is None else str(d.start_offset),
@@ -139,15 +168,23 @@ class StartScreen(Gtk.Box):
         config = config_from_form(
             default_board_config(), fields, self.goal_is_cell.get_active()
         )
-        self.on_submit(config)
+        self.on_submit(config, dice_sides_from_form(fields["dice_sides"]))
 
 
 class ZoomableBoard(Gtk.DrawingArea):
-    """Shows the board's SVG filling the window, redrawn as vectors each
-    frame so it stays sharp at any zoom."""
+    """Shows the board's SVG filling the window, with the pawns on top.
 
-    def __init__(self, handle, width, height, cell_size):
+    The board never changes, so its drawing is cached and only redone when the
+    view moves or resizes, from the vectors so it stays sharp at any zoom. The
+    pawns are never cached: they are drawn anew over it each frame."""
+
+    def __init__(self, handle, width, height, cell_size, on_pawn):
         super().__init__(can_focus=True)
+        self.on_pawn = on_pawn
+        self.pawns = []
+        # The drawn board, and the view it was drawn for.
+        self.cache = None
+        self.cache_key = None
         self.handle = handle
         self.board_w = width
         self.board_h = height
@@ -156,6 +193,9 @@ class ZoomableBoard(Gtk.DrawingArea):
         self.scale = 0.0
         self.ox = self.oy = 0.0
         self.drag = None
+        # Where the button went down, until the pointer moves too far to click.
+        self.click = None
+        self.click_moved_pawn = False
         self.pinch_start = None
 
         self.add_events(
@@ -227,33 +267,98 @@ class ZoomableBoard(Gtk.DrawingArea):
     def _draw(self, _widget, cr):
         if self.scale <= 0.0:
             return
+        cr.set_source_surface(self._board_surface(), 0, 0)
+        cr.paint()
         cr.translate(self.ox, self.oy)
         cr.scale(self.scale, self.scale)
-        rect = Rsvg.Rectangle()
-        rect.x, rect.y, rect.width, rect.height = 0, 0, self.board_w, self.board_h
-        self.handle.render_document(cr, rect)
+        for pawn in self.pawns:
+            self._draw_pawn(cr, pawn)
+
+    def _board_surface(self):
+        """The board as seen now: the cached drawing if the view is the same."""
+        w, h = self._view()
+        key = (w, h, self.get_scale_factor(), self.scale, self.ox, self.oy)
+        if key != self.cache_key:
+            # Made by the window, so it has the screen's pixel density.
+            surface = self.get_window().create_similar_surface(
+                cairo.CONTENT_COLOR_ALPHA, w, h
+            )
+            cr = cairo.Context(surface)
+            cr.translate(self.ox, self.oy)
+            cr.scale(self.scale, self.scale)
+            rect = Rsvg.Rectangle()
+            rect.x, rect.y, rect.width, rect.height = 0, 0, self.board_w, self.board_h
+            self.handle.render_document(cr, rect)
+            self.cache, self.cache_key = surface, key
+        return self.cache
+
+    def _draw_pawn(self, cr, pawn):
+        if pawn.movable:
+            cr.arc(pawn.x, pawn.y, pawn.radius * 1.35, 0, 2 * math.pi)
+            cr.set_source_rgb(1.0, 0.76, 0.03)
+            cr.fill()
+        cr.arc(pawn.x, pawn.y, pawn.radius, 0, 2 * math.pi)
+        Gdk.cairo_set_source_rgba(cr, rgba(pawn.color))
+        cr.fill_preserve()
+        cr.set_source_rgb(0.13, 0.13, 0.13)
+        cr.set_line_width(pawn.radius * 0.2)
+        cr.stroke()
+
+    def show_pawns(self, pawns):
+        self.pawns = pawns
+        self.queue_draw()
+
+    def _pawn_at(self, x, y):
+        """The movable pawn nearest to a point of the window, if any is close."""
+        best, best_distance = None, math.inf
+        for pawn in self.pawns:
+            if not pawn.movable:
+                continue
+            distance = math.hypot(
+                self.ox + pawn.x * self.scale - x,
+                self.oy + pawn.y * self.scale - y,
+            )
+            reach = max(pawn.radius * 1.35 * self.scale, MIN_PAWN_REACH)
+            if distance <= reach and distance < best_distance:
+                best, best_distance = pawn, distance
+        return best
 
     def _press(self, _widget, event):
         self.grab_focus()
         if event.button != 1 or self.scale <= 0.0:
             return False
         if event.type == Gdk.EventType._2BUTTON_PRESS:
+            self.click = None
+            if self.click_moved_pawn:
+                return True  # the first click was for the pawn, not to zoom
             if self.scale > self._fit_scale() * 1.01:
                 self.fit()
             else:
                 self.zoom_to(self.scale * DOUBLE_CLICK_ZOOM, event.x, event.y)
             return True
-        self.drag = (event.x, event.y)
+        if event.type != Gdk.EventType.BUTTON_PRESS:
+            return True
+        self.drag = self.click = (event.x, event.y)
         return True
 
     def _release(self, _widget, event):
         if event.button == 1:
             self.drag = None
+            if self.click is not None:
+                self.click = None
+                pawn = self._pawn_at(event.x, event.y)
+                self.click_moved_pawn = pawn is not None
+                if pawn is not None:
+                    self.on_pawn(pawn.id)
         return False
 
     def _motion(self, _widget, event):
         if self.drag is None or self.scale <= 0.0:
             return False
+        if self.click is not None:
+            if math.dist(self.click, (event.x, event.y)) <= CLICK_SLOP:
+                return True
+            self.click = None
         dx, dy = event.x - self.drag[0], event.y - self.drag[1]
         self.drag = (event.x, event.y)
         self.ox, self.oy = self._clamp(self.ox + dx, self.oy + dy, self.scale)
@@ -276,6 +381,7 @@ class ZoomableBoard(Gtk.DrawingArea):
 
     def _pinch_begin(self, gesture, _sequence):
         self.pinch_start = self.scale
+        self.click = None
 
     def _pinch_changed(self, gesture, factor):
         if self.pinch_start and self.scale > 0.0:
@@ -284,12 +390,47 @@ class ZoomableBoard(Gtk.DrawingArea):
                 self.zoom_to(self.pinch_start * factor, fx, fy)
 
 
-class BoardScreen(Gtk.Stack):
-    """Spinner while the board is built, then the board or the reasons it
-    could not be built."""
+class DiceBar(Gtk.Box):
+    """Whose turn it is, a button that rolls the dice, the last roll and what
+    to do next."""
 
-    def __init__(self, config, on_back):
+    def __init__(self, sides, on_roll):
+        super().__init__(spacing=16, halign=Gtk.Align.CENTER)
+        self.set_border_width(8)
+        self.turn_color = Gdk.RGBA()
+        self.turn = Gtk.DrawingArea(valign=Gtk.Align.CENTER)
+        self.turn.set_size_request(24, 24)
+        self.turn.connect("draw", self._draw_turn)
+        self.pack_start(self.turn, False, False, 0)
+        self.button = Gtk.Button(label=f"Roll 1–{sides}")
+        self.button.connect("clicked", lambda _b: on_roll())
+        self.pack_start(self.button, False, False, 0)
+        self.result = Gtk.Label(label="–")
+        self.pack_start(self.result, False, False, 0)
+        self.message = Gtk.Label()
+        self.pack_start(self.message, False, False, 0)
+
+    def _draw_turn(self, _widget, cr):
+        cr.arc(12, 12, 11, 0, 2 * math.pi)
+        Gdk.cairo_set_source_rgba(cr, self.turn_color)
+        cr.fill()
+
+    def show_view(self, view):
+        self.turn_color = rgba(view.turn_color)
+        self.turn.queue_draw()
+        self.button.set_sensitive(view.can_roll)
+        roll = "–" if view.roll is None else view.roll
+        self.result.set_markup(f"<span size='xx-large' weight='bold'>{roll}</span>")
+        self.message.set_text(view.message)
+
+
+class BoardScreen(Gtk.Stack):
+    """Spinner while the board is built, then the board and the dice, or the
+    reasons the board could not be built."""
+
+    def __init__(self, config, dice_sides, on_back):
         super().__init__()
+        self.dice_sides = dice_sides
         self.on_back = on_back
         spinner = Gtk.Spinner(active=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         spinner.set_size_request(48, 48)
@@ -298,10 +439,11 @@ class BoardScreen(Gtk.Stack):
         threading.Thread(target=self._load, args=(config,), daemon=True).start()
 
     def _load(self, config):
-        result = load_board(config)
+        result = load_board(config, self.dice_sides)
         GLib.idle_add(self._loaded, result)
 
     def _loaded(self, result):
+        board = None
         if isinstance(result, str):
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
             box.set_border_width(16)
@@ -317,12 +459,25 @@ class BoardScreen(Gtk.Stack):
             scroller.add(box)
             child = scroller
         else:
-            child = ZoomableBoard(*result)
+            game, drawing = result
+            board = ZoomableBoard(
+                *drawing, on_pawn=lambda pawn: show(game.move_pawn(pawn))
+            )
+            dice = DiceBar(self.dice_sides, on_roll=lambda: show(game.roll()))
+
+            def show(view):
+                board.show_pawns(view.pawns)
+                dice.show_view(view)
+
+            show(game.view())
+            child = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            child.pack_start(board, True, True, 0)
+            child.pack_start(dice, False, False, 0)
         self.add_named(child, "result")
         child.show_all()
         self.set_visible_child(child)
-        if isinstance(child, ZoomableBoard):
-            child.grab_focus()
+        if board is not None:
+            board.grab_focus()
         return False
 
 
@@ -351,8 +506,8 @@ class ParchisteWindow(Gtk.ApplicationWindow):
         self.back.hide()
         self.start.button.grab_default()
 
-    def show_board(self, config):
-        self.board = BoardScreen(config, on_back=self.show_start)
+    def show_board(self, config, dice_sides):
+        self.board = BoardScreen(config, dice_sides, on_back=self.show_start)
         self.stack.add_named(self.board, "board")
         self.board.show()
         self.stack.set_visible_child(self.board)

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import uniffi.parchiste.BoardConfig
 import uniffi.parchiste.defaultBoardConfig
+import uniffi.parchiste.defaultDiceSides
 
 /**
  * Reads the form back into board parameters. A field that is not a number
@@ -55,12 +56,13 @@ private fun BoardConfig.withForm(
 )
 
 @Composable
-fun StartScreen(onSubmit: (BoardConfig) -> Unit) {
+fun StartScreen(onSubmit: (BoardConfig, UInt) -> Unit) {
     // The defaults live in Rust; the form only shows and edits them.
     val defaults = remember { defaultBoardConfig() }
     var playerCount by remember { mutableStateOf(defaults.playerCount.toString()) }
     var trackLength by remember { mutableStateOf(defaults.trackLength.toString()) }
     var hallwayLength by remember { mutableStateOf(defaults.hallwayLength.toString()) }
+    var diceSides by remember { mutableStateOf(defaultDiceSides().toString()) }
     var goalIsCell by remember { mutableStateOf(defaults.goalIsCell) }
     var safeGapPattern by remember { mutableStateOf(defaults.safeGapPattern.joinToString(",")) }
     var safeAnchorDistance by remember { mutableStateOf(defaults.safeAnchorDistance.toString()) }
@@ -102,6 +104,13 @@ fun StartScreen(onSubmit: (BoardConfig) -> Unit) {
                         value = hallwayLength,
                         onValueChange = { hallwayLength = it },
                         label = { Text("Hallway length") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = diceSides,
+                        onValueChange = { diceSides = it },
+                        label = { Text("Dice sides") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -151,6 +160,8 @@ fun StartScreen(onSubmit: (BoardConfig) -> Unit) {
                                     safeAnchorDistance = safeAnchorDistance,
                                     startOffset = startOffset,
                                 ),
+                                diceSides.trim().toUIntOrNull()?.takeIf { it > 0u }
+                                    ?: defaultDiceSides(),
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),

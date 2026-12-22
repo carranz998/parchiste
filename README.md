@@ -42,6 +42,21 @@ GTK and librsvg. Scroll to zoom, drag to move, double-click to zoom in on a
 spot or back out to the whole board, Escape or the back arrow to return to the
 start screen.
 
+Under the board, both apps have a dice: a button that shows a random number
+from 1 to N. N is the "Dice sides" field of the start screen, 6 by default.
+
+The players take turns on the same device, one roll each, in the order of their
+rows; a coloured dot next to the dice shows whose turn it is. Rolling a 5 puts a
+pawn on the player's start square while any of their four are left at home. Any
+other roll moves one of their pawns already on the board: the ones that can move
+are highlighted, and you click or tap the one you want. A pawn does a full lap
+of the board, then its hallway, and needs the exact roll to land on the goal.
+The first player with all four pawns at the goal wins.
+
+The rules are in Rust (`src/game.rs`), shared by both apps. The board never
+changes, so each app caches its drawing; the pawns come from the library as a
+short list after every roll or move and are drawn on top, never cached.
+
 The SVG grows with the number of rows and columns, not with the number of
 squares, so long rows stay cheap. The library still refuses boards above
 100 players, 10 000 track squares per row or 1 000 hallway squares.

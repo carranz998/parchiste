@@ -21,7 +21,7 @@ pub const CELL_SIZE: usize = 20;
 /// Squares per side of one grid tile.
 const TILE: usize = 64;
 /// Space around the board so its outer lines are not cut in half.
-const MARGIN: usize = 1;
+pub const MARGIN: usize = 1;
 
 const REGULAR_FILL: &str = "#eeeeee";
 const REGULAR_BORDER: &str = "#bdbdbd";
@@ -37,6 +37,11 @@ const PALETTE: [&str; 15] = [
 ];
 
 impl Board {
+    /// The colour of a player's row and pawns, as #rrggbb.
+    pub fn player_color(player: usize) -> &'static str {
+        PALETTE[player % PALETTE.len()]
+    }
+
     /// Width and height of the SVG document, margin included.
     pub fn svg_size(&self) -> (usize, usize) {
         (
@@ -117,7 +122,7 @@ impl Board {
             CELL_SIZE as f32 * 0.22,
         );
         for row in 0..n {
-            let color = PALETTE[row % PALETTE.len()];
+            let color = Self::player_color(row);
             let y = row * CELL_SIZE;
             let cy = y + center;
             let _ = write!(

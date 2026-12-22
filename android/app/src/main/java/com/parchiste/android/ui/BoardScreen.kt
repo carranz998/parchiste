@@ -14,7 +14,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,9 +28,9 @@ import kotlinx.coroutines.withContext
 import uniffi.parchiste.BoardConfig
 
 @Composable
-fun BoardScreen(config: BoardConfig, onBack: () -> Unit) {
-    val state by produceState<BoardState>(BoardState.Loading, config) {
-        value = withContext(Dispatchers.Default) { loadBoard(config) }
+fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
+    val state by produceState<BoardState>(BoardState.Loading, config, diceSides) {
+        value = withContext(Dispatchers.Default) { loadBoard(config, diceSides) }
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -35,7 +38,18 @@ fun BoardScreen(config: BoardConfig, onBack: () -> Unit) {
             is BoardState.Loading -> Box(contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            is BoardState.Ready -> ZoomableBoard(image = s.image)
+            is BoardState.Ready -> {
+                var view by remember(s) { mutableStateOf(s.game.view()) }
+                Column {
+                    ZoomableBoard(
+                        image = s.image,
+                        pawns = view.pawns,
+                        onPawn = { view = s.game.movePawn(it) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    DiceBar(sides = diceSides, view = view, onRoll = { view = s.game.roll() })
+                }
+            }
             is BoardState.Failed -> Column(
                 modifier = Modifier
                     .padding(16.dp)

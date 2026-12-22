@@ -1,16 +1,17 @@
-//! The board: what its SVG drawing needs, built once from a validated config.
+//! The board: what its SVG drawing and the pawns' path need, built once from a validated config.
 //!
 //! Every row of the track has the same columns, so the board stores only the
 //! per-row facts (safe columns, start column): memory stays O(N + L) however
 //! long the rows are.
 
 mod builder;
+mod path;
 mod svg;
 
 #[cfg(test)]
 mod tests;
 
-pub use svg::CELL_SIZE;
+pub use svg::{CELL_SIZE, MARGIN};
 
 /// A built, validated board, derived from a [`BoardConfig`](crate::config::BoardConfig).
 #[derive(Debug)]
