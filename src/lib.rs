@@ -28,4 +28,4 @@ pub mod protocol;
 pub use config::BoardConfig;
 pub use dice::{default_dice_sides, roll_dice};
 pub use ffi::{default_board_config, render_board_svg, BoardSvg, ParchisteError};
-pub use game::{Game, GameView, PawnView};
+pub use game::{Game, GameView, PathPoint, PawnMove, PawnView, TargetView};

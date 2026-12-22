@@ -4,10 +4,11 @@
 The same app as on Android: a start screen that edits the board parameters,
 starting from the library's defaults, and a board screen that shows the board
 the Rust library builds and draws as SVG, with the pawns on top. The players
-take turns: a 5 brings a pawn out, other rolls move the pawn you click. Scroll to zoom, drag to move,
-double-click to zoom in on a spot or back out to the whole board, Escape or
-Back to return to the start screen. A config the library rejects is shown as
-a list of reasons, not a crash.
+take turns: a 5 brings a pawn out, other rolls move one of your pawns: click it
+to see where it would go, and again to move it there, square by square. Scroll to zoom, drag to move, double-click to zoom
+in on a spot or back out to the whole board, Escape or Back to return to the
+start screen. A config the library rejects is shown as a list of reasons, not a
+crash.
 
 The library is reached through its UniFFI Python bindings, `parchiste.py`,
 which load `libparchiste.so` from the folder they are in.
@@ -41,6 +42,8 @@ SCROLL_ZOOM = 1.2
 CLICK_SLOP = 6.0
 # How far from its centre a pawn can be clicked, however small it is drawn.
 MIN_PAWN_REACH = 16.0
+# How much bigger a pawn looks in the middle of a hop.
+HOP_GROWTH = 0.35
 
 
 def _uint(text, fallback):
@@ -100,6 +103,17 @@ def load_board(config, dice_sides):
         return "The board is too large for this computer's memory."
     except Exception as e:  # the library's ParchisteError, or a parse error
         return str(e)
+
+
+def pawn_on_path(path, t):
+    """Where a moving pawn is, at t from 0 to 1 of its move: (x, y, size), the
+    size relative to a still pawn."""
+    hops = len(path) - 1
+    hop = min(int(t * hops), hops - 1)
+    f = t * hops - hop
+    a, b = path[hop], path[hop + 1]
+    size = 1 + HOP_GROWTH * math.sin(math.pi * f)
+    return a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, size
 
 
 class StartScreen(Gtk.Box):
@@ -182,6 +196,11 @@ class ZoomableBoard(Gtk.DrawingArea):
         super().__init__(can_focus=True)
         self.on_pawn = on_pawn
         self.pawns = []
+        # The square where the selected pawn would land.
+        self.target = None
+        # The pawn on its way and how much of it is done, from 0 to 1.
+        self.move = None
+        self.move_t = 0.0
         # The drawn board, and the view it was drawn for.
         self.cache = None
         self.cache_key = None
@@ -195,7 +214,7 @@ class ZoomableBoard(Gtk.DrawingArea):
         self.drag = None
         # Where the button went down, until the pointer moves too far to click.
         self.click = None
-        self.click_moved_pawn = False
+        self.click_on_pawn = False
         self.pinch_start = None
 
         self.add_events(
@@ -271,8 +290,18 @@ class ZoomableBoard(Gtk.DrawingArea):
         cr.paint()
         cr.translate(self.ox, self.oy)
         cr.scale(self.scale, self.scale)
+        if self.target is not None:
+            self._draw_target(cr, self.target)
+        moving = None
         for pawn in self.pawns:
-            self._draw_pawn(cr, pawn)
+            if self.move is not None and pawn.id == self.move.id:
+                moving = pawn
+            else:
+                self._draw_pawn(cr, pawn, pawn.x, pawn.y, pawn.radius)
+        # Last, so it passes over the others.
+        if moving is not None:
+            x, y, size = pawn_on_path(self.move.path, self.move_t)
+            self._draw_pawn(cr, moving, x, y, moving.radius * size)
 
     def _board_surface(self):
         """The board as seen now: the cached drawing if the view is the same."""
@@ -292,27 +321,82 @@ class ZoomableBoard(Gtk.DrawingArea):
             self.cache, self.cache_key = surface, key
         return self.cache
 
-    def _draw_pawn(self, cr, pawn):
-        if pawn.movable:
-            cr.arc(pawn.x, pawn.y, pawn.radius * 1.35, 0, 2 * math.pi)
+    def _draw_target(self, cr, target):
+        color = rgba(target.color)
+        line = target.size * 0.12
+        side = target.size - line
+        cr.rectangle(target.x + line / 2, target.y + line / 2, side, side)
+        cr.set_source_rgba(color.red, color.green, color.blue, 0.45)
+        cr.fill_preserve()
+        cr.set_source_rgb(0.13, 0.13, 0.13)
+        cr.set_line_width(line)
+        cr.stroke()
+
+    def _draw_pawn(self, cr, pawn, x, y, radius):
+        if pawn.selected:
+            cr.arc(x, y, radius * 1.6, 0, 2 * math.pi)
+            cr.set_source_rgb(0.13, 0.13, 0.13)
+            cr.fill()
+        if pawn.movable or pawn.selected:
+            cr.arc(x, y, radius * 1.35, 0, 2 * math.pi)
             cr.set_source_rgb(1.0, 0.76, 0.03)
             cr.fill()
-        cr.arc(pawn.x, pawn.y, pawn.radius, 0, 2 * math.pi)
+        cr.new_path()
+        cr.arc(x, y, radius, 0, 2 * math.pi)
         Gdk.cairo_set_source_rgba(cr, rgba(pawn.color))
         cr.fill_preserve()
         cr.set_source_rgb(0.13, 0.13, 0.13)
-        cr.set_line_width(pawn.radius * 0.2)
+        cr.set_line_width(radius * 0.2)
         cr.stroke()
 
-    def show_pawns(self, pawns):
+        # Its number, centred.
+        text = str(pawn.number)
+        cr.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(radius * (1.3 if len(text) == 1 else 1.0))
+        options = cairo.FontOptions()
+        # Not rounded to whole pixels, so it does not shake while moving.
+        options.set_hint_metrics(cairo.HINT_METRICS_OFF)
+        options.set_hint_style(cairo.HINT_STYLE_NONE)
+        cr.set_font_options(options)
+        left, top, width, height = cr.text_extents(text)[:4]
+        cr.move_to(x - left - width / 2, y - top - height / 2)
+        Gdk.cairo_set_source_rgba(cr, rgba(pawn.number_color))
+        cr.show_text(text)
+
+    def show_pawns(self, pawns, target=None, move=None, on_done=None):
+        """Shows the pawns and the square the selected one would land on. With a move, its pawn hops along the path first, and
+        on_done is called when it arrives."""
         self.pawns = pawns
+        self.target = target
         self.queue_draw()
+        if move is None:
+            return
+        if not self.get_settings().get_property("gtk-enable-animations"):
+            on_done()
+            return
+        self.move, self.move_t = move, 0.0
+        start = None
+
+        def tick(_widget, clock):
+            nonlocal start
+            now = clock.get_frame_time()  # microseconds
+            if start is None:
+                start = now
+            self.move_t = min((now - start) / (move.duration_ms * 1000), 1.0)
+            self.queue_draw()
+            if self.move_t < 1.0:
+                return GLib.SOURCE_CONTINUE
+            self.move = None
+            on_done()
+            return GLib.SOURCE_REMOVE
+
+        self.add_tick_callback(tick)
 
     def _pawn_at(self, x, y):
-        """The movable pawn nearest to a point of the window, if any is close."""
+        """The selectable pawn nearest to a point of the window, if any is close."""
         best, best_distance = None, math.inf
         for pawn in self.pawns:
-            if not pawn.movable:
+            if not pawn.selectable:
                 continue
             distance = math.hypot(
                 self.ox + pawn.x * self.scale - x,
@@ -328,9 +412,9 @@ class ZoomableBoard(Gtk.DrawingArea):
         if event.button != 1 or self.scale <= 0.0:
             return False
         if event.type == Gdk.EventType._2BUTTON_PRESS:
+            if self.click_on_pawn:
+                return True  # two clicks for the pawn, not to zoom
             self.click = None
-            if self.click_moved_pawn:
-                return True  # the first click was for the pawn, not to zoom
             if self.scale > self._fit_scale() * 1.01:
                 self.fit()
             else:
@@ -347,7 +431,7 @@ class ZoomableBoard(Gtk.DrawingArea):
             if self.click is not None:
                 self.click = None
                 pawn = self._pawn_at(event.x, event.y)
-                self.click_moved_pawn = pawn is not None
+                self.click_on_pawn = pawn is not None
                 if pawn is not None:
                     self.on_pawn(pawn.id)
         return False
@@ -419,9 +503,18 @@ class DiceBar(Gtk.Box):
         self.turn_color = rgba(view.turn_color)
         self.turn.queue_draw()
         self.button.set_sensitive(view.can_roll)
-        roll = "–" if view.roll is None else view.roll
-        self.result.set_markup(f"<span size='xx-large' weight='bold'>{roll}</span>")
+        self._show_roll(view.roll)
         self.message.set_text(view.message)
+
+    def show_moving(self, view):
+        """While a pawn moves: the new roll, but still the player who rolled it,
+        and no rolling until the pawn arrives."""
+        self.button.set_sensitive(False)
+        self._show_roll(view.roll)
+
+    def _show_roll(self, roll):
+        text = "–" if roll is None else roll
+        self.result.set_markup(f"<span size='xx-large' weight='bold'>{text}</span>")
 
 
 class BoardScreen(Gtk.Stack):
@@ -461,13 +554,25 @@ class BoardScreen(Gtk.Stack):
         else:
             game, drawing = result
             board = ZoomableBoard(
-                *drawing, on_pawn=lambda pawn: show(game.move_pawn(pawn))
+                *drawing, on_pawn=lambda pawn: click(pawn)
             )
             dice = DiceBar(self.dice_sides, on_roll=lambda: show(game.roll()))
 
+            def click(pawn):
+                if board.move is None:  # wait for the pawn on its way
+                    show(game.click_pawn(pawn))
+
             def show(view):
-                board.show_pawns(view.pawns)
-                dice.show_view(view)
+                if view.moved is None:
+                    board.show_pawns(view.pawns, view.target)
+                    dice.show_view(view)
+                else:
+                    dice.show_moving(view)
+                    board.show_pawns(
+                        view.pawns,
+                        move=view.moved,
+                        on_done=lambda: dice.show_view(view),
+                    )
 
             show(game.view())
             child = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

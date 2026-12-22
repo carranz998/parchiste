@@ -11,7 +11,7 @@ mod svg;
 #[cfg(test)]
 mod tests;
 
-pub use svg::{CELL_SIZE, MARGIN};
+pub use svg::{CELL_SIZE, HOME_LENGTH, MARGIN};
 
 /// A built, validated board, derived from a [`BoardConfig`](crate::config::BoardConfig).
 #[derive(Debug)]

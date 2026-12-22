@@ -1,5 +1,8 @@
 package com.parchiste.android.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -26,6 +30,14 @@ import com.parchiste.android.loadBoard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.parchiste.BoardConfig
+import uniffi.parchiste.GameView
+import uniffi.parchiste.PawnMove
+
+/** A pawn on its way: its [move], how much of it is done, and the view [before] it. */
+class MovingPawn(val move: PawnMove, val before: GameView) {
+    /** From 0 to 1. */
+    val progress = Animatable(0f)
+}
 
 @Composable
 fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
@@ -40,14 +52,38 @@ fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
             }
             is BoardState.Ready -> {
                 var view by remember(s) { mutableStateOf(s.game.view()) }
+                var moving by remember(s) { mutableStateOf<MovingPawn?>(null) }
+                LaunchedEffect(moving) {
+                    moving?.let {
+                        it.progress.animateTo(1f, tween(it.move.durationMs.toInt(), easing = LinearEasing))
+                        moving = null
+                    }
+                }
+
+                /** Plays an action, unless a pawn is still on its way. */
+                fun act(action: () -> GameView) {
+                    if (moving != null) return
+                    val before = view
+                    view = action()
+                    moving = view.moved?.let { MovingPawn(it, before) }
+                }
+
                 Column {
                     ZoomableBoard(
                         image = s.image,
                         pawns = view.pawns,
-                        onPawn = { view = s.game.movePawn(it) },
+                        target = view.target,
+                        moving = moving,
+                        onPawn = { pawn -> act { s.game.clickPawn(pawn) } },
                         modifier = Modifier.weight(1f),
                     )
-                    DiceBar(sides = diceSides, view = view, onRoll = { view = s.game.roll() })
+                    DiceBar(
+                        sides = diceSides,
+                        // While a pawn moves: the new roll, but still the
+                        // player who rolled it, and no rolling.
+                        view = moving?.before?.copy(roll = view.roll, canRoll = false) ?: view,
+                        onRoll = { act { s.game.roll() } },
+                    )
                 }
             }
             is BoardState.Failed -> Column(

@@ -237,13 +237,13 @@ fn svg_draws_the_whole_board() {
     let svg = b.to_svg();
     assert!(svg.starts_with("<svg "));
     assert!(svg.ends_with("</svg>"));
-    // Width covers L + G squares, height N rows, plus a 1-unit margin each side.
-    assert_eq!(b.svg_size(), (25 * CELL_SIZE + 2, 4 * CELL_SIZE + 2));
-    assert!(svg.contains(r#"width="502" height="82""#));
+    // Width covers the home and L + G squares, height N rows, plus a 1-unit margin each side.
+    assert_eq!(b.svg_size(), ((4 + 25) * CELL_SIZE + 2, 4 * CELL_SIZE + 2));
+    assert!(svg.contains(r#"width="582" height="82" viewBox="-81 -1 582 82""#));
     // One outline per safe column, one hallway grid per player.
     assert_eq!(svg.matches("<use ").count(), 3 + 4);
-    // Hallway fill, goal and start markers, entry diamond: one each per player.
-    assert_eq!(svg.matches("fill-opacity").count(), 4);
+    // Home and hallway fills, goal and start markers, entry diamond: one each per player.
+    assert_eq!(svg.matches("fill-opacity").count(), 2 * 4);
     assert_eq!(svg.matches("<circle ").count(), 2 * 4);
     for color in ["#e53935", "#1e88e5", "#43a047", "#fdd835"] {
         assert!(svg.contains(color), "missing {color}");
@@ -276,8 +276,8 @@ fn svg_grows_with_rows_and_columns_not_with_squares() {
 fn render_board_svg_reports_rule_breaks_as_errors() {
     use crate::ffi::{default_board_config, render_board_svg, ParchisteError};
     let out = render_board_svg(default_board_config()).unwrap();
-    // Default: L = 17, G = 10, N = 6.
-    assert_eq!((out.width, out.height), (542.0, 122.0));
+    // Default: a home of 4, L = 17, G = 10, N = 6.
+    assert_eq!((out.width, out.height), (622.0, 122.0));
 
     let mut c = default_board_config();
     c.track_length = 1_000_000;

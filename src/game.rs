@@ -8,11 +8,12 @@
 //!
 //! The board drawing never changes, so the apps draw it once and keep it. What
 //! does change, the pawns, is handed over as a small [`GameView`] after every
-//! action, for the apps to draw on top.
+//! action, for the apps to draw on top. When the action moved a pawn, the view
+//! also lists the squares it walked, for the apps to animate.
 
 use std::sync::{Arc, Mutex};
 
-use crate::board::{Board, CELL_SIZE, MARGIN};
+use crate::board::{Board, CELL_SIZE, HOME_LENGTH, MARGIN};
 use crate::config::BoardConfig;
 use crate::dice::roll_dice;
 use crate::error::describe_build_errors;
@@ -22,12 +23,21 @@ use crate::ffi::ParchisteError;
 const SPAWN_ROLL: u32 = 5;
 /// Pawns of a player.
 const PAWN_COUNT: usize = 4;
+// Every pawn has its own place at home.
+const _: () = assert!(PAWN_COUNT == HOME_LENGTH);
+/// Time a pawn takes to hop to the next square, in milliseconds.
+const HOP_MS: usize = 180;
+/// Time a pawn takes to go from home to its start square, in milliseconds.
+const SPAWN_MS: usize = 500;
+/// The most hops shown for one move. A longer move, from a dice with many
+/// sides, is shown as this many longer hops, so it is never slow to watch.
+const MAX_HOPS: usize = 15;
 
-/// A pawn on the board, in the units of [`BoardSvg`](crate::BoardSvg)'s size
+/// A pawn, at home or on the board, in the units of [`BoardSvg`](crate::BoardSvg)'s size
 /// and measured from the drawing's top-left corner.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct PawnView {
-    /// What [`Game::move_pawn`] takes.
+    /// What [`Game::click_pawn`] takes.
     pub id: u32,
     /// Centre of the pawn.
     pub x: f32,
@@ -35,14 +45,59 @@ pub struct PawnView {
     pub radius: f32,
     /// Its owner's colour, as #rrggbb.
     pub color: String,
+    /// Shown on the pawn, from 1. No other pawn of the same colour has it, even
+    /// when there are so many players that some share a colour.
+    pub number: u32,
+    /// A colour that can be read on `color`, for the number, as #rrggbb.
+    pub number_color: String,
     /// true while the last roll can move this pawn.
     pub movable: bool,
+    /// true while a click on this pawn does something.
+    pub selectable: bool,
+    /// true for the pawn clicked last, until it moves or the turn ends.
+    pub selected: bool,
+}
+
+/// The square where the selected pawn would land, in the units of [`PawnView`].
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct TargetView {
+    /// Top-left corner of the square.
+    pub x: f32,
+    pub y: f32,
+    /// Side of the square.
+    pub size: f32,
+    /// The pawn's colour, as #rrggbb.
+    pub color: String,
+}
+
+/// A point of the drawing, in the units of [`PawnView`].
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct PathPoint {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// How a pawn got to where it is now, to animate it.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct PawnMove {
+    /// The [`PawnView::id`] of the pawn.
+    pub id: u32,
+    /// The points it hops through, from where it was to where it is now: at
+    /// least two.
+    pub path: Vec<PathPoint>,
+    /// How long the whole animation lasts; every hop takes the same time.
+    pub duration_ms: u32,
 }
 
 /// Everything about a game that changes, ready to show.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct GameView {
+    /// Every pawn, by [`PawnView::id`].
     pub pawns: Vec<PawnView>,
+    /// The pawn moved by the action that returned this view, if any.
+    pub moved: Option<PawnMove>,
+    /// Where the last roll takes the selected pawn, while it waits to move.
+    pub target: Option<TargetView>,
     /// The colour of the player whose turn it is, or of the winner once the
     /// game is over, as #rrggbb.
     pub turn_color: String,
@@ -64,6 +119,8 @@ struct State {
     roll: Option<u32>,
     /// true from a roll that can move a pawn until one is picked.
     picking: bool,
+    /// The pawn clicked last, of the player whose turn it is.
+    selected: Option<usize>,
     message: String,
 }
 
@@ -73,7 +130,20 @@ impl State {
         let player = self.turn + 1;
         self.turn = player % self.pawns.len();
         self.picking = false;
+        self.selected = None;
         self.message = format!("Player {player} {happened}. Player {}, roll", self.turn + 1);
+    }
+
+    /// Says how to pick a pawn, while one has to be picked.
+    fn ask_for_pawn(&mut self) {
+        if let (true, Some(roll)) = (self.picking, self.roll) {
+            let player = self.turn + 1;
+            self.message = if self.selected.is_some() {
+                format!("Player {player}, pick it again to move {roll}, or pick another pawn")
+            } else {
+                format!("Player {player}, pick a pawn to see where {roll} takes it")
+            };
+        }
     }
 }
 
@@ -102,6 +172,7 @@ impl Game {
             turn: 0,
             roll: None,
             picking: false,
+            selected: None,
             message,
         });
         Ok(Arc::new(Self {
@@ -121,15 +192,38 @@ impl Game {
         self.play(roll_dice(self.dice_sides))
     }
 
-    /// Moves a pawn by the last roll and ends the turn. Does nothing if the
-    /// pawn cannot move or is not the player's.
-    pub fn move_pawn(&self, id: u32) -> GameView {
+    /// Picks a pawn of the player whose turn it is. The first click selects it,
+    /// which shows where the last roll takes it; a second click on the same pawn
+    /// moves it and ends the turn. It can also be selected before the roll.
+    /// Does nothing if the pawn cannot be picked.
+    pub fn click_pawn(&self, id: u32) -> GameView {
         let mut state = self.state.lock().unwrap();
         let (player, pawn) = (id as usize / PAWN_COUNT, id as usize % PAWN_COUNT);
-        if let Some(progress) = self.destination(&state, player, pawn) {
+        if state.picking && player == state.turn && state.selected == Some(pawn) {
+            drop(state);
+            return self.move_pawn(id);
+        }
+        if self.is_selectable(&state, player, pawn) {
+            state.selected = Some(pawn);
+            state.ask_for_pawn();
+        }
+        self.view_of(&state)
+    }
+}
+
+impl Game {
+    /// Moves a pawn by the last roll and ends the turn. Does nothing if the
+    /// pawn cannot move or is not the player's.
+    fn move_pawn(&self, id: u32) -> GameView {
+        let mut state = self.state.lock().unwrap();
+        let (player, pawn) = (id as usize / PAWN_COUNT, id as usize % PAWN_COUNT);
+        let from = state.pawns.get(player).and_then(|pawns| pawns[pawn]);
+        if let (Some(from), Some(progress)) = (from, self.destination(&state, player, pawn)) {
+            let before = self.view_of(&state);
             state.pawns[player][pawn] = Some(progress);
             if self.is_over(&state) {
                 state.picking = false;
+                state.selected = None;
                 state.message = format!("Player {} wins!", player + 1);
             } else if progress == self.board.trip_length() {
                 state.end_turn("got a pawn to the goal");
@@ -137,12 +231,12 @@ impl Game {
                 let roll = state.roll.unwrap_or_default();
                 state.end_turn(&format!("moved {roll}"));
             }
+            let between = self.squares_between(player, from, progress);
+            return self.view_after_move(&state, &before, id, between, HOP_MS);
         }
         self.view_of(&state)
     }
-}
 
-impl Game {
     /// Applies a dice result.
     fn play(&self, roll: u32) -> GameView {
         let mut state = self.state.lock().unwrap();
@@ -153,13 +247,19 @@ impl Game {
         let turn = state.turn;
         let at_home = state.pawns[turn].iter().position(Option::is_none);
         if let (SPAWN_ROLL, Some(pawn)) = (roll, at_home) {
+            let before = self.view_of(&state);
             state.pawns[turn][pawn] = Some(0);
             state.end_turn("brought a pawn out");
-            return self.view_of(&state);
+            let id = (turn * PAWN_COUNT + pawn) as u32;
+            return self.view_after_move(&state, &before, id, Vec::new(), SPAWN_MS);
         }
         state.picking = true;
         if (0..PAWN_COUNT).any(|pawn| self.destination(&state, turn, pawn).is_some()) {
-            state.message = format!("Player {}, pick a pawn to move {roll}", turn + 1);
+            // A pawn selected before the roll stays so, if it can move.
+            state.selected = state
+                .selected
+                .filter(|&pawn| self.destination(&state, turn, pawn).is_some());
+            state.ask_for_pawn();
         } else {
             state.end_turn(&format!("rolled {roll} and can't move"));
         }
@@ -177,6 +277,61 @@ impl Game {
         (progress <= self.board.trip_length()).then_some(progress)
     }
 
+    /// true if a click on a pawn does something: once the dice is rolled, for
+    /// the pawns it can move; before, for the player's pawns on their way.
+    fn is_selectable(&self, state: &State, player: usize, pawn: usize) -> bool {
+        if state.picking {
+            return self.destination(state, player, pawn).is_some();
+        }
+        player == state.turn
+            && state.pawns[player][pawn].is_some_and(|p| p < self.board.trip_length())
+    }
+
+    /// Where the last roll takes the selected pawn.
+    fn target(&self, state: &State) -> Option<TargetView> {
+        let progress = self.destination(state, state.turn, state.selected?)?;
+        let (column, row) = self.board.cell_at(state.turn, progress)?;
+        let corner = point_at(column as f32, row as f32);
+        Some(TargetView {
+            x: corner.x,
+            y: corner.y,
+            size: CELL_SIZE as f32,
+            color: Board::player_color(state.turn).into(),
+        })
+    }
+
+    /// The centres of the squares a pawn hops through between two others.
+    fn squares_between(&self, player: usize, from: usize, to: usize) -> Vec<PathPoint> {
+        let steps = to - from;
+        let hops = steps.min(MAX_HOPS);
+        (1..hops)
+            .filter_map(|hop| self.board.cell_at(player, from + steps * hop / hops))
+            .map(|(column, row)| point_at(column as f32 + 0.5, row as f32 + 0.5))
+            .collect()
+    }
+
+    /// The view once pawn `id` has moved, with its path from where it was drawn
+    /// `before`, through the points in `between`, to where it is drawn now.
+    fn view_after_move(
+        &self,
+        state: &State,
+        before: &GameView,
+        id: u32,
+        between: Vec<PathPoint>,
+        hop_ms: usize,
+    ) -> GameView {
+        let mut view = self.view_of(state);
+        let mut path = vec![point_of(before, id)];
+        path.extend(between);
+        path.push(point_of(&view, id));
+        view.moved = Some(PawnMove {
+            id,
+            duration_ms: ((path.len() - 1) * hop_ms) as u32,
+            path,
+        });
+        view
+    }
+
     /// true once the player whose turn it is has won. The turn stays with them.
     fn is_over(&self, state: &State) -> bool {
         let goal = Some(self.board.trip_length());
@@ -184,40 +339,84 @@ impl Game {
     }
 
     fn view_of(&self, state: &State) -> GameView {
-        // Every pawn on the board: its owner, its number and its square.
+        // Every pawn: its owner, its number and its square, if not at home.
         let mut placed = Vec::new();
         for (player, pawns) in state.pawns.iter().enumerate() {
             for (pawn, progress) in pawns.iter().enumerate() {
-                if let Some(cell) = progress.and_then(|p| self.board.cell_at(player, p)) {
-                    placed.push((player, pawn, cell));
-                }
+                let cell = progress.and_then(|p| self.board.cell_at(player, p));
+                placed.push((player, pawn, cell));
             }
         }
         let pawns = placed
             .iter()
             .enumerate()
             .map(|(i, &(player, pawn, cell))| {
-                let sharing = placed.iter().filter(|p| p.2 == cell).count();
-                let slot = placed[..i].iter().filter(|p| p.2 == cell).count();
-                let (dx, dy, radius) = place_in_cell(slot, sharing);
-                let (side, margin) = (CELL_SIZE as f32, MARGIN as f32);
+                let (point, radius) = if let Some((column, row)) = cell {
+                    let sharing = placed.iter().filter(|p| p.2 == cell).count();
+                    let slot = placed[..i].iter().filter(|p| p.2 == cell).count();
+                    let (dx, dy, radius) = place_in_cell(slot, sharing);
+                    (point_at(column as f32 + dx, row as f32 + dy), radius)
+                } else {
+                    // Home is left of the track, with a place for each pawn.
+                    let (dx, dy, radius) = place_in_cell(0, 1);
+                    let column = pawn as f32 - HOME_LENGTH as f32;
+                    (point_at(column + dx, player as f32 + dy), radius)
+                };
+                let color = Board::player_color(player);
                 PawnView {
-                    id: (player * PAWN_COUNT + pawn) as u32,
-                    x: margin + (cell.0 as f32 + dx) * side,
-                    y: margin + (cell.1 as f32 + dy) * side,
-                    radius: radius * side,
-                    color: Board::player_color(player).into(),
+                    id: i as u32,
+                    x: point.x,
+                    y: point.y,
+                    radius: radius * CELL_SIZE as f32,
+                    color: color.into(),
+                    number: (Board::same_color_before(player) * PAWN_COUNT + pawn + 1) as u32,
+                    number_color: readable_on(color).into(),
                     movable: self.destination(state, player, pawn).is_some(),
+                    selectable: self.is_selectable(state, player, pawn),
+                    selected: player == state.turn && state.selected == Some(pawn),
                 }
             })
             .collect();
         GameView {
             pawns,
+            moved: None,
+            target: self.target(state),
             turn_color: Board::player_color(state.turn).into(),
             roll: state.roll,
             can_roll: !state.picking && !self.is_over(state),
             message: state.message.clone(),
         }
+    }
+}
+
+/// Where a view shows a pawn.
+fn point_of(view: &GameView, id: u32) -> PathPoint {
+    let pawn = &view.pawns[id as usize];
+    PathPoint {
+        x: pawn.x,
+        y: pawn.y,
+    }
+}
+
+/// The point of the drawing at a column and row, in squares from the top-left
+/// corner of the track. The columns of the homes are negative.
+fn point_at(column: f32, row: f32) -> PathPoint {
+    let (side, margin) = (CELL_SIZE as f32, MARGIN as f32);
+    PathPoint {
+        x: margin + (HOME_LENGTH as f32 + column) * side,
+        y: margin + row * side,
+    }
+}
+
+/// Near-black or white, whichever is easier to read on a colour, by how bright
+/// the eye sees it.
+fn readable_on(color: &str) -> &'static str {
+    let rgb = u32::from_str_radix(color.trim_start_matches('#'), 16).unwrap_or(0);
+    let (r, g, b) = (rgb >> 16 & 0xff, rgb >> 8 & 0xff, rgb & 0xff);
+    if r * 299 + g * 587 + b * 114 > 150_000 {
+        "#212121"
+    } else {
+        "#ffffff"
     }
 }
 
@@ -255,13 +454,27 @@ mod tests {
         Game::new(config, 6).unwrap()
     }
 
-    /// Each pawn's id and square.
+    /// The square a point is in, which must not be in a home.
+    fn cell(x: f32, y: f32) -> (usize, usize) {
+        let index = |v: f32| ((v - MARGIN as f32) / CELL_SIZE as f32) as usize;
+        (index(x) - HOME_LENGTH, index(y))
+    }
+
+    /// true for a pawn drawn left of the track.
+    fn at_home(p: &PawnView) -> bool {
+        p.x < (MARGIN + HOME_LENGTH * CELL_SIZE) as f32
+    }
+
+    /// Each pawn's id and square, without those at home.
     fn cells(view: &GameView) -> Vec<(u32, (usize, usize))> {
-        let cell = |v: f32| ((v - MARGIN as f32) / CELL_SIZE as f32) as usize;
-        view.pawns
-            .iter()
-            .map(|p| (p.id, (cell(p.x), cell(p.y))))
-            .collect()
+        let pawns = view.pawns.iter().filter(|p| !at_home(p));
+        pawns.map(|p| (p.id, cell(p.x, p.y))).collect()
+    }
+
+    /// The squares the last action's pawn went through.
+    fn walked(view: &GameView) -> Vec<(usize, usize)> {
+        let path = &view.moved.as_ref().unwrap().path;
+        path.iter().map(|p| cell(p.x, p.y)).collect()
     }
 
     fn movable(view: &GameView) -> Vec<u32> {
@@ -279,6 +492,62 @@ mod tests {
         state.pawns = pawns.to_vec();
         state.turn = 0;
         state.picking = false;
+        state.selected = None;
+    }
+
+    /// The selected pawns, and the square shown as the target.
+    fn preview(view: &GameView) -> (Vec<u32>, Option<(usize, usize)>) {
+        let selected = view.pawns.iter().filter(|p| p.selected).map(|p| p.id);
+        let target = view.target.as_ref().map(|t| cell(t.x + 1.0, t.y + 1.0));
+        (selected.collect(), target)
+    }
+
+    #[test]
+    fn a_pawn_moves_on_the_second_click_in_a_row() {
+        let g = game();
+        set(&g, [[Some(0), Some(2), None, None], HOME]);
+        assert_eq!(preview(&g.play(3)), (vec![], None));
+        // Each first click only shows where that pawn would go.
+        assert_eq!(preview(&g.click_pawn(0)), (vec![0], Some((2, 1))));
+        assert_eq!(preview(&g.click_pawn(1)), (vec![1], Some((4, 1))));
+        let v = g.click_pawn(0);
+        assert_eq!(preview(&v), (vec![0], Some((2, 1))));
+        assert_eq!(cells(&v), [(0, (16, 0)), (1, (1, 1))]);
+        assert!(v.moved.is_none() && !v.can_roll);
+        // Clicks on pawns that cannot be picked change nothing.
+        for id in [2, 4, 8, u32::MAX] {
+            assert_eq!(g.click_pawn(id), v);
+        }
+        let v = g.click_pawn(0);
+        assert_eq!(cells(&v)[0], (0, (2, 1)));
+        assert_eq!(v.moved.as_ref().unwrap().id, 0);
+        assert_eq!(preview(&v), (vec![], None));
+        assert_eq!(turn(&g), 1);
+    }
+
+    #[test]
+    fn a_pawn_selected_before_the_roll_shows_its_target_after_it() {
+        let g = game();
+        set(&g, [[Some(0), Some(43), Some(44), None], HOME]);
+        let selectable = |v: &GameView| -> Vec<u32> {
+            let pawns = v.pawns.iter().filter(|p| p.selectable);
+            pawns.map(|p| p.id).collect()
+        };
+        assert_eq!(selectable(&g.view()), [0, 1]);
+        // However many clicks, nothing moves without a roll.
+        g.click_pawn(0);
+        let v = g.click_pawn(0);
+        assert_eq!(preview(&v), (vec![0], None));
+        assert!(v.can_roll && v.moved.is_none());
+        assert_eq!(preview(&g.play(3)), (vec![0], Some((2, 1))));
+        assert!(g.click_pawn(0).moved.is_some());
+
+        // The roll takes this one past the goal: it is no longer selected.
+        set(&g, [[Some(0), Some(43), None, None], HOME]);
+        g.click_pawn(1);
+        let v = g.play(3);
+        assert_eq!(preview(&v), (vec![], None));
+        assert_eq!(selectable(&v), [0]);
     }
 
     #[test]
@@ -290,7 +559,7 @@ mod tests {
             g.play(5);
         }
         let v = g.view();
-        assert_eq!(v.pawns.len(), 12);
+        assert_eq!((v.pawns.len(), cells(&v).len()), (24, 12));
         for p in &v.pawns {
             let player = p.id as usize / PAWN_COUNT;
             assert_eq!(p.color, Board::player_color(player));
@@ -304,7 +573,7 @@ mod tests {
         for (i, roll) in [1, 2, 3, 4, 6, 6].into_iter().enumerate() {
             assert_eq!(turn(&g), i % 2);
             let v = g.play(roll);
-            assert!(v.pawns.is_empty() && v.can_roll, "rolled {roll}");
+            assert!(cells(&v).is_empty() && v.can_roll, "rolled {roll}");
         }
         assert_eq!(cells(&g.play(5)), [(0, (16, 0))]);
     }
@@ -330,7 +599,7 @@ mod tests {
         assert!(v.can_roll);
         assert_eq!(turn(&g), 1);
         // One roll moves one pawn.
-        assert_eq!(g.move_pawn(0), v);
+        assert_eq!(g.move_pawn(0), GameView { moved: None, ..v });
         assert_eq!(movable(&g.play(2)), [4]);
     }
 
@@ -398,7 +667,91 @@ mod tests {
         assert_eq!(v.message, "Player 2 wins!");
         assert_eq!(v.turn_color, Board::player_color(1));
         assert!(!v.can_roll && movable(&v).is_empty());
-        assert_eq!(g.play(5), v);
+        assert_eq!(g.play(5), GameView { moved: None, ..v });
+    }
+
+    #[test]
+    fn a_moved_pawn_walks_square_by_square() {
+        let g = game();
+        // Around the end of a row, from a shared square to a shared square.
+        let mut pawns = [Some(0), Some(0), Some(3), None];
+        set(&g, [pawns, HOME]);
+        let before = g.play(3);
+        assert_eq!(before.moved, None);
+        let v = g.move_pawn(1);
+        let moved = v.moved.clone().unwrap();
+        assert_eq!((moved.id, moved.duration_ms), (1, 3 * HOP_MS as u32));
+        assert_eq!(walked(&v), [(16, 0), (0, 1), (1, 1), (2, 1)]);
+        // It starts and ends exactly where the pawn is drawn.
+        assert_eq!(moved.path[0], point_of(&before, 1));
+        assert_eq!(moved.path[3], point_of(&v, 1));
+        assert_eq!(g.view().moved, None);
+
+        // Off the track, into the hallway.
+        pawns = [Some(33), None, None, None];
+        set(&g, [pawns, HOME]);
+        g.play(3);
+        assert_eq!(
+            walked(&g.move_pawn(0)),
+            [(15, 0), (16, 0), (17, 0), (18, 0)]
+        );
+    }
+
+    #[test]
+    fn a_pawn_coming_out_goes_from_home_to_its_start() {
+        let g = game();
+        let before = g.view();
+        let v = g.play(5);
+        let moved = v.moved.clone().unwrap();
+        assert_eq!((moved.id, moved.duration_ms), (0, SPAWN_MS as u32));
+        assert_eq!(moved.path, [point_of(&before, 0), point_of(&v, 0)]);
+        assert!(at_home(&before.pawns[0]) && !at_home(&v.pawns[0]));
+    }
+
+    #[test]
+    fn pawns_at_home_wait_in_their_own_row() {
+        let v = game().view();
+        assert_eq!(v.pawns.len(), 2 * PAWN_COUNT);
+        for (i, p) in v.pawns.iter().enumerate() {
+            let (player, pawn) = (i / PAWN_COUNT, i % PAWN_COUNT);
+            let middle = |square: usize| (MARGIN + square * CELL_SIZE + CELL_SIZE / 2) as f32;
+            assert_eq!(p.id, i as u32);
+            assert_eq!((p.x, p.y), (middle(pawn), middle(player)));
+            assert!(at_home(p) && !p.movable);
+        }
+    }
+
+    #[test]
+    fn color_and_number_tell_every_pawn_apart() {
+        let numbers = |view: &GameView| -> Vec<u32> {
+            let pawns = view.pawns.iter();
+            pawns.map(|p| p.number).collect()
+        };
+        assert_eq!(numbers(&game().view()), [1, 2, 3, 4, 1, 2, 3, 4]);
+
+        // More players than colours.
+        let g = game();
+        g.state.lock().unwrap().pawns = vec![HOME; 40];
+        let v = g.view();
+        let labels: std::collections::HashSet<_> =
+            v.pawns.iter().map(|p| (&p.color, p.number)).collect();
+        assert_eq!(labels.len(), 40 * PAWN_COUNT);
+    }
+
+    #[test]
+    fn numbers_are_dark_on_light_colors_and_white_on_dark_ones() {
+        assert_eq!(readable_on("#fdd835"), "#212121");
+        assert_eq!(readable_on("#8e24aa"), "#ffffff");
+    }
+
+    #[test]
+    fn a_long_move_has_a_short_path() {
+        let g = Game::new(BoardConfig::default(), 100).unwrap();
+        g.state.lock().unwrap().pawns[0] = [Some(0); PAWN_COUNT];
+        g.play(100);
+        let v = g.move_pawn(0);
+        assert_eq!(walked(&v).len(), MAX_HOPS + 1);
+        assert_eq!(walked(&v).last(), Some(&cells(&v)[0].1));
     }
 
     #[test]
@@ -422,7 +775,7 @@ mod tests {
         );
         let v = g.view();
         assert_eq!(cells(&v), [(0, (16, 1)), (4, (16, 1))]);
-        assert_ne!(v.pawns[0].x, v.pawns[1].x);
+        assert_ne!(v.pawns[0].x, v.pawns[4].x);
     }
 
     #[test]

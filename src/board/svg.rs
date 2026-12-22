@@ -20,6 +20,9 @@ use super::Board;
 pub const CELL_SIZE: usize = 20;
 /// Squares per side of one grid tile.
 const TILE: usize = 64;
+/// Length of a player's home, the wide cell left of their row, in squares: one
+/// for each of their pawns.
+pub const HOME_LENGTH: usize = 4;
 /// Space around the board so its outer lines are not cut in half.
 pub const MARGIN: usize = 1;
 
@@ -42,26 +45,34 @@ impl Board {
         PALETTE[player % PALETTE.len()]
     }
 
+    /// How many players before this one have the same colour.
+    pub fn same_color_before(player: usize) -> usize {
+        player / PALETTE.len()
+    }
+
     /// Width and height of the SVG document, margin included.
     pub fn svg_size(&self) -> (usize, usize) {
         (
-            (self.track_length + self.steps_to_goal) * CELL_SIZE + 2 * MARGIN,
+            (HOME_LENGTH + self.track_length + self.steps_to_goal) * CELL_SIZE + 2 * MARGIN,
             self.player_count * CELL_SIZE + 2 * MARGIN,
         )
     }
 
-    /// The board as an SVG document: the rows top to bottom, each row's track
-    /// squares left to right followed by its owner's hallway and goal.
+    /// The board as an SVG document: the rows top to bottom, each with its
+    /// owner's home, its track squares left to right, and its owner's hallway
+    /// and goal. x = 0 is where the track starts, so the homes are left of it.
     pub fn to_svg(&self) -> String {
         let (n, l, g) = (self.player_count, self.track_length, self.steps_to_goal);
         let (width, height) = self.svg_size();
         let (track_w, board_h) = (l * CELL_SIZE, n * CELL_SIZE);
+        let home_w = HOME_LENGTH * CELL_SIZE;
+        let left = home_w + MARGIN;
 
         let mut s = String::with_capacity(self.svg_capacity());
         // Writing to a String cannot fail, so the results of write! are ignored.
         let _ = write!(
             s,
-            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="-{MARGIN} -{MARGIN} {width} {height}" stroke-width="1">"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="-{left} -{MARGIN} {width} {height}" stroke-width="1">"#
         );
 
         // One safe column's outline, and one hallway's grid.
@@ -111,7 +122,7 @@ impl Board {
         }
         s.push_str("</g>");
 
-        // Each player's hallway, goal, start and entry markers.
+        // Each player's home, hallway, goal, start and entry markers.
         let center = CELL_SIZE / 2;
         let start_x = self.start_offset * CELL_SIZE + center;
         let entry_x = (l - 1) * CELL_SIZE + center;
@@ -127,7 +138,7 @@ impl Board {
             let cy = y + center;
             let _ = write!(
                 s,
-                r##"<rect x="{track_w}" y="{y}" width="{}" height="{CELL_SIZE}" fill="{color}" fill-opacity="{HALLWAY_OPACITY}"/><use xlink:href="#h" x="{track_w}" y="{y}" stroke="{color}"/><g fill="{color}"><circle cx="{goal_x}" cy="{cy}" r="{goal_r:.1}"/><circle cx="{start_x}" cy="{cy}" r="{start_r:.1}"/><path d="M{entry_x} {:.1}l{diamond:.1} {diamond:.1}l-{diamond:.1} {diamond:.1}l-{diamond:.1}-{diamond:.1}z"/></g>"##,
+                r##"<rect x="-{home_w}" y="{y}" width="{home_w}" height="{CELL_SIZE}" fill="{color}" fill-opacity="{HALLWAY_OPACITY}" stroke="{color}"/><rect x="{track_w}" y="{y}" width="{}" height="{CELL_SIZE}" fill="{color}" fill-opacity="{HALLWAY_OPACITY}"/><use xlink:href="#h" x="{track_w}" y="{y}" stroke="{color}"/><g fill="{color}"><circle cx="{goal_x}" cy="{cy}" r="{goal_r:.1}"/><circle cx="{start_x}" cy="{cy}" r="{start_r:.1}"/><path d="M{entry_x} {:.1}l{diamond:.1} {diamond:.1}l-{diamond:.1} {diamond:.1}l-{diamond:.1}-{diamond:.1}z"/></g>"##,
                 g * CELL_SIZE,
                 cy as f32 - diamond,
             );
@@ -143,7 +154,7 @@ impl Board {
         let (n, l, g) = (self.player_count, self.track_length, self.steps_to_goal);
         let tiles = n.div_ceil(TILE) * l.div_ceil(TILE);
         let grid_lines = tiles * 2 + n + l + tiles * 2 + n + g + 4;
-        1024 + grid_lines * 20 + self.safe_offsets.len() * 80 + n * 420
+        1024 + grid_lines * 20 + self.safe_offsets.len() * 80 + n * 540
     }
 }
 

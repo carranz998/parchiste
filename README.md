@@ -46,16 +46,23 @@ Under the board, both apps have a dice: a button that shows a random number
 from 1 to N. N is the "Dice sides" field of the start screen, 6 by default.
 
 The players take turns on the same device, one roll each, in the order of their
-rows; a coloured dot next to the dice shows whose turn it is. Rolling a 5 puts a
+rows; a coloured dot next to the dice shows whose turn it is. Each player's home
+is the wide cell at the left end of their row, where their pawns wait. A pawn has
+its player's colour and a number no other pawn of that colour has. Rolling a 5 puts a
 pawn on the player's start square while any of their four are left at home. Any
 other roll moves one of their pawns already on the board: the ones that can move
-are highlighted, and you click or tap the one you want. A pawn does a full lap
+are highlighted. Click or tap one to select it and see the square it would land
+on; click another to see its square instead. A pawn moves only when you click it
+twice in a row. You can also select a pawn before rolling. With nobody left at home,
+a 5 moves a pawn like any other roll. The pawn hops to its new square one square
+at a time, and the next player can roll when it arrives. A pawn does a full lap
 of the board, then its hallway, and needs the exact roll to land on the goal.
 The first player with all four pawns at the goal wins.
 
 The rules are in Rust (`src/game.rs`), shared by both apps. The board never
 changes, so each app caches its drawing; the pawns come from the library as a
-short list after every roll or move and are drawn on top, never cached.
+short list after every roll or move, with the path of the one that moved, and
+are drawn on top, never cached.
 
 The SVG grows with the number of rows and columns, not with the number of
 squares, so long rows stay cheap. The library still refuses boards above
