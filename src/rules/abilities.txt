@@ -1,0 +1,1009 @@
+1|Early Riser|Any roll can bring it out. It then moves that many cells past your start cell.|A 6 used this way gives no extra roll; it can't capture with that move.
+1|Homebody|A 5 never forces it out. While it is at home, each 5 you roll gives you another roll, as a 6 does.|Those 5s count toward three sixes.
+1|Side Door|When it comes out, you may place it on any safe square up to 20 cells ahead of your start cell.|Not past a barrier; it captures nothing there.
+1|Twin Exit|When a 5 brings it out, all your other pawns at home come out with it.|They can't move until your next turn.
+1|Doorstep Ambush|When it comes out, it may jump onto a lone foe pawn within 6 cells ahead of your start cell and capture it, even on a safe square.|
+1|Call to Arms|While it is at home, any of your pawns that is captured goes to your start cell instead of home. It still loses its points.|Once per turn.
+1|Ignition|When it comes out, it gets 10 points.|Only while your team has no key.
+1|Changing Places|When it comes out, it may swap places with any pawn on the main track, ally or foe.|It captures nothing.
+1|Fresh Paint|When it comes out, put 3 markers on it and remove one at the end of each of your turns. While it has a marker, it can't be captured.|It loses its markers when it becomes the carrier.
+1|Clear the Way|When it comes out, each lone foe pawn within 6 cells ahead of your start cell moves 6 cells back.|They capture nothing.
+1|Five's Echo|Each time one of your pawns comes out, it may move 10 cells.|It can't capture with that move.
+1|Bail|While it is on the main track, one of your pawns at home comes out at the start of each of your turns.|That pawn can't move until your next turn.
+1|Starter's Gun|When it comes out, you get 3 extra rolls.|None of them gives a further roll or counts toward three sixes.
+1|Recall|When a foe is about to capture it, it may first jump back to your start cell, keeping its points.|Once per turn; not while it is the carrier.
+1|Muster|When it comes out, every ally on the main track may donate its points to it, at any distance.|Only while your team has no key; points above 15 are lost.
+1|Rally Cry|When it comes out, each ally on the main track may move 6 cells.|These moves capture nothing.
+1|Doormat|While it is at home, a foe carrier that moves past your start cell must duel you. If you roll higher, its key is destroyed.|Once per turn.
+1|Vault|While it is at home, any ally may donate points to it from any distance. It keeps them when it comes out.|It holds at most 14 points while at home.
+1|Ace Out|It may also come out on a 1, not only a 5.|
+1|Night Owl|It may come out on a 6.|That 6 gives no extra roll.
+1|Straggler|When all your other pawns are out of home, it can come out on a 4, 5 or 6.|
+1|Long Odds|It may come out on any odd roll while your team has fewer pawns out of home than every foe team.|
+1|Fresh Legs|Its first move after coming out counts double.|That move can't capture.
+1|Make Way|When it comes out, an ally on your start cell may move 5 cells.|
+1|Homesick|You may spend a roll to send it back home, keeping its points.|Not while it is the carrier.
+1|Changeover|You may spend a 5 to send it home and bring another of your pawns out onto its cell. It loses its points.|Once per game.
+1|Counterattack|When a foe captures one of your pawns, it may come out at once.|
+1|Spark|When it comes out, an ally gets 2 points. Normal banking rules apply.|
+1|Shadow Exit|When a foe pawn comes out, it may come out too.|Once per game.
+1|Nest Guard|While it is at home, foe pawns can't stop on your start cell.|
+1|Slow Starter|It may come out on a 4, 5 or 6.|Its first move after that counts half, rounded up.
+1|Return Ticket|After it is captured, it can come out on any roll on your next turn.|
+1|Lifeline|After an ally is captured, that ally can come out on any roll on your next turn.|
+1|Turnback|A foe pawn that just came out goes back home.|Once per game.
+1|Blockade|While it stands on a foe's start cell, that team's pawns can't come out.|It can be captured there, even on a safe square.
+1|Clean Slate|While none of your pawns are on the main track, they can come out on a 4, 5 or 6.|
+1|Late Rally|When a foe pawn reaches home, one of your pawns at home may come out.|
+1|Hopeful|While it is at home, when you roll anything but a 5, you may roll once more just for it: on a 5 or 6, it comes out.|Once per turn.
+1|Sally Forth|When a foe lands on your start cell, one of your pawns at home may come out and capture it.|
+2|Nudge|When you move it, you may add or subtract 1 from the roll.|Not to capture.
+2|Reverse Gear|It may move backward along the main track.|It can't capture while moving backward.
+2|Split Step|You may split a roll used to move it between it and one ally.|Once per turn.
+2|Low Gear|A 1 or 2 used to move it counts double.|
+2|Ferry|When it moves, one ally on its starting cell may ride along and stop on the same cell.|Once per turn; neither can capture.
+2|Tailwind|When an ally moves past it, it moves 1 cell.|Once per turn; it can't capture this way.
+2|Safe Hop|A 1 used to move it takes it to the next safe square ahead instead.|Not past a barrier.
+2|Switcheroo|Instead of moving it, you may swap it with an ally up to the roll away.|
+2|Herder|You may spend a roll to move a lone foe pawn within 6 cells of it back by that roll. The foe captures nothing.|Once per turn; not a loaded foe pawn.
+2|Drag|Foe moves that would pass it are 1 cell shorter. A shortened move that would end on its cell stops on the cell behind it.|
+2|Rendezvous|When it moves, it may stop early on a safe square or on a cell holding an ally.|
+2|Double Time|After a 6, you may add your next roll to that 6 as one move for it.|Once per turn.
+2|Bulldozer|When it moves past a lone foe pawn, that foe moves 1 cell back. It captures nothing.|Not a foe on a safe square.
+2|Magnet|When it ends a move, one ally within 3 cells may move onto its cell.|Once per turn.
+2|Relay Run|When it ends a move on an ally's cell, that ally may move the same number of cells.|Once per turn; that ally can't capture.
+2|Stored Step|Instead of moving it now, you may set the roll aside on a marker. At the start of your next turn, it moves that many cells.|One stored roll at a time.
+2|Springboard|An ally that starts its move on its cell moves 1 extra cell.|Once per turn.
+2|Leapfrog|Cells holding allies don't count when it moves.|
+2|Portal|When it ends a move exactly on any start cell, it may jump to the next start cell ahead. It captures nothing there.|Once per turn; not while it is the carrier.
+2|Patrol|At the start of your turn, it may move 1 cell forward or back. If it does, no roll can move it this turn.|It can't capture this way.
+2|Sprinter|It moves double the roll.|It can't capture, and it can't hold points or the key.
+2|Hurdler|It moves 2 extra cells when its move passes over an ally.|
+2|Teleporter|It may swap places with any foe pawn on the main track.|Once per game.
+2|Long Stride|It moves 1 extra cell every move.|It can't stop on safe squares.
+2|Rocket|You may use a roll to move it 20 cells instead.|Once per game; that move can't capture.
+2|Tortoise|It moves half the roll, rounded up, but can't be captured.|The protection ends while it holds points.
+2|Glide|Foe abilities can't shorten, slow or block its moves.|
+2|Scout|It moves 1 extra cell when its move passes a safe square.|
+2|Quake|Every foe pawn on the main track moves 1 cell back.|Once per game.
+2|Clockwork|At the start of your turn, it moves 3 cells by itself.|Rolls can't move it, and its own move can't capture.
+2|Hitchhiker|When a foe moves past it, it may move 2 cells.|That move can't capture.
+2|Stop Short|It may stop before using all of a roll.|
+2|Sidekick|It moves 1 extra cell when its move ends on an ally's cell.|
+2|Stomp|When it lands on a safe square, lone foes on the cells next to it move 1 cell back.|
+2|Homeward|It moves 1 extra cell while it is within 10 cells of your hallway entrance.|
+2|Coin Toss|Before moving it, you may roll a second die: on 4 to 6 it moves 3 extra cells, on 1 to 3 it moves 3 fewer.|
+2|Push Your Luck|After moving it, you may keep rolling: each roll adds 2 cells, but a 1 sends it back to where it started the turn.|
+2|Match|When it moves, roll a second die: if it shows the same number, it moves double.|A doubled move can't capture.
+2|Confuse|A foe pawn must move backward with the next roll its owner uses on it.|Once per game.
+2|Startle|A foe that moves past it moves 1 cell farther.|
+2|Snag|The first foe to move past it each turn stops on the cell right after it.|
+2|Shove|You may spend a 1 to push a lone foe on the next cell 3 cells forward.|
+2|Tractor|At the start of your turn, a lone foe within 3 cells ahead of it moves 1 cell closer.|
+2|Lure|You may move a lone foe within 3 cells onto a cell next to it.|Once per game.
+2|Sticky|A foe that shares its cell moves half as far on its next move, rounded up.|
+2|Stepping Stone|Allies that move past it move 2 extra cells.|A boosted move can't capture.
+3|Seven Up|A 6 used to move it moves it 7 cells.|Only while none of your pawns are at home.
+3|Lucky One|While it is on a safe square, a 1 you roll gives you another roll, as a 6 does.|That 1 counts toward three sixes.
+3|Long Six|A 6 used to move it may move it 12 cells instead. That 6 then gives no extra roll.|
+3|Six Lock|It can't be captured by a foe moving with a 6.|
+3|Double Down|When you roll a second 6 in a row, it may move 6 cells before your next roll.|It can't capture with that move.
+3|Ace in Hand|When you roll a 6, you may set it aside instead of using it; you still roll again. Later, it may be your duel roll in one duel.|One 6 set aside at a time.
+3|Loaded Die|A roll used on it counts as a 6, including the extra roll.|Once per key.
+3|Lucky Spill|When you roll a 6 in a duel over a pass to or from it, you roll again after the pass.|
+3|Daredevil|After a 6, your next roll may move it double. If that roll is also a 6, it goes home instead and loses its points.|
+3|Six Toll|A foe that uses a 6 to move a pawn past it gets no extra roll from that 6.|
+3|Golden Six|A 6 banked on it adds 9 points. A 6 can never move it.|
+3|Long Throw|A 6 used to pass the key from it lets the key travel up to 12 cells.|
+3|Dividend|When you bank a 6 on an ally, it also gets 2 points.|Once per turn; it can't reach 15 this way.
+3|Half and Half|You may split one roll between two actions for it: moving it, banking on it, or passing the key from it.|Once per turn.
+3|Second Chance|You may reroll a roll before using it, if you then use the new roll on it.|Once per turn.
+3|Guard Duty|You may spend a roll to make it impossible to capture until your next turn.|Not while it is the carrier.
+3|Drain|You may spend a roll to remove up to 3 points from a foe pawn within 6 cells of it.|Once per turn; never a key.
+3|Swap Meet|You may spend a roll to swap places with a lone foe pawn up to that roll away.|Not a loaded foe pawn; neither cell may be a safe square.
+3|Double or Nothing|Before using a roll on it, you may roll again and add the two. A total above 7 wastes both rolls.|Once per turn; the second roll gives no extra roll.
+3|Look Ahead|When you roll a 6, you may roll again before using it, then use the two rolls in either order.|Once per turn.
+3|Idle Hands|At the end of your turn, if no roll was used on it, it gets 1 point.|Only while your team has no key; not if it holds 5 or more points.
+3|Spearhead|Your first roll each turn must move it if it can, and that move goes 1 extra cell.|
+3|Mirror|A roll used on it may count as its opposite face (7 minus the roll).|Once per turn; a flipped roll never gives an extra roll.
+3|Charmed|If a third 6 would send it home, your turn just ends instead.|
+3|Scapegoat|When a third 6 would send an ally home, it can go home in that ally's place, losing its own points.|
+3|Cautious|When a 6 is used to move it, you may choose not to roll again.|
+3|Talisman|It cancels a three-sixes penalty for any of your pawns.|Once per game.
+3|Hat-trick|If it is on the main track when you roll three 6s in a row, no pawn goes home and it moves 10 cells instead.|
+3|Brakes|When it moves with a 6, it may stop anywhere from 1 to 6 cells ahead.|
+3|Heat Wave|After a 6 is used to move it, its next move this turn gets 2 extra cells.|
+3|Six Swap|You may spend a 6 to swap it with an ally on the main track. You still roll again.|Neither pawn can be the carrier.
+3|Sixpence|Each time you roll a 6, bank 1 point on it. Normal banking rules apply.|
+3|Reckless|If a third 6 would send it home, it moves 6 cells instead, but loses all its points and the key.|
+3|Draft Rider|When an ally moves with a 6, it may move 2 cells.|That move can't capture.
+3|Five Alive|When it moves with a 5, you roll again, as long as no pawn of yours is at home.|
+3|Halo|After a 6 is used to move it, it can't be captured until your next turn.|Not while it is the carrier.
+3|Lucky Break|When a foe rolls three 6s in a row, it moves 6 cells.|
+3|Double Six|A 6 gives you two extra rolls instead of one.|Once per game.
+3|Overheat|When it moves with a 6, it also banks 6 points, but you don't roll again. Normal banking rules apply.|
+3|Phoenix|When a third 6 sends one of your pawns home, it may come out at once.|
+3|Tiptoe|A 6 used to move it may count as 1, and you still roll again.|
+3|Restraint|When you roll a 6, you may skip the extra roll and bank 2 points on it instead. Normal banking rules apply.|
+3|Wildcard|You may choose the number on one of your rolls instead of rolling.|Once per game.
+3|Meditate|Instead of rolling on your turn, you may bank 4 points on it. Normal banking rules apply.|
+3|Steady|Any roll used on it may count as a 3 instead. A 6 still gives another roll.|
+3|Solo Dice|While it is your only pawn on the main track, roll two dice each time and use the one you like.|Picking a 6 this way gives no extra roll.
+3|Encore|You may use one roll for two different actions.|Once per game.
+3|Picky|You may reroll a 1.|Once per turn.
+3|Second Breath|After a foe captures one of your pawns, you get an extra roll at the start of your next turn.|Once per game.
+3|Odd Duck|Odd rolls used to move it move 1 extra cell.|
+3|Power Roll|Roll two dice and add them together for one move of it.|Once per game.
+3|Dice Trade|Swap the roll you just made with the last roll of the player before you.|Once per game.
+3|Leftovers|If a barrier or home stops its move early, an ally can use the leftover cells.|
+3|Extra Time|Take a second turn right after yours.|Once per game.
+3|Lucky Number|At the start of the game, pick a number from 1 to 6. When that number is used to move it, it moves 2 extra cells.|
+3|Cool Down|If you rolled no 6 this turn, it may move 1 cell at the end of your turn.|That step can't capture.
+3|Call It|Before rolling, call odd or even. If you're right and use the roll on it, it moves 2 extra cells.|
+3|Parrot|Use the last roll a foe made instead of rolling.|Once per game.
+3|Benched|A foe of your choice skips their next turn.|Once per game.
+3|All or None|Roll a die: on 4 to 6 its next move counts double; on 1 to 3 it can't move on your next turn.|Once per game.
+3|Handicap|Every roll used to move it moves 1 extra cell.|Your 6s give no extra roll.
+3|Hex|A foe team's next 6 counts as a 1.|Once per game.
+3|Pity Six|At the end of each turn in which you rolled no 6, put a token on it. With three tokens, remove them: your next roll counts as a 6.|
+3|Clean Break|While none of your pawns are on the main track, you get one extra roll each turn.|
+3|Defiance|When a foe team gets its third pawn home, you take an extra turn.|
+4|Hitch|When a foe pawn moves past it and stops on a safe square, it may move to that safe square too.|Once per turn.
+4|Night Courier|It may donate points or hand over the key during foe turns.|
+4|Interrupt|At the start of a foe's turn, you may roll a die and use that roll on it.|Once per turn; that roll can only move it, can't capture, and gives no extra roll.
+4|Tithe|When a foe banks on a pawn within 6 cells of it, 1 of those points goes to it instead.|Once per turn; not while your team has a key.
+4|Panic Pass|When a foe is about to capture it while it is the carrier, you may first pass the key from it with a fresh roll. Duels apply.|Once per key.
+4|Jinx|When a foe's roll would let them capture it, you may make them reroll it.|Once per turn.
+4|Shield Wall|When a foe is about to capture a lone ally up to 2 cells away, it may first move onto that ally's cell. The foe must use that roll another way.|Once per turn.
+4|Alarm Bell|When a foe pawn ends a move within 6 cells behind your carrier, the carrier may move 1 cell forward.|Once per turn; the carrier captures nothing.
+4|Stand In|When a foe is about to capture your carrier up to 2 cells away, it may swap places with the carrier first.|Once per key.
+4|Stop the Clock|During a foe's turn, after any roll, you may end that turn at once.|Once per game, recharging each time it is sent home.
+4|Meddler|After a foe rolls, change that roll by 1, up or down.|Once per game.
+4|Vulture|When a foe is captured by another foe team, it moves 5 cells.|That move can't capture.
+4|Prophet|Before a foe rolls, guess the number. If you're right, it moves 6 cells.|That move can't capture.
+4|Ready Stance|Set aside one of your rolls and use it during a foe's turn.|Once per game.
+4|Emergency Exit|During a foe's turn, move it to the nearest safe square ahead.|Once per game.
+4|Overrule|After a foe rolls, choose which of their pawns must use that roll.|Once per game.
+4|Instant Replay|After a foe moves, make them undo it and use that roll another way.|Once per game.
+4|Panic Button|During a foe's turn, swap it with an ally on the main track.|Once per game; neither can be the carrier.
+5|Backstab|It may move backward, but only to capture.|Once per turn.
+5|Ambush|When a lone foe pawn ends a move on the cell directly ahead of it, it captures that foe at once.|Once per turn.
+5|Point Thief|When it captures a loaded pawn, it keeps up to 5 of the points that pawn loses. A key counts as 15 points.|It keeps none while your team has a key.
+5|Key Breaker|When it captures a carrier, that carrier's team can't bank on its next turn.|
+5|Snare|At the end of your turn, you may mark an empty cell next to it. Until your next turn, a lone foe pawn that ends a move there is sent home.|Not a safe square; no move 20.
+5|Scavenger|When any pawn is captured within 6 cells of it, it gets 2 points.|Only while your team has no key.
+5|Jailer|The pawn it captures can't come out on its owner's next turn.|
+5|Double Strike|When it captures, a lone foe pawn on the next cell ahead is sent home too.|One move 20 only; the second foe must hold no points.
+5|Keyhunter|It can capture a foe carrier by moving past it: it stops on the carrier's cell instead.|Once per turn; only a carrier within 6 cells ahead.
+5|Pincer|When it ends a move with a lone foe pawn directly between it and an ally, that foe is sent home.|Not on a safe square; no move 20.
+5|Clean Sweep|When it captures a carrier that shares a cell with an ally, that ally is sent home too.|One move 20 only.
+5|Hunter's Mark|At the start of your turn, mark a lone foe pawn. Until your next turn, your pawns capture it with a move ending 1 cell short of it or 1 cell past it.|No move 20 for those captures.
+5|Aftershock|When it captures, each loaded foe pawn within 3 cells of that cell loses 2 points.|Never a key.
+5|Steamroller|When it moves with a 6, it can capture a lone foe it passes, not only one it lands on.|No move 20, and only one capture per move.
+5|Trampler|It can capture a lone foe it moves over, not only one it lands on.|Once per game.
+5|Enforcer|You may spend a 6 to capture a lone foe sharing its safe square. You still roll again.|No move 20 for that capture.
+5|Turnkey|A pawn it captures needs a 6, not a 5, to come out next time. Mark that pawn with a token.|
+5|Shock|When it captures, the foe's team can't bank on its next turn.|
+5|Triumph|After it captures, it can't be captured until your next turn.|Not while it is the carrier.
+5|Hunter's Eye|It may move 1 cell more or fewer when that lets it capture.|No move 20 for that capture.
+5|Shockwave|When it captures, every pawn of that foe's team holding partial points loses 1.|
+5|Hit and Run|After it captures, it may move 3 more cells.|That move can't capture.
+5|Gentleman|A pawn it captures goes to its own start cell instead of home, and you move 30 instead of 20.|
+5|Knockout|When it captures, the foe's owner skips their next turn.|Once per game.
+5|Tag Team|When an ally captures, it may move 5 cells.|That move can't capture.
+5|Hunting Horn|When it captures, each ally may move 2 cells.|Those moves can't capture.
+5|Plunder|When it captures, the foe's owner must also move another of their pawns 5 cells back.|
+5|Avenging Angel|When a foe captures an ally within 6 cells of it, it may capture that foe at once, without using a roll.|Once per game; no move 20.
+5|Exile|Send a lone foe holding no points back to its start cell.|Once per game.
+5|Gamble Shot|Roll a die to capture a lone foe within 3 cells: on a 5 or 6 it's captured, otherwise this pawn goes home.|Once per turn; no move 20.
+5|Roulette|Roll a die: on a 1 it goes home; on a 6, every lone foe within 6 cells goes home.|Once per game; no move 20.
+6|Split Bounty|You may split the 20 earned by its captures among any of your pawns.|
+6|Banked Bounty|Up to 5 cells of a 20 earned by its capture may be banked on it as points instead.|Only while your team has no key.
+6|Bounty Pass|You may spend a 20 or 10 to pass the key from it, travelling up to that many cells. Duels apply.|
+6|Bounty Exit|You may spend a 20 or 10 to bring one of your pawns out instead of moving.|
+6|Big Game|When it captures a carrier, you move 30 instead of 20.|
+6|Setback|You may spend the 20 from its capture to move a lone foe pawn back 10 cells instead. That foe captures nothing.|
+6|Rebound Bounty|The 20 earned by its captures may move a pawn backward.|
+6|Speed Trap|Foe bonus moves can't pass it. They stop on the cell behind it.|
+6|Hero's Welcome|When it reaches home, you move 20 instead of 10.|
+6|War Chest|You may give up a 20 or 10 to win your next duel this turn without rolling.|
+6|Reshuffle|You may spend the 20 from its capture to swap any two of your pawns on the main track instead.|Not the carrier.
+6|Ten Pins|When it reaches home, each lone foe pawn within 6 cells of your hallway entrance moves back 2 cells.|They capture nothing.
+6|Legacy|When it reaches home, your team's next key needs only 12 points.|
+6|Head Hunter|Its captures give a move of 30 instead of 20.|It must use that move itself.
+6|Nemesis|At the start of the game, pick one foe pawn. Capturing that pawn gives a move of 40.|
+6|Momentum|After it captures, you may roll again instead of moving 20.|
+6|Patient Striker|It can save the move 20 from its capture and use it on a later turn.|Only one saved bonus at a time.
+6|Fury|After a foe captures one of your pawns, its next capture gives a move of 30.|
+6|Feud|At the start of the game, pick one foe team. Its captures of that team give a move of 30.|It can't capture any other team.
+6|First Blood|Its first capture of the game gives a move of 40.|
+6|Torch|Its home bonus may be split between two pawns, 5 cells each.|
+6|Open Road|Bonus moves your team makes can pass through barriers.|
+6|Top-up|When your team earns a bonus, roll a die and add it to the bonus.|
+6|Bonus Shield|The pawn that uses one of your bonuses can't be captured until your next turn.|Not the carrier.
+6|Jealousy|When a foe earns a bonus, it may move 3 cells.|That move can't capture.
+6|Skimmer|When a foe earns a bonus within 6 cells of it, that bonus is 5 cells shorter and it moves 5 cells.|That move can't capture.
+6|Bonus Ban|Foes can't use bonus moves on pawns within 6 cells of it.|
+6|Double Bonus|Double one bonus your team earns.|Once per game.
+6|Glutton|Bonus moves used on it move 2 extra cells.|
+6|Bonus Spin|When it uses a bonus move, you roll again.|Once per turn.
+6|Puppeteer|When a foe captures one of your pawns, you choose which foe pawn uses the bonus.|
+6|Fine Tune|Bonus moves your team makes may be 1 cell longer or shorter.|A tuned bonus can't capture.
+6|Red Tape|A foe that captures within 6 cells of it must wait until its owner's next turn to use the bonus.|
+6|Cash Register|Each bonus your team earns also banks 1 point on it. Normal banking rules apply.|
+6|Guaranteed|Foe abilities can't shrink, delay or take your team's bonuses.|
+6|Gatebound|Bonus moves never carry your pawns past your closed gate; they stop on your hallway entrance instead.|
+6|Exchange|Trade a 20 bonus for two extra rolls.|Once per turn.
+6|Consolation|When a foe reaches home, you move 5 with any of your pawns.|
+6|High Roller|When it captures, roll a die: on 4 to 6 the bonus is 40 cells, on 1 to 3 there is no bonus.|
+6|Let It Ride|Before using a bonus, roll a die: on 1 to 3 the bonus is halved, on 4 to 6 it gets 10 more cells.|
+7|Hard Target|When a foe lands on it to capture it, you duel that foe. If you roll higher, the capture fails and the foe stops on the cell behind it.|Not while it is the carrier.
+7|Soft Landing|When it is captured, it goes to your start cell instead of home. It still loses its points.|
+7|Nest Egg|When it is captured, it keeps up to 5 of its points.|Never a key.
+7|Last Gift|When it is captured, it first donates its points to an ally within 6 cells.|Never a key.
+7|Spite|When it is captured, the capturer's team doesn't move 20.|
+7|Retribution|When it is captured, the capturing pawn is sent home too.|The capturing pawn keeps its points.
+7|Long Memory|When it is captured, mark the capturing pawn. It can capture that pawn even on a safe square, which removes the mark.|One mark at a time.
+7|Thorns|When it is captured, the capturing pawn can't move on its owner's next turn.|
+7|Phantom|When it is captured, mark that cell. The next time it comes out, it may come out on the marked cell if it is empty.|
+7|Shrapnel|When it is captured, the capturing pawn loses all its points.|Never a key.
+7|Fair Trade|When it is captured, you move 10 with any of your pawns.|
+7|Return Address|When it is captured, the capturing pawn goes back to the cell it started its move from.|
+7|Distraction|When it is captured, the capturer's team can't pass the key on its next turn.|
+7|Bolthole|When a foe is about to capture it, it may first move onto an ally's cell up to 2 cells away. The foe must use that roll another way.|Once per turn.
+7|Loot Drop|When it is captured, its points stay on its cell as a marker. Your pawn landing there takes them; a foe landing there destroys them.|Never a key.
+7|Duelist|When a foe lands on it, both roll a die. If you roll higher, the attacker goes home instead.|Not while it is the carrier.
+7|Watchdog|While it is at home, foes that capture your pawns move only 10 instead of 20.|
+7|Slippery|When it would be captured, it dodges to the next cell ahead instead.|Once per game.
+7|Ironclad|It can't be captured by a bonus move.|
+7|Turtle|When it is captured, it goes back to the nearest safe square behind it instead of home.|Only while it holds no points.
+7|Sacrifice|When it is captured, pick one ally: that ally can't be captured until your next turn.|
+7|Haunt|The pawn that captures it moves 3 cells back.|
+7|Last Roll|When it is captured, you roll once right away and use that roll on any of your pawns.|
+7|Bondsman|When it is captured, you may pay 5 points from any ally to send it to your start cell instead of home. It still loses its own points.|
+7|Huddle|It can't be captured while an ally stands on a cell next to it.|Only while it holds no points.
+7|Tough|When it is captured, it loses its points and the key but stays on its cell.|Only the first time it is captured each game.
+7|Understudy|When it is captured, one of your pawns at home may come out onto your start cell.|
+7|Hazard|When it is captured, that cell is blocked to foes until your next turn. Mark it with a token.|
+7|Bitter End|A foe that captures it moves only 10 instead of 20, and you move any of your pawns 10 cells.|
+7|Body Double|When a foe would capture an ally on a cell next to it, it may swap places with that ally and be captured instead.|
+7|Lifeguard|When an ally within 6 cells would be captured, that ally moves 3 cells instead.|Once per game.
+7|Guardian Angel|Return a captured ally to the cell where it was captured. It still loses its points.|Once per game.
+7|Grief Fund|When an ally is captured, it gets 2 points. Normal banking rules apply.|
+7|Retaliate|When a foe captures an ally within 3 cells of it, that foe moves 2 cells back.|
+7|Mercy Rule|Foes from a team with two or more pawns home can't capture it.|
+7|Lifeboat|When your last pawn not yet home is captured, it goes to your start cell instead of home.|
+7|Fair Share|While your team has no key, foe carriers can't capture it.|
+7|Grit|Each time it is captured, put a token on it. It moves 1 extra cell per token.|Up to 3 tokens.
+7|Lucky Dodge|When it would be captured, roll a die: on a 6, it moves 1 cell ahead instead.|
+7|Fifty-Fifty|When a foe lands on it, roll a die: on 4 to 6 the foe moves 3 cells back instead; on 1 to 3 it is captured and you lose your next turn.|Not while it is the carrier.
+7|Guard Stance|If it didn't move on your turn, foes can't capture it until your next turn.|Only while it holds no points.
+7|Stand Down|Stop a foe's capture before it happens; the foe must use that roll another way.|Once per game.
+8|Safe Breaker|It can capture a loaded foe pawn on a safe square.|No move 20 for these captures.
+8|Squatter|While it is on a safe square, foe pawns can't end a move there.|Not on a start cell.
+8|Pocket Safe|Cells next to safe squares count as safe squares for it.|Not while it is the carrier.
+8|Haven|While it is on a safe square, allies on the cells next to it can't be captured.|Not your carrier.
+8|Sanctuary|When your carrier ends a move on a safe square holding it, the carrier can't be captured until your next turn.|Once per key.
+8|Pilgrim|When it ends a move on a safe square, it gets 1 point.|Once per turn; only while your team has no key.
+8|Eviction|When it lands on a safe square holding a lone foe pawn, that foe moves to the next cell ahead. It captures nothing.|
+8|Exposure|Foe pawns sharing a safe square with it lose that square's protection.|
+8|Odd Couple|While it shares a safe square with a foe pawn, the two block passing like a barrier.|
+8|Rest Stop|While it is on a safe square, a roll banked on it adds 1 more point.|Once per turn.
+8|Mark the Spot|Place a marker on an empty cell of the main track. That cell is a safe square while the marker stays.|Recharges each time your team spends a key; at most 2 of its markers (a third moves the older one); not next to a safe square.
+8|Fault Line|Choose a safe square within 6 cells of it. Until your next turn, that square protects no one.|Once per turn.
+8|Safe Network|While it is on a safe square, it may donate to, or hand over the key to, an ally on another safe square within 6 cells.|Once per turn.
+8|No Loitering|Foe pawns on the same safe square as it can't bank.|
+8|Safe Cracker|It can capture foes on safe squares, even ones holding no points.|No move 20 for those captures.
+8|Mark|Mark a foe pawn with a token: until it is captured, it can be captured even on safe squares.|Once per game.
+8|Shelter Seeker|If its move ends 1 cell short of a safe square, it may step onto it.|That step can't capture.
+8|Squeezer|It can stop on a safe square that already holds two pawns.|
+8|Sprint Start|It moves 2 extra cells when it starts its move on a safe square.|A boosted move can't capture.
+8|Trapper|Mark a safe square with a token: the next foe to stop there loses all its points.|Once per game.
+8|Hideout|While it is on a safe square, foe abilities can't affect it.|
+8|Station Master|When it ends a move on a safe square, another of your pawns may move 1 cell.|That step can't capture.
+8|Diplomat|Foes sharing its safe square don't duel your passes.|
+8|Safe Swap|With a roll of 1, it can swap places with an ally on a safe square.|Neither pawn can be the carrier.
+8|Pit Stop|While it is on a safe square, it can donate points or hand over the key to an ally within 3 cells.|
+8|Lucky Landing|When it ends a move exactly on a safe square, you roll again.|Once per turn.
+8|Bouncer|Foe pawns on a safe square it occupies can only leave with a 4, 5 or 6.|
+8|Signal Fire|While it is on a safe square, its passes reach 2 cells farther.|
+8|Exposer|Foes on the cells next to it can be captured even on safe squares.|No move 20 for those captures.
+8|Vandal|Mark a safe square: it stops being safe for the rest of the game.|Once per game.
+8|Giant Slayer|It can capture pawns of the leading team even on safe squares.|No move 20 for those captures.
+9|Detour|It may move past a barrier, but the barrier's cell counts as 3 cells of its move.|
+9|Dissolve|At the start of your turn, one foe barrier within 6 cells of it breaks: its owner moves one of its pawns 1 cell back.|Once per turn; that pawn captures nothing.
+9|Lone Wall|You may spend a roll to make it block like a barrier until your next turn. It can still be captured.|Not while it is the carrier.
+9|Leaky Barrier|Your own pawns may move past barriers that include it.|
+9|Wedge|It can land on a foe barrier and capture one of its two pawns.|No move 20; not on a safe square.
+9|Long Barrier|It and an ally on the next cell block movement on both cells, like one barrier.|
+9|Living Wall|Foe passes can't cross a barrier that includes it.|
+9|Toll Gate|A foe pawn may move past a barrier that includes it by giving it 2 points.|
+9|Battering Ram|When a foe barrier blocks its move, it may stop on the cell before it and push one barrier pawn 1 cell ahead.|That pawn captures nothing.
+9|Echo Barrier|When it leaves a barrier, the ally left behind still blocks like a barrier until your next turn.|
+9|Creeping Wall|A barrier that includes it may move 1 cell forward or back without a roll.|Once per turn; no captures.
+9|Ricochet|When a barrier blocks its move, it may move backward the cells it couldn't use.|It can't capture this way.
+9|Tripwire|Foe moves of 1 or 2 cells can't pass it.|
+9|Breach|Your pawns may move past a foe barrier that stands next to it.|
+9|Thin Wall|Passes from it duel each foe barrier only once.|
+9|Siege|When a foe barrier blocks its move, you may duel the barrier's owner. If you roll higher, it moves past.|Once per turn.
+9|Ghost|It can move through barriers, though it can't stop on one.|
+9|Echo Wall|When it forms a barrier, you may move another pawn 2 cells.|Once per turn; that move can't capture.
+9|Spikes|A foe holding points that ends a move right before a barrier it is part of loses 1 point.|
+9|Fortify|Foe abilities can't break or pass barriers it is part of.|
+9|Breakout|When it leaves a barrier, it moves 2 extra cells.|That move can't capture.
+9|Barricade|Place a token on an empty cell next to it: it blocks every pawn like a barrier until your next turn.|Once per game.
+9|Wall Cover|Allies on the cell just before a barrier it is part of can't be captured.|Not the carrier.
+9|Pull Through|It can move through a foe barrier when an ally stands on the cell right after it.|
+9|No Walls|Foe barriers can't form on the cells next to it.|
+9|Risk Taker|Barriers can't block it.|A 1 used to move it sends it home.
+10|Fuel|It may spend 2 of its points to move 1 cell.|Once per turn, at most 3 cells; it can't capture this way.
+10|Interference|Foe pawns within 2 cells of it can't bank.|
+10|Pickpocket|When it moves past a loaded foe pawn, it takes 1 point from that pawn.|Once per turn; never from a key.
+10|Split Bank|A roll banked on it may be split among up to three of your pawns.|
+10|Penny Pincher|A 1, 2 or 3 banked on it counts double. A 4, 5 or 6 can't be banked on it.|
+10|Escrow|Points banked on it wait on a marker and join it at the start of your next turn, with 1 extra point.|One marker at a time.
+10|Collector|When you bank on it, you may bank the value of any die rolled this turn instead, duel rolls included.|Once per turn.
+10|Armor Plating|When a foe lands on it to capture it, it may lose 6 points instead. It stays, and the foe stops on the cell behind it.|Not while it is the carrier.
+10|Capital Gains|When it captures, its points double.|It can't pass 14 points this way.
+10|Salvager|When an ally within 3 cells is captured, it takes up to 5 of the points that ally loses.|Never a key.
+10|Afterburner|A roll banked on it moves it double that many cells instead. It never holds points.|It can't capture with these moves.
+10|Coin Flip|After banking on it, you may roll again: on 4–6 it gets 3 more points; on 1–3 that bank is lost.|Once per turn; that roll gives no extra roll.
+10|Strongbox|A roll banked on it adds 2 more points. While it holds points, it can't move.|
+10|Zero Sum|When you bank on it, a loaded foe pawn on its cell loses as many points.|Once per turn; never a key.
+10|Double Banker|It banks double the roll's value.|It holds at most 10 points, so it must donate to an ally to build the key.
+10|Home Savings|It can bank while at home.|It holds at most 10 points while at home.
+10|Even Steven|Even rolls banked on it count 1 extra.|
+10|Shared Savings|When you bank on it, an ally on its cell gains 1 point too.|
+10|Side Step|After you bank on it, it may move 1 cell.|That step can't capture.
+10|Deposit Guard|It can't be captured until your next turn after you bank on it.|Not while it is the carrier.
+10|Flat Rate|It always banks 4 points, whatever the roll. A 6 still gives another roll.|
+10|First Deposit|The first time you bank on it each game, the points count double.|
+10|Lucky Penny|A 1 banked on it counts as 6.|
+10|Fallback|It can move backward and bank the same roll on itself at once. Normal banking rules apply.|That move can't capture.
+10|Toll Taker|It gains 1 point for each foe pawn it moves past. Normal banking rules apply.|
+10|Mutual Fund|When you bank on another pawn, it gains 1 point too. Normal banking rules apply.|
+10|Wire Transfer|You may spend a roll to move up to 3 points from any ally to it, wherever they are.|
+10|Grant|It banks 2 extra points while your team has fewer pawns out of home than every foe team.|
+10|Tax Man|Foes bank 1 point less while within 6 cells of it.|
+10|Leveler|Foes from the leading team bank 1 point less.|
+10|Sympathy|After one of your pawns is captured, your next bank counts 2 extra.|
+10|All In|It banks triple the roll, but if the next roll you make is a 1, it loses all its points, and the key if it now carries it. Normal banking rules apply.|
+10|Parlay|After you bank on it, you may roll again and bank that roll too, but on a 1 or 2 it loses both.|
+10|Fortune Cookie|At the start of each of your turns, roll a die: on a 6, it gains 2 points. Normal banking rules apply.|
+11|Spillover|Points it would lose above 15 go to an ally on its cell instead.|
+11|Overflow Sprint|When a bank takes it past 15, it moves the extra points as cells.|It can't capture this way.
+11|Forge Anywhere|When it reaches 15, you may give the key to an ally within 3 cells instead. Foes between duel as for a pass.|
+11|Last Coin|When a bank leaves it 1 point short of 15, it reaches 15.|
+11|Personal Key|It becomes the carrier at 12 points, but its key can never be passed or handed over.|
+11|Overcharge|Points it loses to the cap add that many cells to its next pass this turn.|
+11|Cold Forge|When it becomes the carrier, safe squares still protect it until your next turn.|
+11|Banked Key|Reaching 15 doesn't make it the carrier until you choose, in any of your turns. Meanwhile, safe squares don't protect it.|
+11|Backwash|Points it would lose above 15 come off a loaded foe pawn within 6 cells instead.|Never a key.
+11|Dampener|Foe pawns within 2 cells of it can't reach 15: points that would take them there are lost.|
+11|Forge Leap|When it becomes the carrier, it may move to the nearest safe square ahead within 6 cells.|It captures nothing.
+11|Hot Start|When it becomes the carrier, you roll again.|
+11|Blacksmith|An ally on its cell becomes the carrier at 13 points.|
+11|Reserve Tank|It can hold up to 20 points. When it becomes the carrier, points above 15 stay on it, even after the key leaves.|
+11|Mint|When a bank makes it the carrier, an ally on its cell also gets that roll as points.|Only rolls of 1–3.
+11|Molten Path|On the turn it becomes the carrier, it may move past barriers.|
+11|Quench|When a foe becomes a carrier within 6 cells of it, that key can't be passed or handed over for the rest of that turn.|
+11|Trophy Key|When it captures while holding 10 or more points, it reaches 15.|Only while your team has no key.
+11|Key Swap|When it becomes the carrier, it may swap places with an ally within 6 cells.|
+11|Underdog|While your team has fewer pawns home than every foe team, your keys cost 13 points.|
+11|Battle Cry|When it becomes the carrier, each ally may move 1 cell.|Those moves can't capture.
+11|Alarm|When a foe team builds a key, it may move 3 cells.|That move can't capture.
+11|Mule|It can hold up to 20 points.|It can never become the carrier.
+11|Rush Hour|When your team builds a key, it may move 3 cells.|That move can't capture.
+11|Sabotage|A foe team's next key costs 3 more points.|Once per game.
+11|Final Key|Once three of your pawns are home, your key costs 8 points.|
+11|Stall|Once a foe team has three pawns home, that team's key costs 3 more points.|
+11|Lottery|Roll a die: on a 6, it gains 15 points and builds the key. Normal banking rules apply.|Once per game.
+12|Side Savings|It can bank while your team has a key, but never past 12 points.|
+12|Discard|At the start of your turn, if it is the carrier, you may destroy your key. It keeps 8 points.|
+12|Lockdown|While it is the carrier, foe pawns within 6 cells of it can't bank.|
+12|Patient Saver|While your team has a key, it gets 1 point at the end of each of your turns.|Not if it holds 6 or more points.
+12|Strongroom|While your team has a key, it keeps its points when captured.|Never a key.
+12|Key Fever|While your team has a key, its moves go 1 extra cell.|Not while it is the carrier.
+12|Twin Key|It may become a carrier while your team already has a key, giving your team two keys. Until it uses this, it can bank on itself even while your team holds a key.|Once per game.
+12|Afterglow|When your carrier enters the hallway, the roll that moved it is also banked on it.|
+12|Fresh Start|When your key is spent or destroyed, the next roll banked on it that turn counts double.|
+12|Free Hands|While your team has a key, a 5 never forces any of your pawns out.|
+12|Taxed Key|While a foe team has a key, foe pawns within 3 cells of it can't donate.|
+12|Key Rivalry|While a foe team has a key and yours doesn't, rolls banked on it add 1 point.|
+12|Escort Duty|While your team has a key, it can't be captured within 2 cells of your carrier.|
+12|Stockpile|While your team has a key, you may set a roll aside on a marker instead of using it. Bank it on any pawn once your key is gone.|One marker at a time.
+12|Bursar|While it is the carrier, your other pawns can still bank.|Up to 5 points each.
+12|Restless|While your team has no key, it moves 1 extra cell.|
+13|Fly-By|When it moves past an ally, the two may donate to each other.|
+13|Partial Gift|It may donate only some of its points.|
+13|Matching Funds|When an ally donates to it, it gets 1 extra point.|Once per turn.
+13|Echo Gift|When an ally donates to it, the ally keeps 2 points.|Once per turn.
+13|Point Courier|You may spend a roll to send all its points along the track to an ally up to the roll away. Foes crossed duel as for a pass; a loss destroys the points.|
+13|Long Reach|It can donate to, or receive from, an ally on the next cell.|
+13|Drip Feed|At the start of your turn, it may give up to 2 points to an ally within 3 cells.|
+13|Light Load|After it donates, it may move up to 2 cells.|Once per turn; it can't capture this way.
+13|Skim|When a foe donates within 3 cells of it, 1 of those points goes to it.|Once per turn; not while your team has a key.
+13|Change Back|When it donates, points the receiver would lose above 15 stay with it.|
+13|Safe Delivery|An ally that receives its points can't be captured until your next turn.|
+13|Hub|Allies on the cells on either side of it may donate to each other.|
+13|Windfall|A donation from it doubles on arrival.|Once per key; the receiver can't pass 14 this way.
+13|Pen Pal|Mark one ally. It and the marked ally may donate to each other at any distance.|Once per turn; the mark moves only when that ally is sent home or reaches home.
+13|Victory Gift|When it captures, it may donate its points to any ally on the main track.|
+13|Kickstart|When a donation from it makes an ally the carrier, you roll again.|
+13|Adjacent Handoff|It can hand over the key to, or receive it from, an ally on the next cell.|
+13|Running Handoff|When it moves past an ally while carrying the key, it may hand the key over as it passes.|
+13|Handoff Sprint|When it receives the key by hand-over, it may move 2 cells.|Once per turn; it can't capture this way.
+13|Kept Change|When it hands over the key, it keeps 5 points.|Once per key.
+13|Handoff Shield|The ally it hands the key to can't be captured until your next turn.|Once per key.
+13|Welcome Key|When it is the carrier on your start cell, it may hand the key to a pawn at home, which comes out as the carrier.|
+13|Handoff Barrier|When it hands over the key, it and the new carrier block movement like a barrier until your next turn. A foe may still land there and capture the carrier.|
+13|Butter Fingers|Foe carriers on cells next to it can't hand over the key.|
+13|Dead Drop|It may set the key down on its cell as a marker. Your pawn ending a move there picks it up; a foe ending a move there destroys it.|
+13|Baton|When it hands over the key, you roll again.|Once per key.
+13|Clearance|When the key is handed to it, each lone foe pawn on the cells next to it moves 1 cell away.|They capture nothing.
+13|Generous|When it donates, the ally receives 2 extra points.|Once per turn.
+13|Homing Key|The key can jump from your carrier to it, wherever both are.|Once per game.
+13|Sheltered|After it receives a donation, it can't be captured until your next turn.|Not while it is the carrier.
+13|Gift Exchange|When an ally donates to it, that ally may move 2 cells.|That move can't capture.
+13|Hand-off|After it hands over the key, it may move 3 cells.|That move can't capture.
+13|Big Giver|When it donates 5 or more points, you roll again.|Once per turn.
+13|Cache|It can leave its points on an empty cell, marked with a token. An ally landing there picks them up; a foe landing there destroys them.|
+13|Care Package|Give 5 points to any ally on the main track. Normal banking rules apply.|Once per game.
+13|Bucket Brigade|When it receives a donation, it may pass those points on at once to an ally on the next cell.|
+13|Lucky Gift|When it donates, roll a die: on a 6, the ally gets 3 extra points.|
+14|Heavy Key|As the carrier, it moves at most 4 cells per roll, but safe squares protect it.|
+14|Carrier Wall|As the carrier, it forms barriers with an ally that block movement. A foe may still land there and capture it.|
+14|Bodyguard|When a foe lands on your carrier on its cell, it is captured instead and the carrier stays.|
+14|Gilded|As the carrier, when a foe lands on it, you duel that foe. If you roll higher, the capture fails and the foe stops on the cell behind it.|Once per key.
+14|Low Profile|As the carrier, it can't be captured by a foe that starts its move more than 6 cells away.|
+14|Rear Guard|While your carrier is on the cell directly ahead of it, foe pawns can't move past it.|
+14|Key Mule|As the carrier, it can't be captured by loaded foe pawns.|
+14|Royal Pace|As the carrier, a 1, 2 or 3 used to move it counts double.|
+14|Rally Key|At the start of your turn, if it is the carrier, each ally within 6 cells may move 1 cell toward it.|They capture nothing.
+14|Shuffle|As the carrier, it may swap places with an ally within 3 cells.|Once per turn.
+14|Caltrops|As the carrier, a lone foe pawn that ends a move on the cell directly behind it is sent home.|Once per key.
+14|Poison Key|When a foe captures it as the carrier, that foe's team doesn't move 20.|
+14|Glass Key|As the carrier, its moves go 2 extra cells. A foe that captures it moves 30 instead of 20.|
+14|Key Burden|As the carrier, it moves 1 cell less (never below 1), but passes from it travel 2 extra cells.|
+14|Key Strike|As the carrier, it can capture a lone foe pawn on a safe square.|
+14|Key Luck|While it is the carrier, a 1 you roll gives you another roll.|That 1 counts toward three sixes.
+14|Personal Space|As the carrier, foe pawns can't end a move on the cells next to it.|
+14|Backpedal|As the carrier, it may move backward.|It can't capture while moving backward.
+14|Fanfare|When it becomes the carrier, each lone foe pawn within 3 cells moves 1 cell back.|They capture nothing.
+14|Ally Hop|As the carrier, a 1 used to move it takes it to the next ally ahead within 6 cells.|Not past a barrier.
+14|Careful Steps|As the carrier, it may stop early anywhere along its move.|It can't capture by stopping early.
+14|Deadman Key|When it is captured as the carrier, the capturing pawn is sent home too.|
+14|Blink|As the carrier, it may jump to an ally's cell within 12 cells instead of moving.|Once per key.
+14|Avenger|When your carrier is captured by a foe within 6 cells of it, it captures that foe at once.|
+14|Burdened|While it is the carrier, only a roll of 5 or 6 can capture it.|It moves 1 cell less while it is the carrier.
+14|Thief|When a foe carrier shares its safe square, it can steal the key: your team now holds it, and it is the carrier.|Once per game; it costs a 6, and only while your team has no key.
+14|Crown|While it is the carrier, its captures give a move of 30.|
+14|Key Shuffle|Swap places with your carrier, wherever both are on the main track. The key stays with the carrier.|Once per game.
+14|Breakaway|While it is the carrier and no foe is within 6 cells behind it, it moves 2 extra cells.|A boosted move can't capture.
+15|Salvage|When your key is destroyed, it gets 5 points.|Not if it was the carrier.
+15|Scrap|When a foe's key is destroyed within 6 cells of it, it gets 3 points.|Only while your team has no key.
+15|Regroup|When your key is destroyed, each ally may move 1 cell toward it.|They capture nothing.
+15|Lie Low|When your key is destroyed, it can't be captured until your next turn.|
+15|Second Wind|When your key is destroyed during your turn, you roll again.|
+15|Grudge|When a foe destroys your key, that foe's team can't bank on its next turn.|
+15|Shatter|When your key is destroyed, each loaded foe pawn within 3 cells of that cell loses 2 points.|Never a key.
+15|Last Breath|When it is captured as the carrier, it may first hand the key to an ally up to 2 cells away.|
+15|Phoenix Key|When it is captured as the carrier, it holds 10 points the next time it comes out.|
+15|Boomerang|If a pass to or from it is intercepted, the key returns to the carrier instead of being destroyed.|Once per key.
+15|Shards|When your key is destroyed, put a 5-point marker on that cell. Your pawn landing there takes the points; a foe landing there removes them.|
+15|Second Forge|After your key is destroyed, your next key needs only 12 points.|
+15|Reinforcements|When your key is destroyed, one of your pawns at home comes out.|
+15|Consolation Prize|When your key is destroyed, you move 10 with any of your pawns.|
+15|Loose Key|When a pass to or from it is intercepted, the key drops on the interceptor's cell instead. Your pawn ending a move there takes it; a foe ending a move there destroys it.|
+15|Rally Fund|When your key is destroyed, allies may donate to it from any distance until the end of your next turn.|
+15|Insurance Claim|When your key is destroyed, it gets points equal to the foe's capturing roll or winning duel roll.|
+15|Payback|When a foe destroys your key, it takes 3 points from that foe pawn.|
+15|Marked Thief|The foe pawn that destroys your key can be captured even on a safe square until your next turn.|
+15|Self-Destruct|As the carrier, when a foe is about to capture it, you may destroy the key instead. The capture fails and the foe stops on the cell behind it.|
+15|Backup Key|When your key would be destroyed, it jumps to this pawn instead, if this pawn is on the main track.|Once per game.
+15|Blast|When the key it carries is destroyed, lone foes within 3 cells of it move 3 cells back.|
+15|Lucky Key|When the key it carries would be destroyed, roll a die: on a 6, the key jumps to an ally of your choice instead.|
+15|Sturdy Key|If your carrier is sent home by three 6s, the key isn't destroyed: it jumps to an ally of your choice.|
+15|Grace Period|If your key is destroyed, it may still enter the hallway until the end of your next turn.|
+15|Bright Side|When your key is destroyed while your team has fewer pawns home than every foe team, you get an extra roll on your next turn.|
+15|Clutch Save|When your key would be destroyed, you may pay 5 points from any of your pawns to save it.|Once per game.
+16|Free Toss|As the carrier, it may pass the key 1 cell without spending a roll.|Once per turn.
+16|Sponsor|An ally may give up 3 points to pay for a pass from it instead of a roll. The key travels up to 3 cells.|Once per turn.
+16|Express Mail|A pass from it may cost two rolls instead of one (after a 6). That pass skips every duel.|
+16|Kickback|When a pass to it succeeds, the passer gets 2 points.|Once per turn.
+16|Hot Hands|When it becomes the carrier, you may pass the key from it at once with a fresh roll.|That roll gives no extra roll.
+16|Clean Throw|A pass from it that crosses no foe pawn gives you another roll.|Once per turn.
+16|Doorway Toss|When a 5 brings one of your pawns out, the key may also pass from it up to 2 cells.|
+16|Follow Through|After a pass from it, it may move the cells the key didn't use.|It can't capture this way.
+16|Re-aim|Before duels, you may reroll the roll spent on a pass from it.|Once per turn; use the new roll.
+16|Open Hands|The first pass each turn that ends on it costs no roll. The key travels up to 3 cells.|
+16|Long Bomb|After a 6, you may add your next roll to that 6 as one pass from it.|Once per turn.
+16|Held Throw|You may set a roll aside on a marker. Later this turn or next, pass the key from it with that value.|One marker at a time.
+16|Catch and Run|When a pass reaches it, it may move 2 cells.|Once per turn; it can't capture this way.
+16|Safe Hands|After a pass reaches it, it can't be captured until your next turn.|Once per key.
+16|Highlight Reel|When a pass from it wins 2 or more duels, you move 10 with any of your pawns.|
+16|Lightning Catch|When a pass reaches it, it may capture a lone foe pawn on a cell next to it.|Once per turn; no move 20.
+16|Heads Up|When a foe pawn ends a move within 3 cells of your carrier, you may pass the key from the carrier to it with a fresh roll.|Once per key.
+16|Risky Toss|You may pass from it using a fresh die instead of a roll. On a 1, the key is destroyed.|Once per turn.
+16|Tempo|After it passes the key, you roll again.|Once per turn.
+16|Shield Pass|The ally it passes the key to can't be captured until your next turn.|Once per game.
+16|Assist|When a pass from it succeeds, another of your pawns may move 2 cells.|That move can't capture.
+16|Quick Hands|It can use a 5 to pass the key even when a pawn could come out.|
+16|Wager|Before passing the key from it, you may bet: if the pass gets through, you roll again; if it is intercepted, it goes home too.|
+17|Strong Arm|Passes from it travel up to 2 extra cells.|
+17|Drop Zone|A pass from it may end on an empty safe square. The key waits there: your pawn ending a move there takes it; a foe ending a move there destroys it.|
+17|Relay|When a pass reaches it, the key may go on with the unused range to another ally.|Foes crossed on both legs duel.
+17|Homeward Toss|A pass from it may end on your start cell; one of your pawns at home comes out there as the carrier.|Once per key.
+17|Skip Count|Cells holding pawns don't count toward the range of a pass from it.|
+17|Hail Mary|A pass from it may reach any ally on the main track, whatever the roll.|Once per key; every foe crossed duels.
+17|One-Way Street|Passes from it may only go forward, but they travel up to double the roll.|
+17|Booster|An ally may spend 2 points to add 1 cell to a pass from it.|At most 3 extra cells per pass.
+17|Lighthouse Relay|While it is on a safe square, a pass from it may reach an ally on any safe square within 12 cells.|
+17|Nearest Neighbor|A 1 used to pass from it reaches the nearest ally in either direction.|
+17|Courier Fee|When a pass from it travels 5 or more cells, it gets 2 points.|Once per turn.
+17|Give and Go|After a backward pass from it, it may move forward as many cells as the key travelled.|It can't capture this way.
+17|Wake Turbulence|After a pass from it, each lone foe pawn the key crossed moves 1 cell back.|They capture nothing.
+17|Spotter|A pass that ends on an ally within 2 cells of it may travel up to 2 extra cells.|
+17|Wide Receiver|A pass reaches it from up to 6 cells away, whatever the roll.|Once per turn.
+17|Big Throw|It can pass the key up to double the roll's value.|
+17|Long Catch|Passes aimed at it may travel 2 cells farther than the roll.|
+17|Long Snap|Its backward passes reach double the roll's value.|
+17|Kick|It can pass the key up to 6 cells using a roll of 1.|
+17|Trampoline|When it receives the key by a pass, it may bounce the key forward the same number of cells that pass travelled, without spending a roll. The bounce must end on an ally, and every foe it crosses still duels.|Once per turn; the bounce reaches at most 6 cells.
+18|Tie Breaker|In duels over passes to or from it, you win ties.|
+18|Steady Nerve|You may reroll your die once in each pass to or from it.|
+18|Twin Dice|In the first duel of each pass from it, roll two dice and keep the higher.|
+18|Ghost Pass|The first duel of each pass from it is skipped.|
+18|Iron Will|In duels over passes to it, you may count your roll as 4 instead of rolling.|
+18|Momentum Roll|The roll spent on a pass from it is also your roll in every duel of that pass.|
+18|War Bonds|Before a duel over a pass from it, an ally may spend 2 points to add 1 to your roll.|At most +2 per duel.
+18|Recoil|When a pass from it wins a duel, that foe moves 2 cells back.|It captures nothing.
+18|Escort Column|Each of your pawns on a cell a pass from it crosses adds 1 to your duel rolls.|At most +2.
+18|Switch Dice|After both duel rolls, you may swap them.|Once per key.
+18|Measured Throw|For each cell short of the full roll that a pass from it travels, add 1 to your duel rolls.|
+18|Bruise|A foe that loses a duel to a pass from it loses 2 points.|Never a key.
+18|Thunderbolt|A foe that loses a duel to a pass from it is sent home.|Once per turn; not a loaded foe pawn; no move 20.
+18|Single Combat|Only one foe duels a pass from it: the one nearest the target.|Not for passes of 5 or more cells.
+18|Safe Passage|Foes on safe squares don't duel passes from it.|
+18|Entry Fee|A loaded foe must give up 1 point to duel a pass from it, or let it go by.|
+18|Overkill|When a pass from it wins a duel by 3 or more, it skips the next duel.|
+18|Stun|A foe that loses a duel to a pass from it can't move on its owner's next turn.|
+18|Shaky Hands|In duels over passes to it, a foe that rolls a 6 must reroll it once.|
+18|Point Blank|A pass from it to an ally 2 cells away can't be intercepted.|
+18|Weighted|In the last duel of each pass to it, the foe rolls two dice and keeps the lower.|
+18|Trophy Duels|Each duel won by a pass to it gives it 1 point.|At most 2 points per pass.
+18|Home Crowd|In duels over passes from it, add 1 for each of your pawns at home.|At most +2.
+18|Covered Lane|Foes on cells next to your pawns don't duel passes from it.|
+18|Snowball|Each duel won by a pass from it adds 1 to your next duel in that pass.|
+18|Dampened Dice|Foes duel passes from it with dice that count 5s and 6s as 4s.|
+18|Close Call|When a pass from it loses a duel by exactly 1, reroll that duel.|Once per pass.
+18|Drop Back|Its backward passes can't be intercepted.|Only up to 3 cells.
+18|Punisher|A foe that intercepts a pass aimed at it goes home.|
+18|Lucky Catch|If a pass aimed at it is intercepted, roll a die: on a 5 or 6, the key goes back to the thrower instead.|
+18|Screen|Foes sharing a cell with one of your pawns don't duel its passes.|
+18|Perfect Pass|A pass from it can't be intercepted.|Once per game.
+18|Safe Target|Its passes that end on a safe square win ties.|
+18|Pinpoint|Foes get no bonuses from abilities when they duel its passes.|
+18|Fall Guy|If a pass aimed at it is intercepted, it goes home and the key goes back to the thrower instead of being destroyed.|
+18|Steel Nerves|In any duel it is part of, your rolls of 1 or 2 count as 3.|
+18|Hungry|It adds 1 to its duel rolls while your team has no key.|
+18|Captain|Allies sharing its cell add 1 to their duel rolls.|
+18|Clutch|When its pass crosses three or more foes, add 1 to your duel rolls.|
+18|Fair Play|Ties in duels it is part of are rolled again.|
+18|Ace|Choose the result of one of its duel rolls instead of rolling.|Once per game.
+18|Teammate|At the start of the game, pick one ally. Passes between it and that ally win ties.|
+18|Blind Throw|Choose a target ally before you roll to pass. If the roll reaches it, the pass skips every duel; if not, the roll is lost.|
+19|Sharp Eyes|Add 1 to its duel rolls against foe passes.|
+19|Double Check|When it duels a foe pass, roll two dice and keep the higher.|Once per turn.
+19|Reroll Guard|It may reroll its die once in each duel against a foe pass.|
+19|Wide Watch|It also duels foe passes that cross either cell next to it.|
+19|Heavy Presence|It duels each foe pass twice, as a barrier would.|
+19|Fixed Guard|When it duels a foe pass, you may count your roll as 4.|
+19|Bounty Hunter|When it intercepts a pass, you move 10 with any of your pawns.|
+19|Key Thief|When it intercepts a pass, it gets 5 points.|Only while your team has no key.
+19|Pick-Six|When it intercepts a pass, the intended receiver is sent home if no other pawn shares its cell, and you move 20.|
+19|Rattled|When it intercepts a pass, that team can't pass on its next turn.|
+19|Hero's Rest|After it intercepts a pass, it can't be captured until your next turn.|
+19|Rallying Steal|When it intercepts a pass, one of your pawns at home comes out.|
+19|No-Fly Zone|Foe passes can't end on a cell within 2 cells of it.|
+19|Jam|Foe passes that cross its cell travel 2 fewer cells.|
+19|Cutoff|Foe passes can't cross its cell.|Not while it is on a safe square.
+19|Step In|When a foe announces a pass, it may first move 1 cell.|Once per turn.
+19|Spoiler|When a foe pass crosses it and succeeds, the new carrier can't move on its owner's next turn.|
+19|Bodycheck|When it intercepts a pass, the intended receiver moves 2 cells back.|It captures nothing.
+19|Stolen Fire|When it intercepts a pass while holding 10 or more points, it reaches 15.|Only while your team has no key.
+19|Second Look|When it loses a duel by exactly 1, it rerolls that duel.|Once per turn.
+19|Pursuit|When it intercepts a pass, it may move up to 3 cells toward the intended receiver.|It can't capture this way.
+19|Ripple|When it intercepts a pass, each loaded pawn of that team within 6 cells loses 1 point.|Never a key.
+19|Hot Streak|After it intercepts a pass, add 1 to its duel rolls until your next turn.|
+19|Switchback|When it intercepts a pass, it may swap places with the pawn that passed.|
+19|Windfall Bank|When it intercepts a pass, the next roll banked on it counts double.|
+19|Spoils|When it intercepts a pass, put a 5-point marker on its cell. Your pawn ending a move there takes the points; a foe ending a move there removes them.|
+19|Shake Off|When it loses a duel, it may move 1 cell.|Once per turn; it can't capture this way.
+19|Sore Loser|When a foe pass crosses it and succeeds, it gets 2 points.|Once per turn; only while your team has no key.
+19|Lane Closer|A foe carrier on a cell next to it can't pass the key.|
+19|Read the Throw|In duels against foe passes that cross it, the passer's duel roll is the roll spent on the pass.|
+19|Daze|When it intercepts a pass, the pawn that threw it can't move on its owner's next turn.|
+19|Backlash|A foe that intercepts a pass from it loses all its own points.|
+19|Tight Marker|It also duels passes that end on a cell it shares with the receiver.|
+19|Pounce|When it intercepts a pass, it may move to the cell where the pass would have ended.|That move can't capture.
+19|Counterstrike|When it intercepts a pass, the thrower goes home too.|Once per game.
+19|Distract|Foes on the cells next to it subtract 1 from their duel rolls.|
+19|Heckler|Foe passes thrown from within 3 cells of it subtract 1 from the thrower's duel rolls.|
+19|Body Block|Instead of dueling a pass, it may go home to stop it: the key goes back to the thrower.|
+19|Backup|When an ally within 3 cells duels a pass, it may duel it too.|
+19|Smoke|Foes can't pass the key from within 3 cells of it.|
+20|Tailgate|When your carrier enters the hallway, it may follow it in if it is on the carrier's cell or up to 2 cells behind it.|
+20|Skeleton Key|It may enter your hallway without the key by giving up 10 of its points.|
+20|Doorstep Entry|When it becomes the carrier on your hallway entrance, it enters the hallway at once.|
+20|Gatecrasher|While it stands on a foe's hallway entrance, that team's carrier can't enter. Safe squares don't protect it there.|
+20|Gate Warden|When a foe carrier enters its hallway within 6 cells ahead of it, you duel that foe. If you roll higher, the key is destroyed and the pawn stays outside.|Once against each foe team.
+20|Lap Runner|When it passes your hallway entrance without the key, it gets 2 points.|Only while your team has no key.
+20|Doorstep Bounce|When it reaches your hallway entrance without the key, it may move backward for the rest of its move.|It can't capture this way.
+20|Catcher|While it is on your hallway entrance, your carrier may hand it the key from up to 6 cells away.|
+20|Spare Key|When it enters the hallway with the key, roll a die. On a 5 or 6, the key isn't spent and goes to an ally within 6 cells.|
+20|Change Purse|When your carrier enters the hallway, it gets 3 points.|
+20|Fast Track|When it enters the hallway, it moves up to 3 cells inside at once.|Not into home.
+20|Rebate|When it enters the hallway with the key, your team's next key needs only 12 points.|
+20|Honor Guard|While it stands on your hallway entrance, your carrier can't be captured within 3 cells of it.|
+20|Second Lap|When it passes your hallway entrance without the key, it moves 3 extra cells.|It can't capture with those cells.
+20|Parking Spot|It may stop on your hallway entrance when a roll would take it past.|
+20|Gate Tax|When a foe carrier enters its hallway within 6 cells of it, it gets 3 points.|Only while your team has no key.
+20|Slam|When your carrier enters the hallway, each lone foe pawn within 2 cells of your hallway entrance moves 2 cells back.|They capture nothing.
+20|Guard Change|When your carrier enters the hallway, one of your pawns at home comes out.|
+20|Encore Entry|When your carrier enters the hallway, you roll again.|
+20|Threshold|Your carrier can't be captured on your hallway entrance.|
+20|Side Gate|As the carrier, it may enter your hallway from either cell next to your hallway entrance.|
+20|First in Line|When your team forms a key while it stands within 2 cells of your hallway entrance, it may take the key at once.|
+20|Doorman Swap|While it stands on your hallway entrance, your carrier within 6 cells may swap places with it.|Once per key.
+20|Clear the Door|It can capture a foe pawn standing on your hallway entrance, even on a safe square.|
+20|Gate Rally|When your carrier enters the hallway, each ally may move 1 cell.|They capture nothing.
+20|Swing Gate|As the carrier, it may move backward to reach your hallway entrance and enter.|It can't capture while moving backward.
+20|Grand Entrance|When it enters the hallway, you move 10 with any of your pawns.|
+20|Waiting Room|While it stands on your hallway entrance without the key, it can't be captured.|Only until the end of your next turn after it arrives.
+20|Hall Monitor|Foe pawns can't end a move on your hallway entrance.|
+20|Lap of Honor|When it passes your hallway entrance without the key, it can't be captured until your next turn.|
+20|Switchyard|When it passes your hallway entrance without the key, it may swap places with your carrier.|Once per key.
+20|Home Approach|While it is within 6 cells of your hallway entrance, passes to it skip the first duel.|
+20|Slammed Door|When a foe carrier enters its hallway within 6 cells of it, that team can't bank on its next turn.|
+20|Next in Line|When your carrier enters the hallway, it may move to your hallway entrance. It captures nothing there.|
+20|Detour Sign|A foe carrier that moves past it can't enter its hallway on that move.|
+20|Beeline|A 1 used to move it takes it to your hallway entrance, if that is within 6 cells ahead.|Not past a barrier.
+20|Last Will|When it enters the hallway, its partial points go to an ally of your choice instead of being lost.|
+20|Pathfinder|When it reaches home, the next ally to reach your hallway entrance may enter even with the gate closed.|Only until the end of your next turn.
+20|Lockpick|It can enter your hallway while the gate is closed.|Only with a 6.
+20|Door Jam|When a foe team builds a key, that team's gate stays closed until the end of its next turn.|
+20|Master Key|Your gate opens until the end of your turn, without a key.|Once per game.
+20|Doorman|When it enters your hallway, another of your pawns may move 3 cells.|That move can't capture.
+20|Keyless Entry|It can enter your hallway with the gate closed once two of your pawns are in the hallway or home.|It must first stop exactly on your hallway entrance.
+20|Security|While it is within 6 cells of a foe's hallway entrance, foe abilities can't let that foe's pawns enter without a key.|
+20|Lockout|Close a foe's gate until the end of that team's next turn.|Once per game.
+20|Victory March|When it enters your hallway, each foe pawn holding partial points loses 1.|
+20|Express Lane|When it enters your hallway, it may go straight home.|Only if it enters with a 6.
+21|Close Enough|It reaches home with any roll that would take it there or beyond.|
+21|Bounce Back|If a roll would take it past home, it moves back the extra cells.|
+21|Home Run Split|When a roll would take it past home, it reaches home and an ally moves the extra cells.|That ally can't capture with them.
+21|Inch|Any roll may move it just 1 cell in your hallway.|
+21|Hallway Sprint|Rolls used to move it in your hallway count double.|
+21|Hallway Hop|A 6 used to move it in your hallway takes it straight home.|
+21|Last Step|When it ends your turn on the last hallway cell, it reaches home at the start of your next turn.|
+21|Pull Up|When it reaches home, one ally in your hallway may move up to 3 cells.|Not into home.
+21|Hallway Split|A roll used in your hallway may be split between it and another of your pawns in the hallway.|
+21|Turnaround|It may step out onto your hallway entrance, hand a new key to an ally on that cell, then go back to its hallway cell.|Once per game; only while your team has no key.
+21|Slow Walk|In your hallway, it may move fewer cells than the roll.|
+21|Lead Out|When it reaches home, the next ally to enter your hallway moves up to 3 cells inside at once.|Not into home.
+21|Final Stretch|In your hallway, a 1 or 2 used to move it counts as 3.|
+21|Coach|While it is in your hallway, you win ties in duels over your passes.|
+21|Lookout|While it is in your hallway, add 1 to your pawns' duel rolls against foe passes.|
+21|Quartermaster|While it is in your hallway, rolls banked on your pawns on safe squares add 1 point.|Once per turn.
+21|Dispatcher|While it is in your hallway, your passes travel 1 extra cell.|
+21|Medic|While it is in your hallway, your pawns keep up to 3 points when captured.|Never a key.
+21|Herald|While it is in your hallway, a 6 can bring your pawns out, with no extra roll.|
+21|Cheerleader|While it is in your hallway, your carrier's moves go 1 extra cell.|
+21|Clerk|While it is in your hallway, one ally may bank while your team has a key, up to 10 points.|
+21|Mentor|While it is in your hallway, your pawns may donate to allies on the next cell.|
+21|Sentinel|While it is in your hallway, foes that capture your pawns don't move 20.|
+21|Strategist|While it is in your hallway, you may reroll one roll each turn.|
+21|Steward|While it is in your hallway, your carrier may hand over the key to an ally on the next cell.|
+21|Engineer|While it is in your hallway, one of your pawns may move past a foe barrier each turn.|
+21|Lamplighter|While it is in your hallway, your pawns that come out may come out on the first safe square ahead of your start cell.|Not past a barrier.
+21|Treasurer|While it is in your hallway, your keys need 14 points.|
+21|Homecoming Gift|When it reaches home, an ally gets 5 points.|Only while your team has no key.
+21|Homecoming Rush|When it reaches home, your carrier may move 5 cells.|It captures nothing.
+21|Homecoming Guard|When it reaches home, your pawns can't be captured until your next turn.|
+21|Homecoming Roll|When it reaches home, you roll again.|
+21|Homecoming Exit|When it reaches home, one of your pawns at home comes out.|
+21|Homecoming Drain|When it reaches home, each loaded foe pawn within 6 cells of your hallway entrance loses 2 points.|Never a key.
+21|Clear Path|When it reaches home, your next pass this turn skips every duel.|
+21|Homecoming Swap|When it reaches home, you may swap any two of your pawns on the main track.|
+21|Homecoming Strike|When it reaches home, a lone foe pawn on your hallway entrance is sent home.|No move 20.
+21|Homecoming Signal|When it reaches home, each ally may move 1 cell.|They capture nothing.
+21|Homecoming Bank|When it reaches home, the next roll you bank counts double.|
+21|Elder|After it reaches home, your team's first pass each turn costs no roll if it travels 2 cells or fewer.|
+21|Legend|After it reaches home, your pawns win ties when they duel foe passes.|
+21|Trophy Case|After it reaches home, each capture by your pawns gives the capturer 1 point.|Only while your team has no key.
+21|Ghost Coach|After it reaches home, you may reroll one duel die per turn.|
+21|Pension|After it reaches home, at the start of your turn, one loaded ally gets 1 point.|Only while your team has no key.
+21|Retired Hero|After it reaches home, your pawns that come out may move 2 cells.|They capture nothing.
+21|Hall of Fame|After it reaches home, your bonus moves are 5 cells longer.|
+21|Old Guard|After it reaches home, your carrier can't be captured on your start cell or your hallway entrance.|
+21|Welcome Party|When an ally reaches home, it may move 3 cells.|That move can't capture.
+21|Safe Box|It can bank while in your hallway, up to 6 points. When it reaches home, they go to an ally on the main track.|
+21|Guide|While it is in your hallway, allies entering the hallway move 2 extra cells.|
+21|Gate Watch|While it is in your hallway, your pawns on your hallway entrance can't be captured.|Not the carrier.
+21|Parting Shot|When it reaches home, one foe pawn of your choice moves 5 cells back.|
+21|Veteran|After it reaches home, a third 6 no longer sends your pawns home; your turn just ends.|
+21|Pioneer|After it reaches home, your other pawns don't need an exact roll to reach home.|
+21|Old Hand|After it reaches home, your passes win ties.|
+21|Final Toss|When it reaches home, the key may jump from your carrier to any ally on the main track.|
+21|Doorkeeper|While it is in your hallway, your pawns can come out on a 4 as well as a 5.|
+21|Patron|When an ally reaches home, it gets 3 points. Normal banking rules apply.|
+21|Slow Lane|Pawns of the leading team move 1 cell less in their hallway.|
+22|Laden Stride|While it holds points, it moves 1 cell less (never below 1), but foes moving 3 or fewer cells can't capture it.|
+22|Steady Grip|While it holds points, you win ties in duels over passes to it.|
+22|Compound|While it holds 5 or more points, rolls banked on it add 1 point.|
+22|Weighted Wall|While it holds 10 or more points, it blocks movement alone, like a barrier. It can still be captured.|Not on a safe square.
+22|Magnet Purse|While it holds points, it takes 1 point from each loaded foe pawn that ends a move next to it.|Once per turn; never from a key.
+22|Burden|While it holds 10 or more points, foe pawns can't move past it with a 1 or 2.|
+22|Beacon|Passes to it travel 1 extra cell for every 5 points it holds.|
+22|Heavy Pockets|While it holds points, foe abilities can't push, pull or swap it.|
+22|Rich Escort|While it holds points, unloaded foes can't capture your carrier on its cell.|
+22|Prosperity|While it holds 10 or more points, each of your pawns that comes out gets 1 point.|Only while your team has no key.
+22|Showcase|While it holds 10 or more points, foe pawns within 3 cells of it can't bank.|
+22|Midas|While it holds points, each capture it makes gives it 2 points.|It can't pass 14 this way.
+22|Moneybags|While it holds 10 or more points, a foe that captures it moves only 10.|
+22|Hard Currency|Its points can be lost only to a capture or three sixes, never to foe abilities.|
+22|Light Feet|While it holds no points, its moves go 1 extra cell.|It can't capture with that extra cell.
+22|Nothing to Lose|While it holds no points, it can capture unloaded foe pawns on safe squares.|No move 20 for these captures.
+22|Freeloader|While it holds no points, a donation to it gains 2 points.|Once per turn.
+22|Empty Hands|While it holds no points, it rolls two dice and keeps the higher when it duels a foe pass.|Once per turn.
+22|Unburdened|While it holds no points, it may move past one barrier per turn.|
+22|Spare Hands|While it holds no points, it can receive the key from a carrier on the next cell.|
+22|Free Spirit|While it holds no points, it may move backward.|It can't capture while moving backward.
+22|Have-Not|While it holds no points, loaded foe pawns can't capture it.|
+22|Insured Roll|It may spend 2 points to reroll any roll.|Once per turn.
+22|Buy a Roll|It may spend 5 points to roll again.|Once per turn.
+22|Bribe the Guard|It may spend 3 points to move past a barrier.|Once per turn.
+22|Bought Shelter|It may spend 3 points to make itself impossible to capture until your next turn.|Once per turn.
+22|Ransom|It may spend 4 points to stop a foe capturing your carrier on its cell. The foe stops on the cell behind.|Once per turn.
+22|Paid Muscle|It may spend 2 points to move a lone foe pawn within 3 cells of it 1 cell back.|Once per turn; that foe captures nothing.
+22|Bribed Path|It may spend 4 points to skip one duel on a pass to it.|Once per turn.
+22|Hush Money|It may spend 4 points to stop a lone foe pawn within 6 cells from moving on its owner's next turn.|Once per turn.
+22|Retreat Fund|It may spend 3 points to move back to the nearest safe square behind it.|
+22|Ticket Swap|It may spend 3 points to swap places with an ally within 6 cells.|Once per turn.
+22|Hired Escort|It may spend 3 points to bring an ally within 6 cells onto its cell.|Once per turn.
+22|Demolition Fee|It may spend 3 points to break a foe barrier next to it: the owner moves one of its pawns 1 cell back.|Once per turn.
+22|Contract|It may spend 5 points to send home a lone foe pawn on the cell directly ahead of it.|Once per turn; no move 20.
+22|Protection Money|It may spend 2 points to make an ally within 6 cells impossible to capture until your next turn.|Once per turn; not your carrier.
+22|Sweetener|It may spend 2 points to add 1 to one of your duel rolls.|Once per turn.
+22|Postage|It may spend 2 points to take the key from your carrier up to 2 cells away, with no roll and no duels.|Once per turn.
+22|Door Fee|It may spend 5 points to bring one of your pawns out.|Once per turn.
+22|Second Opinion|It may spend 3 points to make a foe reroll a roll.|Once per turn.
+22|Emergency Fund|When a foe is about to capture your carrier, it may spend 4 points to move the carrier 1 cell first.|Once per turn.
+22|Bad Luck Charm|It may spend 3 points to make a foe reroll a duel die.|Once per turn.
+22|Bounty Board|It may spend 3 points to mark a lone foe pawn. Until your next turn, your pawns capture it with a move ending 1 cell short.|No move 20 for that capture.
+22|Tip Jar|It may spend 2 points to move an ally 2 cells.|Once per turn; that ally captures nothing.
+22|Carrier Fare|It may spend 3 points to move your carrier 2 cells.|Once per turn; the carrier captures nothing.
+22|Bribe the Ref|It may spend 4 points to make a foe pass that crosses it duel it twice.|Once per turn.
+22|Down Payment|It may spend 4 points to make your team's next key cost 10 points.|Once per key.
+22|Spoilsport|It may spend 3 points to cancel the extra roll a foe would get from a 6.|Once per turn.
+22|Roadblock Fee|It may spend 4 points to stop a foe carrier within 6 cells of it from entering its hallway this turn.|Once per turn.
+22|Bank Guard|Loaded allies on the cells next to it can't be captured.|Not your carrier.
+22|Paymaster|At the start of your turn, a loaded ally on its cell gets 1 point.|Only while your team has no key.
+22|Waypoint|A loaded ally may stop its move early on its cell.|
+22|Insurer|When a loaded ally within 6 cells is captured, that ally keeps 3 points.|Never a key.
+22|Golden Escort|Loaded allies within 3 cells of it add 1 to their duel rolls against foe passes.|
+22|Rich Relay|Passes to allies holding points within 6 cells of it travel 1 extra cell.|
+22|Gold Wall|A barrier of it and a loaded ally also stops foe passes.|
+22|Seed Fund|When one of your pawns comes out, it may give that pawn up to 3 of its points.|
+22|Pocket Change|When it moves onto an ally's cell, that ally gets 1 point.|Once per turn; only while your team has no key.
+22|Rich Pickings|When it captures a pawn holding 10 or more points, you move 30.|
+22|Exposed Wealth|Loaded foe pawns on the cells next to it lose safe-square protection.|
+22|Shakedown|You may spend a roll to take up to 3 points from a loaded foe pawn within 6 cells of it.|Once per turn; never a key.
+22|Target Lock|It captures loaded foe pawns with a move ending 1 cell short of them.|No move 20 for those captures.
+22|Tax Audit|Loaded foe pawns within 3 cells of it can't donate.|
+22|Smash and Grab|It can capture the loaded pawn of a foe barrier; the other pawn stays.|No move 20; not on a safe square.
+22|Greed Trap|A loaded foe pawn that ends a move on either cell next to it is sent home.|Once per turn; no move 20.
+22|Envy|While a foe pawn within 6 cells holds more points than it, rolls banked on it add 1.|
+22|Fear of Loss|Loaded foe pawns can't end a move within 2 cells of it.|
+22|Recompense|When a loaded foe captures one of your pawns, it takes 2 points from that foe.|
+22|Collateral|When it is captured, one loaded pawn of the capturer's team, chosen by its owner, loses 3 points.|Never a key.
+22|Gold Dust|When it captures a loaded pawn, each ally within 3 cells gets 1 point.|Only while your team has no key.
+22|Jackpot|When its points reach exactly 10, you roll again.|
+22|Milestone|When a bank takes it to 8 or more points, it may move 2 cells.|It can't capture this way.
+22|Penny Saved|When it is captured, it keeps 1 point for every 5 it held.|Never a key.
+22|Sore Spot|When a foe takes or removes points from it, that foe pawn moves 2 cells back.|It captures nothing.
+22|Lightened|When it donates all its points, it may move half that many cells, rounded down.|It can't capture this way.
+22|Silver Lining|When it is captured holding no points, an ally gets 2 points.|Only while your team has no key.
+22|Investor|At the start of your turn, if it holds 5 to 9 points, it gets 1 point.|Only while your team has no key.
+22|Last Mile|While it holds 13 or 14 points, it can't be captured by bonus moves.|
+22|Golden Hour|When a bank takes it to 10 or more points, it can't be captured until your next turn.|
+22|Near Miss|When a bank leaves it 2 points short of 15, the next roll banked on it this turn counts double.|
+22|Lucky Pocket|When it is captured holding 10 or more points, roll a die: on a 5 or 6 it keeps them all.|
+22|Treasure Map|Mark a safe square. When it ends a move there, it gets 3 points and you move the mark to another safe square.|Once per turn; only while your team has no key.
+22|Bank Holiday|No foe team may bank until your next turn.|Once per key.
+22|Rich Return|When it comes out, an ally may donate to it from any distance.|
+22|Customs|A foe holding partial points that moves past it loses 2 of them.|
+22|Hustler|It moves 1 extra cell while it holds points.|
+22|Guardian|Allies on its cell can't lose points to foe abilities.|
+23|Lone Wolf|While no other pawn is within 3 cells of it, its moves go 1 extra cell.|It can't capture with that extra cell.
+23|Hermit|While no other pawn is within 3 cells of it, a foe that lands on it must win a duel to capture it.|Not while it is the carrier.
+23|Solo Saver|While no other pawn is within 3 cells of it, rolls banked on it add 1 point.|
+23|Open Field|While no foe is within 6 cells of it, passes from it travel 2 extra cells.|
+23|Recluse|While no ally is within 6 cells of it, you win ties in duels over passes to it.|
+23|Buddy System|While an ally is on a cell next to it, foes moving 1 or 2 cells can't capture either pawn.|Not your carrier.
+23|Shoulder to Shoulder|While an ally is on a cell next to it, it rolls two dice and keeps the higher when it duels a foe pass.|Once per turn.
+23|Tandem Step|When it moves off a cell next to an ally, that ally may move 1 cell.|Once per turn; that ally captures nothing.
+23|Wingman|When an ally on a cell next to it captures, it may move 2 cells.|It can't capture this way.
+23|Back to Back|While allies are on both cells next to it, it can't be captured.|Not while it is the carrier.
+23|Chain Link|For donating and handing over, it counts as sharing a cell with allies on the cells next to it.|
+23|Flank Guard|An ally on the cell directly behind it can't be captured.|Not your carrier.
+23|Middle Ground|While it has an ally within 3 cells on each side, it can't be captured.|Not while it is the carrier.
+23|Elbow Room|When a lone foe pawn ends a move next to it, it may move 1 cell away.|Once per turn; it can't capture this way.
+23|Shove Off|When it ends a move next to a lone foe pawn, that foe moves 1 cell away.|That foe captures nothing.
+23|Rival's Edge|While a foe pawn is on a cell next to it, add 1 to its duel rolls against foe passes.|
+23|Pinned|A lone foe pawn on the cell directly ahead of it can't move more than 3 cells.|
+23|Toe to Toe|When it shares a safe square with a lone foe pawn, you may spend a roll to duel that foe. The loser moves 2 cells back.|Once per turn.
+23|Brawler|While a foe pawn is on a cell next to it, its captures move 25 instead of 20.|
+23|Cellmate|While it shares a safe square with a foe pawn, that foe can't bank or donate.|
+23|Vanguard|While it is ahead of all your other pawns, passes to it travel 2 extra cells.|
+23|Front Runner|While it is ahead of all your other pawns, a 1 used to move it counts as 3.|
+23|Spearpoint|While it is ahead of all your other pawns, it can capture lone foe pawns on safe squares.|No move 20 for these captures.
+23|Catch-Up|While it is behind all your other pawns, a 1 or 2 used to move it counts double.|
+23|Last Line|While it is behind all your other pawns, it duels foe passes that cross any cell within 2 cells of it.|
+23|Sweeper|While it is behind all your other pawns, it may jump to an ally's cell within 6 cells ahead instead of moving.|Once per turn.
+23|Sole Survivor|While it is your only pawn on the main track, rolls banked on it count double.|
+23|Final Push|While it is your last pawn not yet home, its moves go 2 extra cells.|It can't capture with them.
+23|Launch Pad|When it moves off your start cell, it moves 2 extra cells.|It can't capture with them.
+23|Welcome Mat|While it is on your start cell, your pawns that come out may move 3 cells at once.|They capture nothing.
+23|Party Crasher|While it is on a foe's start cell, it captures that team's pawns as they come out. Meanwhile, that team's 5s don't force pawns out.|Once per turn; no move 20.
+23|Embassy|While it is on a foe's start cell, that team's pawns can't capture it.|
+23|Bridgehead|While it is on a foe's start cell, your pawns may come out on that cell instead of your own.|
+23|Rival Ground|While it is within 6 cells of a foe's hallway entrance, that team's carrier moves 1 cell less.|
+23|Outpost|While it is on a safe square, your pawns may come out onto that safe square.|
+23|Dawn Raid|At the start of your turn, a lone foe pawn on the cell directly ahead of it moves 1 cell back.|That foe captures nothing.
+23|Roll Call|At the start of your turn, it may swap places with an ally on a cell next to it.|
+23|Morning Watch|At the start of your turn, choose an ally on a cell next to it. That ally can't be captured until your next turn.|Not your carrier.
+23|Wake-Up Call|At the start of your turn, if it is on a safe square, it gets 1 point.|Only while your team has no key.
+23|Retrace|At the end of your turn, it may go back to the cell it started your turn on.|
+23|Sentry Post|At the end of your turn, if it is on a safe square, foe pawns can't end a move on the cells next to it until your next turn.|
+23|Spring Trap|At the end of your turn, mark the cell directly ahead of it. A foe that ends a move there before your next turn moves 3 cells back.|That foe captures nothing.
+23|Watchman|At the end of your turn, mark a cell within 3 cells of it. Foe passes can't end there until your next turn.|
+23|Overtime|At the end of your turn, if it captured this turn, you roll once more.|That roll gives no extra roll.
+23|Time Out|You may skip your whole turn. Then no foe can capture your pawns until your next turn.|Once per game, recharging each time your team spends a key.
+23|Shadow Escort|When your carrier moves, it may move the same number of cells.|Once per turn; it can't capture this way.
+23|Tether|While it is within 6 cells of your carrier, the carrier's moves go 1 extra cell.|The carrier can't capture with that extra cell.
+23|Mirror Image|It may jump to the cell directly across the board, 34 cells away. It captures nothing there.|Once per game, recharging each time it is sent home; not while it is the carrier.
+23|Crossfire|Foe pawns between it and your carrier, within 6 cells, don't duel your passes.|
+23|Phalanx|While three of your pawns are within 6 cells of each other, bonus moves can't capture any of them.|
+23|Zone of Control|A foe pawn that moves onto a cell next to it must stop there.|Once per turn.
+23|Copycat|When an ally within 6 cells captures, it may move as many cells as that ally moved.|Once per turn; it can't capture this way.
+23|Spotter's Mark|Your pawns can capture a lone foe on a cell next to it with a move ending 1 cell short.|No move 20 for those captures.
+23|Shadow Walk|Cells holding foe pawns don't count when it moves.|
+23|Rally Point|Your pawns that come out may move straight to its cell if it is within 12 cells of your start cell.|They capture nothing.
+23|Comeback|While your team has fewer pawns home than every foe team, you win ties in duels over your passes.|
+23|Underdog's Bite|While your team has fewer pawns home than every foe team, its captures move 30.|
+23|Crowded House|While all four of your pawns are on the main track, rolls banked on it add 1.|
+23|Home Alone|While all your other pawns are at home, foes moving 1 to 3 cells can't capture it.|
+23|Shelter|While it is on the cell directly behind your barrier, it can't be captured.|Not while it is the carrier.
+23|Siege Line|While it is on the cell directly behind a foe barrier, that barrier breaks at the start of your turn: its owner moves one of its pawns 1 cell back.|
+23|Insomniac|At the end of each foe turn, if a foe pawn ended a move within 3 cells behind it, it may move 1 cell forward.|Once per turn; it can't capture this way.
+23|Eavesdropper|When a foe pass ends within 6 cells of it, it may move 1 cell toward the new carrier.|Once per turn; it can't capture this way.
+23|Witness|When an ally within 6 cells is captured, it may move 2 cells.|Once per turn; it can't capture this way.
+23|Sniper|You may spend a roll to capture a lone foe pawn exactly that many cells away, without moving it.|Once per turn; no move 20.
+23|Lighthouse|While it is on a safe square, passes that end within 2 cells of it skip their last duel.|
+23|High Ground|While it is on a safe square, add 1 to its duel rolls against foe passes.|
+23|Crossroads|While it is on any team's start cell, passes from it travel 2 extra cells.|
+23|Trail Boss|When it moves while ahead of all your other pawns, your pawn farthest behind may move 1 cell.|Once per turn; that pawn captures nothing.
+23|Picket Line|While it and two allies stand on three cells in a row, foe pawns can't move past any of them.|
+23|Look Back|You may spend a roll to capture a lone foe pawn on the cell directly behind it.|Once per turn; no move 20.
+23|Gap Filler|When an ally leaves a cell next to it, it may move onto that cell.|Once per turn; it captures nothing.
+23|Sideline|While it is on your start cell, a 6 can bring your pawns out, with no extra roll.|
+23|Doorway Guard|While it is on your start cell, your pawns that come out can't be captured until your next turn.|
+23|Lodestar|An ally that ends a move within 2 cells of it may slide onto its cell.|Once per turn.
+23|Sanctum|While it is on your start cell, your carrier on that cell can't be captured.|
+23|Watch Fire|While it is on a safe square, foe passes can't cross the cells next to it.|
+23|Long Shadow|Foe pawns can't end a move on the cell directly ahead of it.|
+23|Footpath|When it moves past an ally, that ally may move 1 cell.|Once per turn; that ally captures nothing.
+23|Bellwether|When it moves, an ally on its starting cell may move half as many cells, rounded down.|Once per turn; that ally captures nothing.
+23|Stalker|At the start of your turn, it may move 1 cell toward the nearest foe carrier within 6 cells.|It can't capture this way.
+23|Guiding Light|While it is on a safe square, your pawns moving past it may stop on that square.|
+23|Local|It moves 2 extra cells between your start cell and the next start cell ahead.|
+23|Rubber Band|It moves 2 extra cells while it is your rearmost pawn on the main track.|
+23|Slipstream|It moves 2 extra cells when it starts its move right behind an ally.|A boosted move can't capture.
+23|Inspired|It moves 1 extra cell for each of your pawns home.|
+23|Linked|At the start of the game, pick one ally. When either of them moves, the other may move 1 cell.|Once per turn; that step can't capture.
+23|Formation|While it and two allies are within 6 cells of each other, all three move 1 extra cell.|A boosted move can't capture.
+23|Lookout Post|Allies within 3 cells of it can't be captured by bonus moves.|
+23|Checkpoint|An ally that moves through its cell can't be captured until your next turn.|Not the carrier.
+23|Reunion|When two of your pawns end on the same cell in one turn, you roll again.|Once per turn.
+23|Unity|While all four of your pawns are out of home, it moves 1 extra cell.|
+23|Charge|Every ally may move 3 cells.|Once per game; those moves can't capture.
+23|Squeeze|When it and an ally stand on both sides of a lone foe, that foe moves 2 cells back.|
+23|Shield Line|While it and two allies stand on three cells in a row, none of them can be captured.|Not the carrier.
+23|Repel|Foe pawns can't end a move on the cells next to it.|
+23|Scramble|Swap the places of two foe pawns on the main track.|Once per game.
+23|Late Bloomer|Once two of your pawns are home, it moves double.|A doubled move can't capture.
+23|Overdrive|Once a foe team has three pawns home, it moves double.|A doubled move can't capture.
+23|Equalizer|While your team has fewer pawns home than every foe team, move every foe pawn on the main track 3 cells back.|Once per game.
+23|Backlog|It moves 1 extra cell for each of your pawns at home.|Up to 2 extra cells.
+23|Holdout|Once a foe team has three pawns home, add 1 to your duel rolls.|
+24|Wormhole|Place two tokens on empty cells. Any pawn that lands on one may jump to the other.|Once per game, and foes can use them too.
+24|Speed Pad|Place a token on an empty cell. Your pawns that land on it move 3 more cells.|That move can't capture.
+24|Pothole|Place a token on an empty cell. A foe that lands on it moves 2 cells back.|
+24|Pitfall|Place a token on an empty cell that isn't a safe square. The next foe to land on it is sent home.|Once per game; no move 20.
+24|Treasure|Place a token worth 4 points. The first pawn to land on it, yours or a foe's, gets them. Normal banking rules apply.|Once per game.
+24|Mile Marker|Place a token on an empty cell. Each of your pawns that moves past it gets 1 point. Normal banking rules apply.|
+24|Watchtower|Place a token. Foe passes that cross it must also duel you.|
+24|Bank Branch|Place a token. Your pawns bank 1 extra point while standing on it.|
+24|Bonfire|Place a token on an empty cell. Any pawn that lands on it loses its points.|Never a key.
+24|Totem|Place a token. Your pawns within 3 cells of it add 1 to their duel rolls.|
+24|Altar|Place a token. A pawn of yours standing on it forms a key at 12 points.|
+24|Ice Patch|Place a token on an empty cell. Any pawn that lands on it slides 2 cells farther.|
+24|Tinkerer|Move one of your team's tokens 1 cell, without using a roll.|Once per turn.
+24|Cleaner|Remove any token from the board.|Once per turn.
+24|Shell Game|Place two face-down tokens: one works as a Pothole, the other does nothing. Only you know which is which.|
+24|Fountain|Place a token. When one of your pawns lands on it, you roll again.|Once per turn.
+24|Fog Bank|Place a token. No pass can cross it.|
+24|Ward Stone|Place a token. Your pawns within 3 cells of it can't be targeted by foe abilities.|
+24|Tent|Place a token. Your pawns that end a move on it can't be captured until your next turn.|Not the carrier.
+24|Net|Place a token on an empty cell. The next foe to land on it can't move on its owner's next turn.|
+24|Bell|Place a token. When a foe lands on it, you may move any of your pawns 2 cells.|That move can't capture.
+24|Catapult|Place a token. Your pawns that start a move on it move double.|A doubled move can't capture.
+25|Advance Guard|It starts the game on your start cell instead of at home.|
+25|Opening Six|Your first roll of the game counts as a 6.|
+25|Early Bird|Your team takes the first turn of the game.|
+25|Mystery|At the start of the game, draw a random ability nobody picked for it. Keep it secret until you first use it.|
+25|Double Pick|In the ability draft, your team may take two abilities in a row once.|
+25|Veto|During the draft, ban one ability: no team may pick it.|
+25|Surveyor|Before the game, mark one empty cell with a token: it is an extra safe square all game.|
+25|Warm-up|During your first three turns, it moves 1 extra cell.|
+25|Rookie|Foes can't capture it during the first two rounds.|
+25|Garrison|It and one other pawn of yours start the game on your start cell.|
+25|Starter Key|Your team's first key costs 10 points.|
+25|Late Start|Your team skips its first turn, then starts with two pawns on your start cell.|
+25|Redraft|After the draft, swap one of your other abilities for one nobody picked.|
+25|Homestead|Before the game, choose a cell in your quarter of the board: it is a safe square for your pawns only.|
+25|Tail End|If your team takes the last turn of the first round, it starts the game on your start cell.|
+25|Pathbreaker|During the first two rounds, it can move through barriers.|
+25|Final Say|In the draft, your team may make its last pick after every other team has finished.|
+25|Echo Pick|Its ability is a copy of one already picked by another team.|
+25|Undecided|Choose its ability the first time it comes out, from the ones nobody picked.|
+25|Forward Post|After the draft, place it on any safe square in your quarter of the board.|
+25|Spare Pick|Your team drafts five abilities and keeps the four it likes best at the end.|
+25|Ceasefire|No pawn can be captured during the first round.|
+25|Mimic|Copy the ability of any pawn within 6 cells until the end of your turn.|Once per turn, and never a once-per-game ability.
+25|Apprentice|At the start of the game, pick one ally. It has the same ability as that ally.|
+25|Heir|When an ally reaches home, it may take that ally's ability instead of its own.|
+25|Shapeshifter|Swap its ability for any ability nobody picked.|Once per game.
+25|Recharge|Let an ally use a once-per-game ability a second time.|Once per game.
+25|Absorb|When it captures, it may take the captured pawn's ability instead of its own.|
+25|Immune|Foe abilities can't target or affect it.|
+25|Juggler|Swap the abilities of any two of your pawns.|Once per game.
+25|Sponge|When a foe ability affects it, it may use that same ability once later.|
+25|Amplify|Double the numbers in an ally's ability for one use.|Once per game.
+25|Swindler|Swap abilities with a foe pawn on its cell.|Once per game.
+25|Twin Gifts|It holds two of your team's four abilities, and one of your other pawns holds none.|
+25|Sleeper|Its ability does nothing until one of your pawns reaches home. Then it picks any ability nobody picked.|
+25|Borrower|It may use the ability of an ally on its cell.|Once per turn.
+25|Bulwark|While it is on the main track, foe abilities can't cancel, remove or swap your team's abilities.|
+25|Bequest|When it reaches home, one ally gains a second ability: any one nobody picked.|
+25|Broker|After the draft, you may trade one ability with another team, if they agree.|
+25|Second Nature|Use the ability of any ally, wherever it is.|Once per game.
+25|Adaptive|The first time your team has fewer pawns home than every foe team, swap its ability for one nobody picked.|
+25|Mix-up|Two foe pawns swap abilities.|Once per game.
+25|Siphon|When a foe uses an ability within 6 cells of it, it gets 1 point. Normal banking rules apply.|
+25|Insight|Hidden foe abilities and face-down tokens are shown to you.|
+25|Silencer|A pawn it captures loses its ability for the rest of the game.|Once per game.
+25|Relentless|Its captures ignore abilities that would stop or undo them.|
+25|Curse|The pawn that captures it loses its ability for the rest of the game.|
+25|Trader|Swap abilities with an ally on its cell.|Once per game.
+25|Anchor|Foe abilities can't move allies on its cell.|
+25|Chaperone|Allies on its cell can't be targeted by foe abilities.|
+25|Disarm|A foe pawn's ability does nothing until the end of its owner's next turn.|Once per game.
+25|Dazzle|Foes on the cells next to it can't use their abilities.|
+25|Reflect|When a foe ability targets it, that ability hits the foe instead.|Once per game.
+25|Counterspell|Cancel a foe's ability as it is being used.|Once per game.
+25|Lucky Dip|Use a random ability nobody picked, once.|Once per game.
+25|Retort|When a foe ability targets it, it may move 2 cells.|That move can't capture.
+25|Spring Back|When a foe ability moves it backward, it moves forward the same amount at the start of your next turn.|

@@ -3,6 +3,10 @@ package com.parchiste.android.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +30,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.parchiste.android.AbilityActivity
 import com.parchiste.android.BoardState
+import com.parchiste.android.CurrentMatch
 import com.parchiste.android.loadBoard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -36,12 +43,13 @@ import kotlinx.coroutines.withContext
 import uniffi.parchiste.BoardConfig
 import uniffi.parchiste.GameView
 import uniffi.parchiste.PawnMove
-import uniffi.parchiste.rollDelayMs
 
-/** A pawn on its way: its [move], how much of it is done, and the view [before] it. */
-class MovingPawn(val move: PawnMove, val before: GameView) {
-    /** From 0 to 1. */
-    val progress = Animatable(0f)
+/** Pawns on their way: their [moves], how long ago they started, and the view [before] them. */
+class MovingPawns(val moves: List<PawnMove>, val before: GameView) {
+    val durationMs = moves.maxOf { it.delayMs + it.durationMs }.toInt()
+
+    /** Milliseconds, from 0 to [durationMs]. */
+    val elapsed = Animatable(0f)
 }
 
 @Composable
@@ -57,10 +65,13 @@ fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
             }
             is BoardState.Ready -> {
                 var view by remember(s) { mutableStateOf(s.game.view()) }
-                var moving by remember(s) { mutableStateOf<MovingPawn?>(null) }
+                var moving by remember(s) { mutableStateOf<MovingPawns?>(null) }
                 LaunchedEffect(moving) {
                     moving?.let {
-                        it.progress.animateTo(1f, tween(it.move.durationMs.toInt(), easing = LinearEasing))
+                        it.elapsed.animateTo(
+                            it.durationMs.toFloat(),
+                            tween(it.durationMs, easing = LinearEasing),
+                        )
                         moving = null
                     }
                 }
@@ -70,14 +81,30 @@ fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
                     if (moving != null) return
                     val before = view
                     view = action()
-                    moving = view.moved?.let { MovingPawn(it, before) }
+                    moving = view.moves.takeIf { it.isNotEmpty() }?.let { MovingPawns(it, before) }
+                }
+
+                // Abilities are picked in an activity of their own: when the
+                // match starts, and when one lets a player pick another.
+                val context = LocalContext.current
+                val picker = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult(),
+                ) { result ->
+                    if (result.resultCode == Activity.RESULT_OK) view = s.game.view() else onBack()
+                }
+                val picking = view.draft != null && moving == null
+                LaunchedEffect(s, picking) {
+                    if (picking) {
+                        CurrentMatch.game = s.game
+                        picker.launch(Intent(context, AbilityActivity::class.java))
+                    }
                 }
 
                 // The dice rolls by itself, a moment after each turn starts.
                 LaunchedEffect(s) {
                     while (true) {
                         snapshotFlow { view.canRoll && moving == null }.first { it }
-                        delay(rollDelayMs().toLong())
+                        delay(view.rollDelayMs.toLong())
                         // There are no frames while the app is in the
                         // background, so the game waits there.
                         withFrameNanos { }
@@ -90,14 +117,18 @@ fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
                         image = s.image,
                         pawns = view.pawns,
                         target = view.target,
+                        tokens = view.tokens,
+                        squares = if (moving == null) view.squares else emptyList(),
                         moving = moving,
                         onPawn = { pawn -> act { s.game.clickPawn(pawn) } },
+                        onSquare = { square -> act { s.game.act(square) } },
                         modifier = Modifier.weight(1f),
                     )
                     DiceBar(
                         // While a pawn moves: the new roll, but still the
-                        // player who rolled it.
-                        view = moving?.before?.copy(roll = view.roll) ?: view,
+                        // player who rolled it, and nothing to press.
+                        view = moving?.before?.copy(roll = view.roll, actions = emptyList()) ?: view,
+                        onAction = { action -> act { s.game.act(action) } },
                     )
                 }
             }

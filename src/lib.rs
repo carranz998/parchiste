@@ -24,8 +24,12 @@ mod error;
 mod ffi;
 mod game;
 pub mod protocol;
+mod rules;
 
 pub use config::BoardConfig;
 pub use dice::{default_dice_sides, roll_dice};
 pub use ffi::{default_board_config, render_board_svg, BoardSvg, ParchisteError};
-pub use game::{roll_delay_ms, Game, GameView, PathPoint, PawnMove, PawnView, TargetView};
+pub use game::{
+    all_abilities, AbilityInfo, ActionView, DraftPawn, DraftView, Game, GameView, PathPoint,
+    PawnMove, PawnView, SquareView, TargetView, TokenView,
+};

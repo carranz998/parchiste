@@ -27,3 +27,7 @@ sha2 = "0.10"
 # test builds too.
 [profile.dev.package."*"]
 opt-level = 2
+
+# The tests play thousands of whole games.
+[profile.test]
+opt-level = 2

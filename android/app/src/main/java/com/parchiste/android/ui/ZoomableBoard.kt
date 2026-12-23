@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -37,8 +38,11 @@ import com.parchiste.android.BoardImage
 import kotlin.math.PI
 import kotlin.math.sin
 import uniffi.parchiste.PathPoint
+import uniffi.parchiste.PawnMove
 import uniffi.parchiste.PawnView
+import uniffi.parchiste.SquareView
 import uniffi.parchiste.TargetView
+import uniffi.parchiste.TokenView
 
 /** How large one square can get when zoomed all the way in. */
 private val MaxCellSize = 120.dp
@@ -63,8 +67,9 @@ private const val HopGrowth = 0.35f
 
 private val HaloColor = Color(0xFFFFC107)
 private val PawnOutline = Color(0xFF212121)
+private val KeyColor = Color(0xFFFFD600)
 
-/** For the numbers on the pawns. Linear, so they do not shake while moving. */
+/** For the numbers on the pawns and their badges. Linear, so they do not shake while moving. */
 private val NumberPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.LINEAR_TEXT_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
     textAlign = Paint.Align.CENTER
     typeface = Typeface.DEFAULT_BOLD
@@ -72,9 +77,10 @@ private val NumberPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.LINEAR_TEXT_FLAG 
 
 /**
  * Shows the board's vector picture filling the available space, with the
- * [pawns] on top, the [moving] one hopping along its path, and the [target]
+ * [pawns] on top, the [moving] ones hopping along their paths, and the [target]
  * square where the selected one would land; tapping one that can be selected
- * calls [onPawn] with its id, at once. Pinch to
+ * calls [onPawn] with its id, at once. Under them are the [tokens] of the
+ * abilities, and the [squares] to choose from, which call [onSquare]. Pinch to
  * zoom, drag with one or more fingers to scroll, double-tap to zoom in on a
  * spot or back out to the whole board.
  *
@@ -88,13 +94,18 @@ fun ZoomableBoard(
     image: BoardImage,
     pawns: List<PawnView>,
     target: TargetView?,
-    moving: MovingPawn?,
+    tokens: List<TokenView>,
+    squares: List<SquareView>,
+    moving: MovingPawns?,
     onPawn: (UInt) -> Unit,
+    onSquare: (UInt) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The gesture handlers outlive a recomposition; these keep them up to date.
     val currentPawns by rememberUpdatedState(pawns)
     val currentOnPawn by rememberUpdatedState(onPawn)
+    val currentSquares by rememberUpdatedState(squares)
+    val currentOnSquare by rememberUpdatedState(onSquare)
     val minReachPx = with(LocalDensity.current) { MinPawnReach.toPx() }
     val maxCellPx = with(LocalDensity.current) { MaxCellSize.toPx() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
@@ -141,6 +152,13 @@ fun ZoomableBoard(
         .minByOrNull { (_, distance) -> distance }
         ?.first
 
+    /** The square to choose nearest to a point of the screen, if any is close. */
+    fun squareAt(tap: Offset): SquareView? = currentSquares
+        .map { it to (offset + Offset(it.x + it.size / 2, it.y + it.size / 2) * scale - tap).getDistance() }
+        .filter { (square, distance) -> distance <= maxOf(square.size * 0.7f * scale, minReachPx) }
+        .minByOrNull { (_, distance) -> distance }
+        ?.first
+
     Box(
         modifier
             .fillMaxSize()
@@ -167,8 +185,11 @@ fun ZoomableBoard(
                     val isDouble = now - lastTime <= viewConfiguration.doubleTapTimeoutMillis &&
                         lastTap?.let { (it - tap).getDistance() <= DoubleTapReach.toPx() } == true
                     lastTap = null
+                    val square = squareAt(tap)
                     val pawn = pawnAt(tap)
-                    if (pawn != null) {
+                    if (square != null) {
+                        currentOnSquare(square.id)
+                    } else if (pawn != null) {
                         currentOnPawn(pawn.id)
                     } else if (!isDouble) {
                         lastTap = tap
@@ -201,13 +222,18 @@ fun ZoomableBoard(
                 translate(offset.x, offset.y)
                 scale(scale, scale, pivot = Offset.Zero)
             }) {
+                tokens.forEach { drawToken(it) }
+                squares.forEach { drawSquare(it) }
                 if (target != null) drawTarget(target)
-                val (onTheirWay, still) = pawns.partition { it.id == moving?.move?.id }
+                val moves = moving?.moves.orEmpty().groupBy { it.id }
+                val (onTheirWay, still) = pawns.partition { it.id in moves }
                 still.forEach { drawPawn(it, Offset(it.x, it.y), it.radius) }
-                // Last, so it passes over the others.
+                // Last, so they pass over the others.
                 if (moving != null) {
-                    val (center, size) = pawnOnPath(moving.move.path, moving.progress.value)
-                    onTheirWay.forEach { drawPawn(it, center, it.radius * size) }
+                    onTheirWay.forEach {
+                        val (center, size) = positionAt(moves.getValue(it.id), moving.elapsed.value)
+                        drawPawn(it, center, it.radius * size)
+                    }
                 }
             }
         }
@@ -216,6 +242,16 @@ fun ZoomableBoard(
 
 /** A colour from the library, #rrggbb, for Compose. */
 internal fun parseColor(color: String): Color = Color(android.graphics.Color.parseColor(color))
+
+/**
+ * Where a pawn with these [moves] is, [elapsed] milliseconds after the action,
+ * and its size relative to a still pawn.
+ */
+private fun positionAt(moves: List<PawnMove>, elapsed: Float): Pair<Offset, Float> {
+    val move = moves.lastOrNull { it.delayMs.toFloat() <= elapsed } ?: moves.first()
+    val t = (elapsed - move.delayMs.toFloat()) / move.durationMs.toFloat()
+    return pawnOnPath(move.path, t.coerceIn(0f, 1f))
+}
 
 /**
  * Where a moving pawn is, at [t] from 0 to 1 of its move, and its size relative
@@ -238,16 +274,60 @@ private fun DrawScope.drawTarget(target: TargetView) {
     drawRect(PawnOutline, corner, size, style = Stroke(line))
 }
 
+/** A marker: a tile of its team's colour with the first letter of its ability. */
+private fun DrawScope.drawToken(token: TokenView) {
+    val side = token.size * 0.7f
+    val corner = Offset(token.x - side / 2, token.y - side / 2)
+    drawRect(parseColor(token.color), corner, Size(side, side))
+    drawRect(PawnOutline, corner, Size(side, side), style = Stroke(token.size * 0.06f))
+    drawRect(Color.White.copy(alpha = 0.8f), corner + Offset(side * 0.15f, side * 0.15f), Size(side * 0.7f, side * 0.7f))
+    drawCentered(token.label.take(1), Offset(token.x, token.y), side * 0.6f, PawnOutline)
+}
+
+/** A square that can be chosen. */
+private fun DrawScope.drawSquare(square: SquareView) {
+    val line = square.size * 0.1f
+    val corner = Offset(square.x + line / 2, square.y + line / 2)
+    val size = Size(square.size - line, square.size - line)
+    drawRect(HaloColor.copy(alpha = 0.4f), corner, size)
+    drawRect(HaloColor, corner, size, style = Stroke(line))
+}
+
 private fun DrawScope.drawPawn(pawn: PawnView, center: Offset, radius: Float) {
     if (pawn.selected) drawCircle(PawnOutline, radius * SelectedScale, center)
     if (pawn.movable || pawn.selected) drawCircle(HaloColor, radius * HaloScale, center)
     drawCircle(parseColor(pawn.color), radius, center)
     drawCircle(PawnOutline, radius, center, style = Stroke(radius * 0.2f))
 
-    // Its number, centred.
     val text = pawn.number.toString()
-    NumberPaint.color = android.graphics.Color.parseColor(pawn.numberColor)
-    NumberPaint.textSize = radius * if (text.length == 1) 1.3f else 1f
+    val textSize = radius * if (text.length == 1) 1.3f else 1f
+    drawCentered(text, center, textSize, parseColor(pawn.numberColor))
+    if (pawn.hasKey || pawn.points > 0u) {
+        drawBadge(pawn, center + Offset(radius * 0.75f, -radius * 0.75f), radius * 0.6f)
+    }
+}
+
+/** What a pawn holds: a key on gold, or its points on white. */
+private fun DrawScope.drawBadge(pawn: PawnView, center: Offset, radius: Float) {
+    drawCircle(if (pawn.hasKey) KeyColor else Color.White, radius, center)
+    drawCircle(PawnOutline, radius, center, style = Stroke(radius * 0.15f))
+    if (!pawn.hasKey) {
+        drawCentered(pawn.points.toString(), center, radius * 1.2f, PawnOutline)
+        return
+    }
+    // The key: its ring, its shaft and two teeth.
+    val line = radius * 0.2f
+    fun at(x: Float, y: Float) = center + Offset(x * radius, y * radius)
+    drawCircle(PawnOutline, radius * 0.25f, at(-0.35f, 0f), style = Stroke(line))
+    drawLine(PawnOutline, at(-0.1f, 0f), at(0.65f, 0f), line)
+    for (tooth in listOf(0.3f, 0.55f)) {
+        drawLine(PawnOutline, at(tooth, 0f), at(tooth, 0.3f), line)
+    }
+}
+
+private fun DrawScope.drawCentered(text: String, center: Offset, size: Float, color: Color) {
+    NumberPaint.color = color.toArgb()
+    NumberPaint.textSize = size
     val baseline = center.y - (NumberPaint.ascent() + NumberPaint.descent()) / 2
     drawIntoCanvas { it.nativeCanvas.drawText(text, center.x, baseline, NumberPaint) }
 }

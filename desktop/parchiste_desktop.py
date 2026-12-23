@@ -4,9 +4,13 @@
 The same app as on Android: a start screen that edits the board parameters,
 starting from the library's defaults, and a board screen that shows the board
 the Rust library builds and draws as SVG, with the pawns on top. The players
-take turns, and the dice rolls by itself: a 5 brings a pawn out, other rolls move one of your pawns: click it
-to see where it would go, and again to move it there, square by square. If only
-one can move, it moves by itself after the roll. Scroll to zoom, drag to move, double-click to zoom
+take turns, and the dice rolls by itself: a 5 brings a pawn out, other rolls are
+spent on one of your pawns: click it to see where it would go and what else it
+can do, as buttons under the board, and again to move it there, square by
+square. If there is only one thing to do, it is done by itself after the roll.
+Before the match each team picks an ability for each of its pawns, in turn; one
+that was picked is gone for everybody.
+The rules, and the texts of the buttons, come from the library. Scroll to zoom, drag to move, double-click to zoom
 in on a spot or back out to the whole board, Escape or Back to return to the
 start screen. A config the library rejects is shown as a list of reasons, not a
 crash.
@@ -15,7 +19,9 @@ The library is reached through its UniFFI Python bindings, `parchiste.py`,
 which load `libparchiste.so` from the folder they are in.
 """
 
+import functools
 import math
+import random
 import threading
 
 import cairo
@@ -28,10 +34,10 @@ from gi.repository import Gdk, GLib, Gtk, Rsvg  # noqa: E402
 
 from parchiste import (  # noqa: E402
     Game,
+    all_abilities,
     default_board_config,
     default_dice_sides,
     render_board_svg,
-    roll_delay_ms,
 )
 
 # How large one square can get when zoomed all the way in, in pixels.
@@ -100,11 +106,26 @@ def load_board(config, dice_sides):
         board = render_board_svg(config)
         handle = Rsvg.Handle.new_from_data(board.svg.encode("utf-8"))
         size = board.width, board.height, board.cell_size
-        return Game(config, dice_sides), (handle, *size)
+        return Game.with_abilities(config, dice_sides), (handle, *size)
     except MemoryError:
         return "The board is too large for this computer's memory."
     except Exception as e:  # the library's ParchisteError, or a parse error
         return str(e)
+
+
+@functools.cache
+def abilities():
+    """Every ability, by its number. They never change."""
+    return {a.number: a for a in all_abilities()}
+
+
+def ability_markup(ability):
+    """What an ability is called and does, for a label."""
+    escape = GLib.markup_escape_text
+    text = f"<b>{escape(ability.name)}</b>\n{escape(ability.effect)}"
+    if ability.nerf:
+        text += f"\n<small><i>{escape(ability.nerf)}</i></small>"
+    return text
 
 
 def pawn_on_path(path, t):
@@ -116,6 +137,15 @@ def pawn_on_path(path, t):
     a, b = path[hop], path[hop + 1]
     size = 1 + HOP_GROWTH * math.sin(math.pi * f)
     return a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, size
+
+
+def position_at(moves, elapsed):
+    """Where a pawn with these moves is, that many milliseconds after the
+    action: (x, y, size), as in pawn_on_path."""
+    started = [m for m in moves if m.delay_ms <= elapsed]
+    move = started[-1] if started else moves[0]
+    t = (elapsed - move.delay_ms) / move.duration_ms
+    return pawn_on_path(move.path, min(max(t, 0.0), 1.0))
 
 
 class StartScreen(Gtk.Box):
@@ -194,15 +224,19 @@ class ZoomableBoard(Gtk.DrawingArea):
     view moves or resizes, from the vectors so it stays sharp at any zoom. The
     pawns are never cached: they are drawn anew over it each frame."""
 
-    def __init__(self, handle, width, height, cell_size, on_pawn):
+    def __init__(self, handle, width, height, cell_size, on_pawn, on_square):
         super().__init__(can_focus=True)
         self.on_pawn = on_pawn
+        self.on_square = on_square
         self.pawns = []
+        # The markers of the abilities, and the squares to choose from.
+        self.tokens = []
+        self.squares = []
         # The square where the selected pawn would land.
         self.target = None
-        # The pawn on its way and how much of it is done, from 0 to 1.
-        self.move = None
-        self.move_t = 0.0
+        # The moves being shown, and the milliseconds since they started.
+        self.moves = []
+        self.elapsed = 0.0
         # The drawn board, and the view it was drawn for.
         self.cache = None
         self.cache_key = None
@@ -292,18 +326,24 @@ class ZoomableBoard(Gtk.DrawingArea):
         cr.paint()
         cr.translate(self.ox, self.oy)
         cr.scale(self.scale, self.scale)
-        if self.target is not None:
+        for token in self.tokens:
+            self._draw_token(cr, token)
+        # What can be chosen waits for the pawns on their way.
+        for square in [] if self.moves else self.squares:
+            self._draw_square(cr, square)
+        if self.target is not None and not self.moves:
             self._draw_target(cr, self.target)
-        moving = None
+        moving = []
         for pawn in self.pawns:
-            if self.move is not None and pawn.id == self.move.id:
-                moving = pawn
+            moves = [m for m in self.moves if m.id == pawn.id]
+            if moves:
+                moving.append((pawn, moves))
             else:
                 self._draw_pawn(cr, pawn, pawn.x, pawn.y, pawn.radius)
-        # Last, so it passes over the others.
-        if moving is not None:
-            x, y, size = pawn_on_path(self.move.path, self.move_t)
-            self._draw_pawn(cr, moving, x, y, moving.radius * size)
+        # Last, so they pass over the others.
+        for pawn, moves in moving:
+            x, y, size = position_at(moves, self.elapsed)
+            self._draw_pawn(cr, pawn, x, y, pawn.radius * size)
 
     def _board_surface(self):
         """The board as seen now: the cached drawing if the view is the same."""
@@ -334,6 +374,34 @@ class ZoomableBoard(Gtk.DrawingArea):
         cr.set_line_width(line)
         cr.stroke()
 
+    def _draw_token(self, cr, token):
+        """A marker: a tile of its team's colour with the first letter of its
+        ability."""
+        side = token.size * 0.7
+        x, y = token.x - side / 2, token.y - side / 2
+        cr.rectangle(x, y, side, side)
+        Gdk.cairo_set_source_rgba(cr, rgba(token.color))
+        cr.fill_preserve()
+        cr.set_source_rgb(0.13, 0.13, 0.13)
+        cr.set_line_width(token.size * 0.06)
+        cr.stroke()
+        cr.rectangle(x + side * 0.15, y + side * 0.15, side * 0.7, side * 0.7)
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.8)
+        cr.fill()
+        dark = Gdk.RGBA(0.13, 0.13, 0.13, 1.0)
+        self._draw_text(cr, token.label[0], token.x, token.y, side * 0.6, dark)
+
+    def _draw_square(self, cr, square):
+        """A square that can be chosen."""
+        line = square.size * 0.1
+        side = square.size - line
+        cr.rectangle(square.x + line / 2, square.y + line / 2, side, side)
+        cr.set_source_rgba(1.0, 0.76, 0.03, 0.4)
+        cr.fill_preserve()
+        cr.set_source_rgb(1.0, 0.76, 0.03)
+        cr.set_line_width(line)
+        cr.stroke()
+
     def _draw_pawn(self, cr, pawn, x, y, radius):
         if pawn.selected:
             cr.arc(x, y, radius * 1.6, 0, 2 * math.pi)
@@ -351,10 +419,43 @@ class ZoomableBoard(Gtk.DrawingArea):
         cr.set_line_width(radius * 0.2)
         cr.stroke()
 
-        # Its number, centred.
         text = str(pawn.number)
+        size = radius * (1.3 if len(text) == 1 else 1.0)
+        self._draw_text(cr, text, x, y, size, rgba(pawn.number_color))
+        if pawn.has_key or pawn.points > 0:
+            self._draw_badge(cr, pawn, x + radius * 0.75, y - radius * 0.75, radius * 0.6)
+
+    def _draw_badge(self, cr, pawn, x, y, radius):
+        """What a pawn holds: a key on gold, or its points on white."""
+        dark = Gdk.RGBA(0.13, 0.13, 0.13, 1.0)
+        cr.new_path()
+        cr.arc(x, y, radius, 0, 2 * math.pi)
+        if pawn.has_key:
+            cr.set_source_rgb(1.0, 0.84, 0.0)
+        else:
+            cr.set_source_rgb(1.0, 1.0, 1.0)
+        cr.fill_preserve()
+        Gdk.cairo_set_source_rgba(cr, dark)
+        cr.set_line_width(radius * 0.15)
+        cr.stroke()
+        if not pawn.has_key:
+            self._draw_text(cr, str(pawn.points), x, y, radius * 1.2, dark)
+            return
+        # The key: its ring, its shaft and two teeth.
+        cr.set_line_width(radius * 0.2)
+        cr.arc(x - radius * 0.35, y, radius * 0.25, 0, 2 * math.pi)
+        cr.stroke()
+        cr.move_to(x - radius * 0.1, y)
+        cr.line_to(x + radius * 0.65, y)
+        for tooth in (0.3, 0.55):
+            cr.move_to(x + radius * tooth, y)
+            cr.line_to(x + radius * tooth, y + radius * 0.3)
+        cr.stroke()
+
+    def _draw_text(self, cr, text, x, y, size, color):
+        """Writes a text centred on a point."""
         cr.select_font_face("sans-serif", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        cr.set_font_size(radius * (1.3 if len(text) == 1 else 1.0))
+        cr.set_font_size(size)
         options = cairo.FontOptions()
         # Not rounded to whole pixels, so it does not shake while moving.
         options.set_hint_metrics(cairo.HINT_METRICS_OFF)
@@ -362,21 +463,26 @@ class ZoomableBoard(Gtk.DrawingArea):
         cr.set_font_options(options)
         left, top, width, height = cr.text_extents(text)[:4]
         cr.move_to(x - left - width / 2, y - top - height / 2)
-        Gdk.cairo_set_source_rgba(cr, rgba(pawn.number_color))
+        Gdk.cairo_set_source_rgba(cr, color)
         cr.show_text(text)
 
-    def show_pawns(self, pawns, target=None, move=None, on_done=None):
-        """Shows the pawns and the square the selected one would land on. With a move, its pawn hops along the path first, and
-        on_done is called when it arrives."""
-        self.pawns = pawns
-        self.target = target
+    def show_view(self, view, on_done=None):
+        """Shows the pawns, the markers and what can be chosen. If pawns move,
+        they hop along their paths first, and on_done is called when the last
+        one arrives."""
+        moves = view.moves
+        self.pawns = view.pawns
+        self.tokens = view.tokens
+        self.target = view.target
+        self.squares = view.squares
         self.queue_draw()
-        if move is None:
+        if not moves:
             return
         if not self.get_settings().get_property("gtk-enable-animations"):
             on_done()
             return
-        self.move, self.move_t = move, 0.0
+        self.moves, self.elapsed = moves, 0.0
+        end = max(m.delay_ms + m.duration_ms for m in moves)
         start = None
 
         def tick(_widget, clock):
@@ -384,11 +490,11 @@ class ZoomableBoard(Gtk.DrawingArea):
             now = clock.get_frame_time()  # microseconds
             if start is None:
                 start = now
-            self.move_t = min((now - start) / (move.duration_ms * 1000), 1.0)
+            self.elapsed = (now - start) / 1000
             self.queue_draw()
-            if self.move_t < 1.0:
+            if self.elapsed < end:
                 return GLib.SOURCE_CONTINUE
-            self.move = None
+            self.moves = []
             on_done()
             return GLib.SOURCE_REMOVE
 
@@ -408,6 +514,14 @@ class ZoomableBoard(Gtk.DrawingArea):
             if distance <= reach and distance < best_distance:
                 best, best_distance = pawn, distance
         return best
+
+    def _square_at(self, x, y):
+        """The square to choose at a point of the window, if any."""
+        bx, by = (x - self.ox) / self.scale, (y - self.oy) / self.scale
+        for square in self.squares:
+            if 0 <= bx - square.x < square.size and 0 <= by - square.y < square.size:
+                return square
+        return None
 
     def _press(self, _widget, event):
         self.grab_focus()
@@ -432,9 +546,12 @@ class ZoomableBoard(Gtk.DrawingArea):
             self.drag = None
             if self.click is not None:
                 self.click = None
+                square = self._square_at(event.x, event.y)
                 pawn = self._pawn_at(event.x, event.y)
-                self.click_on_pawn = pawn is not None
-                if pawn is not None:
+                self.click_on_pawn = pawn is not None or square is not None
+                if square is not None:
+                    self.on_square(square.id)
+                elif pawn is not None:
                     self.on_pawn(pawn.id)
         return False
 
@@ -477,20 +594,36 @@ class ZoomableBoard(Gtk.DrawingArea):
 
 
 class DiceBar(Gtk.Box):
-    """Whose turn it is, the last roll and what to do next."""
+    """Whose turn it is, the last roll, what to do next and the buttons to do
+    it."""
 
-    def __init__(self):
-        super().__init__(spacing=16, halign=Gtk.Align.CENTER)
+    def __init__(self, on_action):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.set_border_width(8)
+        self.on_action = on_action
+        status = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER)
+        self.pack_start(status, False, False, 0)
         self.turn_color = Gdk.RGBA()
         self.turn = Gtk.DrawingArea(valign=Gtk.Align.CENTER)
         self.turn.set_size_request(24, 24)
         self.turn.connect("draw", self._draw_turn)
-        self.pack_start(self.turn, False, False, 0)
+        status.pack_start(self.turn, False, False, 0)
         self.result = Gtk.Label(label="–")
-        self.pack_start(self.result, False, False, 0)
-        self.message = Gtk.Label()
-        self.pack_start(self.message, False, False, 0)
+        status.pack_start(self.result, False, False, 0)
+        self.message = Gtk.Label(wrap=True, xalign=0)
+        status.pack_start(self.message, False, False, 0)
+        self.pawns = []
+        info = Gtk.Button(label="Abilities", valign=Gtk.Align.CENTER)
+        info.connect("clicked", lambda _b: self._show_abilities())
+        status.pack_start(info, False, False, 0)
+        # As tall as a button even when empty, so the board keeps its size.
+        self.actions = Gtk.FlowBox(
+            selection_mode=Gtk.SelectionMode.NONE,
+            max_children_per_line=12,
+            halign=Gtk.Align.CENTER,
+        )
+        self.actions.set_size_request(-1, 40)
+        self.pack_start(self.actions, False, False, 0)
 
     def _draw_turn(self, _widget, cr):
         cr.arc(12, 12, 11, 0, 2 * math.pi)
@@ -498,19 +631,173 @@ class DiceBar(Gtk.Box):
         cr.fill()
 
     def show_view(self, view):
+        self.pawns = view.pawns
         self.turn_color = rgba(view.turn_color)
         self.turn.queue_draw()
         self._show_roll(view.roll)
         self.message.set_text(view.message)
+        self._show_actions(view.actions)
 
     def show_moving(self, view):
         """While a pawn moves: the new roll, but still the player who rolled
-        it."""
+        it, and nothing to press."""
         self._show_roll(view.roll)
+        self._show_actions([])
+
+    def _show_abilities(self):
+        """What every pawn's abilities do."""
+        dialog = Gtk.Dialog(
+            title="Abilities", transient_for=self.get_toplevel(), modal=True
+        )
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+        dialog.set_default_size(560, 480)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_border_width(12)
+        for pawn in self.pawns:
+            texts = [ability_markup(abilities()[n]) for n in pawn.abilities]
+            label = Gtk.Label(xalign=0, wrap=True)
+            label.set_markup(
+                f"<span background='{pawn.color}' foreground='{pawn.number_color}'>"
+                f"<b> {pawn.number} </b></span>  "
+                + ("\n".join(texts) or "None, or a secret")
+            )
+            box.pack_start(label, False, False, 0)
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroller.add(box)
+        dialog.get_content_area().pack_start(scroller, True, True, 0)
+        dialog.connect("response", lambda d, _response: d.destroy())
+        dialog.show_all()
+
+    def _show_actions(self, actions):
+        for child in self.actions.get_children():
+            child.destroy()
+        # Side by side; past four they wrap if the window is narrow.
+        self.actions.set_min_children_per_line(min(len(actions), 4))
+        for action in actions:
+            button = Gtk.Button(label=action.label)
+            button.connect("clicked", lambda _b, id=action.id: self.on_action(id))
+            self.actions.add(button)
+        self.actions.show_all()
 
     def _show_roll(self, roll):
         text = "–" if roll is None else roll
         self.result.set_markup(f"<span size='xx-large' weight='bold'>{text}</span>")
+
+
+class AbilityScreen(Gtk.Box):
+    """The team that picks, its pawns, and the abilities that nobody has: pick a
+    pawn, an ability from the list, and confirm. Then it is the next team's turn."""
+
+    def __init__(self, game, on_view):
+        super().__init__(spacing=16)
+        self.set_border_width(16)
+        self.game = game
+        # Called with the game after each pick.
+        self.on_view = on_view
+        self.draft = None
+        self.pawn = 0
+        self.words = []
+
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        side.set_size_request(280, -1)
+        self.pack_start(side, False, False, 0)
+        self.title = Gtk.Label(xalign=0, wrap=True, max_width_chars=28)
+        side.pack_start(self.title, False, False, 0)
+        self.slots = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        side.pack_start(self.slots, False, False, 0)
+        self.pick = Gtk.Button(label="Pick an ability")
+        self.pick.get_child().set_line_wrap(True)
+        self.pick.get_style_context().add_class("suggested-action")
+        self.pick.connect("clicked", lambda _b: self._pick(self._chosen()))
+        side.pack_start(self.pick, False, False, 0)
+        lucky = Gtk.Button(label="Random")
+        lucky.connect("clicked", lambda _b: self._pick_random())
+        side.pack_start(lucky, False, False, 0)
+        self.keep = Gtk.Button(label="Keep these four", no_show_all=True)
+        self.keep.connect("clicked", lambda _b: self.on_view(self.game.skip_pick()))
+        side.pack_start(self.keep, False, False, 0)
+
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.pack_start(right, True, True, 0)
+        self.search = Gtk.SearchEntry()
+        self.search.connect("search-changed", lambda _e: self._filter())
+        right.pack_start(self.search, False, False, 0)
+        self.list = Gtk.ListBox()
+        self.list.set_filter_func(lambda row: self._is_shown(row.ability))
+        self.list.connect("row-selected", lambda _l, _row: self._show_chosen())
+        self.list.connect("row-activated", lambda _l, _row: self._show_chosen())
+        for ability in abilities().values():
+            row = Gtk.ListBoxRow()
+            row.ability = ability
+            label = Gtk.Label(xalign=0, wrap=True, margin=8)
+            label.set_markup(ability_markup(ability))
+            row.add(label)
+            self.list.add(row)
+        self.scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.scroller.add(self.list)
+        right.pack_start(self.scroller, True, True, 0)
+        self.show_all()
+
+    def show_draft(self, draft):
+        """Starts a new pick, with nothing chosen."""
+        self.draft = draft
+        self.taken = set(draft.taken)
+        text = GLib.markup_escape_text(draft.text)
+        self.title.set_markup(f"<big><span foreground='{draft.color}'>⬤</span> <b>{text}</b></big>")
+        empty = [p.index for p in draft.pawns if p.ability is None]
+        self.pawn = empty[0] if empty else 0
+        for child in self.slots.get_children():
+            child.destroy()
+        group = None
+        for pawn in draft.pawns:
+            name = "no ability yet" if pawn.ability is None else abilities()[pawn.ability].name
+            slot = Gtk.RadioButton.new_with_label_from_widget(group, f"Pawn {pawn.number}: {name}")
+            group = group or slot
+            slot.set_active(pawn.index == self.pawn)
+            slot.set_sensitive(pawn.ability is None or draft.can_skip)
+            slot.connect("toggled", self._choose_pawn, pawn.index)
+            self.slots.pack_start(slot, False, False, 0)
+        self.slots.show_all()
+        self.keep.set_visible(draft.can_skip)
+        self.search.set_text("")
+        left = len(abilities()) - len(self.taken)
+        self.search.set_placeholder_text(f"Search {left} abilities")
+        self.list.unselect_all()
+        self._filter()
+        self.scroller.get_vadjustment().set_value(0)
+        self._show_chosen()
+
+    def _choose_pawn(self, slot, index):
+        if slot.get_active():
+            self.pawn = index
+
+    def _filter(self):
+        self.words = self.search.get_text().lower().split()
+        self.list.invalidate_filter()
+
+    def _is_shown(self, ability):
+        if self.draft is None or ability.number in self.taken:
+            return False
+        text = f"{ability.name} {ability.group} {ability.effect} {ability.nerf}".lower()
+        return all(word in text for word in self.words)
+
+    def _chosen(self):
+        row = self.list.get_selected_row()
+        return row.ability if row and self._is_shown(row.ability) else None
+
+    def _show_chosen(self):
+        ability = self._chosen()
+        self.pick.set_sensitive(ability is not None)
+        self.pick.set_label(f"Pick {ability.name}" if ability else "Pick an ability")
+
+    def _pick(self, ability):
+        if ability is not None:
+            self.on_view(self.game.pick_ability(self.pawn, ability.number))
+
+    def _pick_random(self):
+        shown = [a for a in abilities().values() if self._is_shown(a)]
+        if shown:
+            self._pick(random.choice(shown))
 
 
 class BoardScreen(Gtk.Stack):
@@ -550,9 +837,11 @@ class BoardScreen(Gtk.Stack):
         else:
             game, drawing = result
             board = ZoomableBoard(
-                *drawing, on_pawn=lambda pawn: click(pawn)
+                *drawing,
+                on_pawn=lambda pawn: click(pawn),
+                on_square=lambda square: act(square),
             )
-            dice = DiceBar()
+            dice = DiceBar(on_action=lambda action: act(action))
             timer = None  # until the next roll, if one is due
 
             def roll():
@@ -570,35 +859,44 @@ class BoardScreen(Gtk.Stack):
             board.connect("destroy", cancel)
 
             def click(pawn):
-                if board.move is None:  # wait for the pawn on its way
+                if not board.moves:  # wait for the pawns on their way
                     show(game.click_pawn(pawn))
+
+            def act(action):
+                if not board.moves:
+                    show(game.act(action))
 
             def settled(view):
                 nonlocal timer
+                if view.draft is not None:
+                    picker.show_draft(view.draft)
+                    self.set_visible_child(picker)
+                elif self.get_visible_child() is picker:
+                    self.set_visible_child(child)
                 dice.show_view(view)
                 # A click before the roll gets here too: keep its time.
                 if view.can_roll and timer is None:
-                    timer = GLib.timeout_add(roll_delay_ms(), roll)
+                    timer = GLib.timeout_add(view.roll_delay_ms, roll)
 
             def show(view):
-                if view.moved is None:
-                    board.show_pawns(view.pawns, view.target)
-                    settled(view)
-                else:
+                if view.moves:
                     dice.show_moving(view)
-                    board.show_pawns(
-                        view.pawns,
-                        move=view.moved,
-                        on_done=lambda: settled(view),
-                    )
+                    self.set_visible_child(child)
+                board.show_view(view, on_done=lambda: settled(view))
+                if not view.moves:
+                    settled(view)
 
-            show(game.view())
             child = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             child.pack_start(board, True, True, 0)
             child.pack_start(dice, False, False, 0)
+            # Where abilities are picked, before the match and during it.
+            picker = AbilityScreen(game, on_view=show)
+            self.add_named(picker, "picker")
         self.add_named(child, "result")
         child.show_all()
         self.set_visible_child(child)
+        if board is not None:
+            show(game.view())
         if board is not None:
             board.grab_focus()
         return False

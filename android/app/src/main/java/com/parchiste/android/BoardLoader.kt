@@ -29,7 +29,7 @@ fun loadBoard(config: BoardConfig, diceSides: UInt): BoardState = try {
     val board = renderBoardSvg(config)
     val picture = SVG.getFromString(board.svg)
         .renderToPicture(ceil(board.width).toInt(), ceil(board.height).toInt())
-    BoardState.Ready(BoardImage(picture, board.cellSize), Game(config, diceSides))
+    BoardState.Ready(BoardImage(picture, board.cellSize), Game.withAbilities(config, diceSides))
 } catch (e: Exception) {
     BoardState.Failed(e.message ?: e.toString())
 } catch (e: OutOfMemoryError) {

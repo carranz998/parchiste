@@ -1,8 +1,8 @@
 # parchiste
 
 Builds a Parchís board for N players from its structure parameters and checks
-it against the design rules, and runs games between players' machines with a
-peer-to-peer protocol (see [Peer-to-peer play](#peer-to-peer-play)).
+it against the design rules, and plays the key variant of Parchís on it, with an
+ability for every pawn. All the players share one device.
 
 The only thing you need installed is Docker with the buildx plugin (BuildKit).
 Docker Desktop includes it; on Linux install the `docker-buildx-plugin` package.
@@ -46,33 +46,92 @@ Under the board, both apps show the dice: a random number from 1 to N. It rolls 
 itself, a second after each turn starts, so there is nothing to press. N is the "Dice sides" field of the start screen, 6 by default;
 with fewer than 5 no pawn could ever come out, so the dice is not rolled.
 
-The players take turns on the same device, one roll each, in the order of their
-rows; a coloured dot next to the dice shows whose turn it is. Each player's home
-is the wide cell at the left end of their row, where their pawns wait. A pawn has
-its player's colour and a number no other pawn of that colour has. Rolling a 5 puts a
-pawn on the player's start square while any of their four are left at home. Any
-other roll moves one of their pawns already on the board. If only one can move,
-it moves by itself right after the roll. Otherwise the ones that can move
-are highlighted. Click or tap one to select it and see the square it would land
-on; click another to see its square instead. A pawn moves only when you click it
-twice in a row. You can also select a pawn before
-the roll, to see its square as soon as the dice lands; it still takes two clicks
-after the roll to move it. With nobody left at home,
-a 5 moves a pawn like any other roll. The pawn hops to its new square one square
-at a time, and the next turn starts when it arrives. A pawn does a full lap
-of the board, then its hallway, and needs the exact roll to land on the goal.
-The first player with all four pawns at the goal wins.
+The players take turns on the same device, in the order of their rows; a
+coloured dot next to the dice shows whose turn it is. Each player's home is the
+wide cell at the left end of their row, where their pawns wait. A pawn has its
+player's colour and a number no other pawn of that colour has. A white badge on
+a pawn shows its points, and a gold one the key.
 
-The rules are in Rust (`src/game.rs`), shared by both apps. The board never
-changes, so each app caches its drawing; the pawns come from the library as a
-short list after every roll or move, with the path of the one that moved, and
-are drawn on top, never cached.
+After a roll, the pawns that can use it are highlighted. Click or tap one to
+select it: the board shows the square it would land on, and the buttons under it
+everything else it can do. A pawn moves with its button, or when you click it
+twice in a row. You can also select a pawn before the roll; it still takes two
+clicks after the roll to move it. If there is only one thing to do with a roll,
+it is done at once. The pawns hop to their new square one square at a time, and
+the game goes on when they arrive.
+
+### Rules
+
+This is the key variant of Parchís: a pawn enters its hallway only while it
+carries its team's key, and each key opens the hallway once. The first player
+with all four pawns at the goal wins.
+
+- **Coming out**: a 5 must bring a pawn out if one can come out. Any other roll
+  buys one action: move, bank or pass.
+- **Sixes**: a 6 rolls again, however it is spent. The third in a turn is also
+  spent, and then the last pawn moved, banked on or passed the key to goes home,
+  unless it is at the goal.
+- **Moving**: at most two pawns fit on a square. Two of one team, neither with
+  the key, are a barrier that no pawn can pass. The goal needs the exact roll.
+- **Capturing**: landing on a foe that is not on a safe square or in a barrier
+  sends it home without its points, and moves any of your pawns 20. The carrier
+  is captured anywhere on the track, and alone if it shares its square.
+- **Bonus moves**: 20 for a capture and 10 for reaching the goal. They only
+  move, and are lost if no pawn can.
+- **Banking**: adds the roll to the points of a pawn on the track. At 15 they
+  become the key; the rest is lost. A team with a key cannot bank.
+- **Giving**: a pawn gives its key, or all its points, to one on the same square
+  at any time in the turn, for free. The turn waits for "End turn" while this is
+  possible. Points that would make a second key cannot be given.
+- **Passing**: sends the key to a pawn up to the roll away, forward or backward
+  on the track. Every foe in between, from the nearest, duels it: each side rolls
+  a die, and unless the pass rolls higher the key is destroyed. If both ways round
+  are in reach, it takes the one with fewer duels.
+- **The gate**: the carrier uses up the key as it enters the hallway. A pawn
+  without the key does another lap. A pawn always does a full lap before its
+  hallway, even if it starts at its entry.
+
+### Abilities
+
+Before the first turn the teams pick an ability for each of their pawns: one
+team after another, one ability at a time, until every pawn has one. An ability
+that someone picked is gone for everybody. On Android this is a screen of its
+own (`AbilityActivity`), with a search box and a button to pick at random; it
+opens again when an ability lets a player pick another during the match.
+
+There are 1,009, in 25 groups. Their texts are in `src/rules/abilities.txt`,
+one per line as `group|name|effect|nerf`, and the nerf also says how often each
+can be used ("Once per turn", "Once per key"...). During the match:
+
+- An ability that a player chooses to use is a button, or another square a pawn
+  can move to. Those used before the roll make the dice wait for a "Roll" button.
+- When one needs a decision, also in another player's turn, the game asks: the
+  dot shows who answers, with a button, a pawn or a highlighted square.
+- Markers are tiles on the board with the colour of their team.
+- The "Abilities" button lists what every pawn can do.
+
+Where the texts leave room, this is how it plays:
+
+- "Move N with any of your pawns" is used at once. The 20 for a capture and the
+  10 for a goal stay bonus moves, to use on any pawn.
+- Extra squares only add to rolls, unless the ability speaks of bonus moves.
+- Moving back past the start goes on to the end of the lap.
+- An ability never has to be used, unless its text says it always happens.
+
+The rules are in Rust (`src/rules/`), shared by both apps, and `src/game.rs`
+turns them into what the apps show. The board never changes, so each app caches
+its drawing; the pawns and the buttons come from the library as short lists after
+every roll or action, with the paths of the pawns that moved, and are drawn on
+top, never cached.
 
 The SVG grows with the number of rows and columns, not with the number of
 squares, so long rows stay cheap. The library still refuses boards above
 100 players, 10 000 track squares per row or 1 000 hallway squares.
 
-## Peer-to-peer play
+## Peer-to-peer protocol
+
+Not used: all the players of a match share one device. The library keeps it as a
+module of its own.
 
 `src/protocol/` runs a game between players' own machines with no server and
 no trusted machine. Each peer keeps the whole state and applies the same
@@ -96,7 +155,7 @@ The protocol works with any game through the `GameRules` trait
 (`src/protocol/rules.rs`): integer-only and deterministic. `Peer` is the
 protocol without I/O; `net::NetPeer` runs it over TCP, and `FileStore` keeps
 the log and the player's secrets (readable only by its owner). The Parchís
-move rules and the app bindings are not written yet.
+rules above are not connected to it yet, and it has no app bindings.
 
 ## Build the Android app
 
