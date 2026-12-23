@@ -1,17 +1,24 @@
 package com.parchiste.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -29,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import uniffi.parchiste.BoardConfig
 import uniffi.parchiste.defaultBoardConfig
 import uniffi.parchiste.defaultDiceSides
+import uniffi.parchiste.playerColors
 
 /**
  * Reads the form back into board parameters. A field that is not a number
@@ -55,8 +63,31 @@ private fun BoardConfig.withForm(
     startOffset = if (startOffset.isBlank()) null else startOffset.trim().toUIntOrNull() ?: this.startOffset,
 )
 
+/** Who plays each team: a person, or the game if its number is in [automatic]. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StartScreen(onSubmit: (BoardConfig, UInt) -> Unit) {
+private fun TeamChips(count: UInt, automatic: Set<UInt>, onToggle: (UInt) -> Unit) {
+    val colors = remember(count) { playerColors(count) }
+    Text("Teams: tap one to change who plays it", style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        colors.forEachIndexed { i, color ->
+            val player = i.toUInt() + 1u
+            val byItself = player in automatic
+            FilterChip(
+                selected = byItself,
+                onClick = { onToggle(player) },
+                label = { Text("Player $player: ${if (byItself) "automatic" else "manual"}") },
+                leadingIcon = {
+                    Box(Modifier.size(16.dp).background(parseColor(color), CircleShape))
+                },
+            )
+        }
+    }
+}
+
+/** Calls [onSubmit] with the board, the dice sides and the automatic players, from 1. */
+@Composable
+fun StartScreen(onSubmit: (BoardConfig, UInt, List<UInt>) -> Unit) {
     // The defaults live in Rust; the form only shows and edits them.
     val defaults = remember { defaultBoardConfig() }
     var playerCount by remember { mutableStateOf(defaults.playerCount.toString()) }
@@ -67,6 +98,9 @@ fun StartScreen(onSubmit: (BoardConfig, UInt) -> Unit) {
     var safeGapPattern by remember { mutableStateOf(defaults.safeGapPattern.joinToString(",")) }
     var safeAnchorDistance by remember { mutableStateOf(defaults.safeAnchorDistance.toString()) }
     var startOffset by remember { mutableStateOf(defaults.startOffset?.toString() ?: "") }
+    var automatic by remember { mutableStateOf(emptySet<UInt>()) }
+    // As withForm reads it.
+    val players = playerCount.trim().toUIntOrNull() ?: defaults.playerCount
 
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -79,6 +113,10 @@ fun StartScreen(onSubmit: (BoardConfig, UInt) -> Unit) {
                 style = MaterialTheme.typography.headlineMedium,
             )
             Spacer(Modifier.height(16.dp))
+            TeamChips(players, automatic) { player ->
+                automatic = if (player in automatic) automatic - player else automatic + player
+            }
+            Spacer(Modifier.height(8.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 // Left column: players, track and hallways.
@@ -162,6 +200,7 @@ fun StartScreen(onSubmit: (BoardConfig, UInt) -> Unit) {
                                 ),
                                 diceSides.trim().toUIntOrNull()?.takeIf { it > 0u }
                                     ?: defaultDiceSides(),
+                                automatic.filter { it <= players },
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),

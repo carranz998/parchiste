@@ -11,12 +11,14 @@
 //! [`turn`] for the rolls and the ends of a turn, [`uses`] for the ones the
 //! player starts, and [`setup`] for the draft. Abilities are named by their
 //! number in [`catalog`]. When an ability has a choice, the match stops with a
-//! question, for any player: see [`ask`].
+//! question, for any player: see [`ask`]. The teams that nobody plays by hand are
+//! in [`auto`].
 //!
 //! This module draws nothing and rolls nothing: [`crate::game`] hands it the
 //! dice and shows the result.
 
 mod ask;
+mod auto;
 mod capture;
 pub mod catalog;
 mod landing;
@@ -241,6 +243,8 @@ struct TurnMemory {
     pass_reach: u32,
     /// What was done at the end of the turn is done.
     ended: bool,
+    /// Things an automatic player has done.
+    choices: u32,
 }
 
 /// A roll that can only be spent in some way.
@@ -279,6 +283,8 @@ pub struct Match {
     /// true if there was a duel since the last roll or action.
     pub dueled: bool,
     pub draft: Draft,
+    /// The players that play by themselves.
+    pub automatic: BTreeSet<usize>,
     /// The markers on the board.
     pub tokens: Vec<Token>,
     /// The moves still due for captures and goals, and the one being used.
@@ -380,6 +386,7 @@ impl Match {
             confirming: false,
             dueled: false,
             draft: Draft::default(),
+            automatic: BTreeSet::new(),
             tokens: Vec::new(),
             bonuses: Vec::new(),
             bonus: None,
@@ -847,6 +854,12 @@ impl Match {
             }
             (_, Stage::Roll) if self.memory.rolls > 0 => format!("Player {player} rolls again"),
             (_, Stage::Roll) => format!("Player {player}'s turn"),
+            (_, Stage::Spend { value, .. }) if self.is_automatic(self.turn) => {
+                format!("Player {player} decides what to do with the {value}")
+            }
+            (_, Stage::End) if self.is_automatic(self.turn) => {
+                format!("Player {player} ends the turn")
+            }
             (_, Stage::End) => {
                 let abilities = self
                     .extras()
@@ -897,5 +910,7 @@ impl Match {
 
 #[cfg(test)]
 mod ability_tests;
+#[cfg(test)]
+mod auto_tests;
 #[cfg(test)]
 mod tests;

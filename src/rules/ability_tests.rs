@@ -4,10 +4,10 @@ use super::*;
 use crate::config::BoardConfig;
 
 /// A fixed sequence (xorshift), so a failure repeats.
-struct Luck(u64);
+pub(super) struct Luck(u64);
 
 impl Luck {
-    fn new(seed: u64) -> Self {
+    pub(super) fn new(seed: u64) -> Self {
         Self(0x9e37_79b9_7f4a_7c15 ^ (seed.wrapping_add(1)).wrapping_mul(0xd134_2543_de82_ef95))
     }
 
@@ -18,12 +18,12 @@ impl Luck {
         (self.0 >> 33) as usize % n
     }
 
-    fn die(&mut self) -> u32 {
+    pub(super) fn die(&mut self) -> u32 {
         self.below(6) as u32 + 1
     }
 }
 
-fn board(players: usize) -> Board {
+pub(super) fn board(players: usize) -> Board {
     let config = BoardConfig {
         player_count: players as u32,
         ..BoardConfig::default()
@@ -113,7 +113,7 @@ fn check(g: &Match, what: &str) {
 }
 
 /// Does one thing at random. false if the game is over.
-fn step(g: &mut Match, luck: &mut Luck, die: &mut Luck) -> bool {
+pub(super) fn step(g: &mut Match, luck: &mut Luck, die: &mut Luck) -> bool {
     let mut roll = || die.die();
     if let Some(ask) = g.asking() {
         assert!(!ask.choices.is_empty());

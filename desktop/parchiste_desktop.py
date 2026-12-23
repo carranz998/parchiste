@@ -9,7 +9,8 @@ spent on one of your pawns: click it to see where it would go and what else it
 can do, as buttons under the board, and again to move it there, square by
 square. If there is only one thing to do, it is done by itself after the roll.
 Before the match each team picks an ability for each of its pawns, in turn; one
-that was picked is gone for everybody.
+that was picked is gone for everybody. The teams set to automatic on the start
+screen do all of this by themselves.
 The rules, and the texts of the buttons, come from the library. Scroll to zoom, drag to move, double-click to zoom
 in on a spot or back out to the whole board, Escape or Back to return to the
 start screen. A config the library rejects is shown as a list of reasons, not a
@@ -38,6 +39,7 @@ from parchiste import (  # noqa: E402
     all_tags,
     default_board_config,
     default_dice_sides,
+    player_colors,
     render_board_svg,
     search_abilities,
 )
@@ -100,15 +102,16 @@ def rgba(color):
     return result
 
 
-def load_board(config, dice_sides):
-    """Builds the board in Rust, parses its SVG and starts a game on it. Slow
-    for big boards: call it off the main thread. Returns (game, (handle, width,
+def load_board(config, dice_sides, automatic):
+    """Builds the board in Rust, parses its SVG and starts a game on it,
+    where the automatic players, from 1, play by themselves. Slow for big boards:
+    call it off the main thread. Returns (game, (handle, width,
     height, cell_size)) or an error message."""
     try:
         board = render_board_svg(config)
         handle = Rsvg.Handle.new_from_data(board.svg.encode("utf-8"))
         size = board.width, board.height, board.cell_size
-        return Game.with_abilities(config, dice_sides), (handle, *size)
+        return Game.with_abilities(config, dice_sides, automatic), (handle, *size)
     except MemoryError:
         return "The board is too large for this computer's memory."
     except Exception as e:  # the library's ParchisteError, or a parse error
@@ -184,6 +187,14 @@ class StartScreen(Gtk.Box):
         title.set_markup("<span size='xx-large' weight='bold'>Parchiste</span>")
         self.pack_start(title, False, False, 0)
 
+        teams = Gtk.Label(label="Teams: click one to change who plays it", xalign=0)
+        self.pack_start(teams, False, False, 0)
+        self.automatic = set()
+        self.teams = Gtk.FlowBox(
+            selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=5
+        )
+        self.pack_start(self.teams, False, False, 0)
+
         columns = Gtk.Box(spacing=24, homogeneous=True)
         self.pack_start(columns, False, False, 0)
         self.entries = {}
@@ -211,12 +222,46 @@ class StartScreen(Gtk.Box):
         self.button.connect("clicked", self._submit)
         right.pack_start(self.button, False, False, 8)
 
+        self.entries["player_count"].connect("changed", lambda _e: self._show_teams())
+        self._show_teams()
+
+    def _players(self):
+        """How many there are, as config_from_form reads it."""
+        text = self.entries["player_count"].get_text()
+        return _uint(text, default_board_config().player_count)
+
+    def _show_teams(self):
+        """A button for each team, to choose who plays it: a person or the game."""
+        for child in self.teams.get_children():
+            child.destroy()
+        colors = player_colors(min(self._players(), 0xFFFFFFFF))
+        for player, color in enumerate(colors, start=1):
+            button = Gtk.ToggleButton(active=player in self.automatic)
+            label = Gtk.Label()
+            button.add(label)
+            self._label_team(label, player, color)
+            button.connect("toggled", self._toggle_team, label, player, color)
+            self.teams.add(button)
+        self.teams.show_all()
+
+    def _label_team(self, label, player, color):
+        who = "automatic" if player in self.automatic else "manual"
+        label.set_markup(f"<span foreground='{color}'>⬤</span> Player {player}: {who}")
+
+    def _toggle_team(self, button, label, player, color):
+        if button.get_active():
+            self.automatic.add(player)
+        else:
+            self.automatic.discard(player)
+        self._label_team(label, player, color)
+
     def _submit(self, _button):
         fields = {key: entry.get_text() for key, entry in self.entries.items()}
         config = config_from_form(
             default_board_config(), fields, self.goal_is_cell.get_active()
         )
-        self.on_submit(config, dice_sides_from_form(fields["dice_sides"]))
+        automatic = sorted(p for p in self.automatic if p <= self._players())
+        self.on_submit(config, dice_sides_from_form(fields["dice_sides"]), automatic)
 
 
 class ZoomableBoard(Gtk.DrawingArea):
@@ -846,9 +891,10 @@ class BoardScreen(Gtk.Stack):
     """Spinner while the board is built, then the board and the dice, or the
     reasons the board could not be built."""
 
-    def __init__(self, config, dice_sides, on_back):
+    def __init__(self, config, dice_sides, automatic, on_back):
         super().__init__()
         self.dice_sides = dice_sides
+        self.automatic = automatic
         self.on_back = on_back
         spinner = Gtk.Spinner(active=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         spinner.set_size_request(48, 48)
@@ -857,7 +903,7 @@ class BoardScreen(Gtk.Stack):
         threading.Thread(target=self._load, args=(config,), daemon=True).start()
 
     def _load(self, config):
-        result = load_board(config, self.dice_sides)
+        result = load_board(config, self.dice_sides, self.automatic)
         GLib.idle_add(self._loaded, result)
 
     def _loaded(self, result):
@@ -884,12 +930,12 @@ class BoardScreen(Gtk.Stack):
                 on_square=lambda square: act(square),
             )
             dice = DiceBar(on_action=lambda action: act(action))
-            timer = None  # until the next roll, if one is due
+            timer = None  # until the game goes on by itself, if it does
 
-            def roll():
+            def go_on():
                 nonlocal timer
                 timer = None
-                show(game.roll())
+                show(game.go_on())
                 return False
 
             def cancel(_widget):
@@ -917,8 +963,8 @@ class BoardScreen(Gtk.Stack):
                     self.set_visible_child(child)
                 dice.show_view(view)
                 # A click before the roll gets here too: keep its time.
-                if view.can_roll and timer is None:
-                    timer = GLib.timeout_add(view.roll_delay_ms, roll)
+                if view.goes_on and timer is None:
+                    timer = GLib.timeout_add(view.delay_ms, go_on)
 
             def show(view):
                 if view.moves:
@@ -969,8 +1015,8 @@ class ParchisteWindow(Gtk.ApplicationWindow):
         self.back.hide()
         self.start.button.grab_default()
 
-    def show_board(self, config, dice_sides):
-        self.board = BoardScreen(config, dice_sides, on_back=self.show_start)
+    def show_board(self, config, dice_sides, automatic):
+        self.board = BoardScreen(config, dice_sides, automatic, on_back=self.show_start)
         self.stack.add_named(self.board, "board")
         self.board.show()
         self.stack.set_visible_child(self.board)

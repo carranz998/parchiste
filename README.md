@@ -60,6 +60,20 @@ clicks after the roll to move it. If there is only one thing to do with a roll,
 it is done at once. The pawns hop to their new square one square at a time, and
 the game goes on when they arrive.
 
+### Automatic teams
+
+The start screen has a button for each team, to choose who plays it: a person
+(manual, as they all start) or the game (automatic). Any of them can be
+automatic, even all, to watch a match. It is decided before the match and cannot
+be changed during it.
+
+An automatic team picks its abilities at random, and then does everything else
+by itself: it rolls, moves, banks, passes, uses abilities and answers questions,
+one thing at a time so that it can be followed. It tries everything it can do on
+a copy of the match, with other dice, and does what leaves it best
+(`src/rules/auto.rs`). It cannot see a roll before it is made. The secrets of an
+automatic team stay hidden.
+
 ### Rules
 
 This is the key variant of Parchís: a pawn enters its hallway only while it

@@ -5,7 +5,7 @@
 use std::fmt;
 
 use crate::board::{Board, CELL_SIZE};
-use crate::config::BoardConfig;
+use crate::config::{BoardConfig, Constraints};
 use crate::error::describe_build_errors;
 
 #[derive(Debug, PartialEq, Eq, uniffi::Error)]
@@ -37,6 +37,14 @@ pub struct BoardSvg {
 #[uniffi::export]
 pub fn default_board_config() -> BoardConfig {
     BoardConfig::default()
+}
+
+/// The colours of the first `count` players, as #rrggbb, to choose who plays
+/// before there is a board. No more than a board can have.
+#[uniffi::export]
+pub fn player_colors(count: u32) -> Vec<String> {
+    let count = Constraints::design_rules().max_players.min(count as usize);
+    (0..count).map(|p| Board::player_color(p).into()).collect()
 }
 
 /// Checks the parameters against the design rules, builds the board and

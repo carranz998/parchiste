@@ -53,9 +53,14 @@ class MovingPawns(val moves: List<PawnMove>, val before: GameView) {
 }
 
 @Composable
-fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
-    val state by produceState<BoardState>(BoardState.Loading, config, diceSides) {
-        value = withContext(Dispatchers.Default) { loadBoard(config, diceSides) }
+fun BoardScreen(
+    config: BoardConfig,
+    diceSides: UInt,
+    automatic: List<UInt>,
+    onBack: () -> Unit,
+) {
+    val state by produceState<BoardState>(BoardState.Loading, config, diceSides, automatic) {
+        value = withContext(Dispatchers.Default) { loadBoard(config, diceSides, automatic) }
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -100,15 +105,16 @@ fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
                     }
                 }
 
-                // The dice rolls by itself, a moment after each turn starts.
+                // The dice rolls by itself, a moment after each turn starts, and
+                // the automatic players do one thing at a time.
                 LaunchedEffect(s) {
                     while (true) {
-                        snapshotFlow { view.canRoll && moving == null }.first { it }
-                        delay(view.rollDelayMs.toLong())
+                        snapshotFlow { view.goesOn && moving == null }.first { it }
+                        delay(view.delayMs.toLong())
                         // There are no frames while the app is in the
                         // background, so the game waits there.
                         withFrameNanos { }
-                        act { s.game.roll() }
+                        act { s.game.goOn() }
                     }
                 }
 

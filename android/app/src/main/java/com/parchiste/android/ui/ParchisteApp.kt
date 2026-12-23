@@ -10,7 +10,11 @@ import uniffi.parchiste.BoardConfig
 
 sealed interface Screen {
     data object Start : Screen
-    data class BoardView(val config: BoardConfig, val diceSides: UInt) : Screen
+    data class BoardView(
+        val config: BoardConfig,
+        val diceSides: UInt,
+        val automatic: List<UInt>,
+    ) : Screen
 }
 
 @Composable
@@ -19,13 +23,16 @@ fun ParchisteApp() {
 
     when (val current = screen) {
         is Screen.Start -> {
-            StartScreen(onSubmit = { config, diceSides -> screen = Screen.BoardView(config, diceSides) })
+            StartScreen(onSubmit = { config, diceSides, automatic ->
+                screen = Screen.BoardView(config, diceSides, automatic)
+            })
         }
         is Screen.BoardView -> {
             BackHandler { screen = Screen.Start }
             BoardScreen(
                 config = current.config,
                 diceSides = current.diceSides,
+                automatic = current.automatic,
                 onBack = { screen = Screen.Start },
             )
         }

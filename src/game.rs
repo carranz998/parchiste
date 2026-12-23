@@ -23,7 +23,7 @@ const HOP_MS: usize = 180;
 /// Time a pawn takes to come out of home or go back to it, in milliseconds.
 const FLIGHT_MS: usize = 500;
 /// Time between a turn starting and its roll, in milliseconds: enough to read
-/// what happened in the last one.
+/// what happened in the last one. Automatic players take it for each thing they do.
 const ROLL_DELAY_MS: u32 = 1000;
 /// The same after a duel, which has more to read.
 const DUEL_DELAY_MS: u32 = 3500;
@@ -209,13 +209,13 @@ pub struct GameView {
     pub turn_color: String,
     /// The last roll, whoever rolled it, or `None` before the first.
     pub roll: Option<u32>,
-    /// true when the apps have to call [`Game::roll`],
-    /// `roll_delay_ms` after showing this view and the moves in it. false while
-    /// something has to be picked, once the game is over, and if no roll can ever
-    /// bring a pawn out.
-    pub can_roll: bool,
-    /// How long to wait before that roll: enough to read the message.
-    pub roll_delay_ms: u32,
+    /// true when the apps have to call [`Game::go_on`], `delay_ms` after showing
+    /// this view and the moves in it: to roll, or for an automatic player to do
+    /// something. false while a player has to choose, once the game is over, and
+    /// if no roll can ever bring a pawn out.
+    pub goes_on: bool,
+    /// How long to wait before that: enough to read the message.
+    pub delay_ms: u32,
     /// What happened or what to do next, in one line.
     pub message: String,
 }
@@ -237,13 +237,23 @@ impl Game {
     }
 
     /// Starts a game where every team first picks an ability for each pawn:
-    /// see [`GameView::draft`].
+    /// see [`GameView::draft`]. The `automatic` players, by their number from 1,
+    /// play by themselves: they pick, answer and move with nobody's help, and
+    /// nothing can be done for them. It cannot be changed later.
     #[uniffi::constructor]
     pub fn with_abilities(
         config: BoardConfig,
         dice_sides: u32,
+        automatic: Vec<u32>,
     ) -> Result<Arc<Self>, ParchisteError> {
-        Self::start(&config, dice_sides, Match::with_draft)
+        let game = Self::start(&config, dice_sides, Match::with_draft)?;
+        let numbers = automatic.into_iter().filter_map(|n| n.checked_sub(1));
+        let mut state = game.state.lock().unwrap();
+        state.automatic = numbers.map(|n| n as usize).collect();
+        // They could be the first to pick.
+        state.auto_reply(&mut || roll_dice(dice_sides));
+        drop(state);
+        Ok(game)
     }
 
     /// Gives a pawn of the [`GameView::draft`], by its index, an ability, by its
@@ -275,9 +285,16 @@ impl Game {
     }
 
     /// Rolls the dice for the player whose turn it is. If there is only one
-    /// thing to do with the roll, it is done at once. Does nothing while
-    /// something has to be picked.
-    pub fn roll(&self) -> GameView {
+    /// thing to do with the roll, it is done at once. An automatic player does
+    /// one thing instead: roll, spend the roll or end the turn. Does nothing
+    /// while something has to be picked.
+    pub fn go_on(&self) -> GameView {
+        let mut state = self.state.lock().unwrap();
+        if state.is_automatic(state.turn) {
+            state.auto_act(&mut || roll_dice(self.dice_sides));
+            return self.view_of(&mut state);
+        }
+        drop(state);
         self.play(roll_dice(self.dice_sides))
     }
 
@@ -294,7 +311,7 @@ impl Game {
             if let Some(i) = ask.choices.iter().position(same) {
                 state.answer(i, &mut || roll_dice(self.dice_sides));
             }
-        } else if player == state.turn {
+        } else if player == state.turn && !state.is_automatic(player) {
             state.click(pawn, &mut || roll_dice(self.dice_sides));
         }
         self.view_of(&mut state)
@@ -308,7 +325,7 @@ impl Game {
             if state.asking().is_some() {
                 state.answer(answer as usize, &mut || roll_dice(self.dice_sides));
             }
-        } else if let Some(action) = action_of(id) {
+        } else if let Some(action) = action_of(id).filter(|_| !state.is_automatic(state.turn)) {
             state.act(action, &mut || roll_dice(self.dice_sides));
         }
         self.view_of(&mut state)
@@ -336,15 +353,19 @@ impl Game {
         self.view_of(&mut state)
     }
 
-    /// The view of a state, with the moves since the last one.
+    /// The view of a state, with the moves since the last one, once the
+    /// automatic players have answered what they were asked.
     fn view_of(&self, state: &mut Match) -> GameView {
+        state.auto_reply(&mut || roll_dice(self.dice_sides));
         let moves = moves_of(state);
         let places = places(&state.board, &state.pawns);
         let mut pawns = Vec::with_capacity(places.len());
         let asked: Option<Vec<_>> = state
             .asking()
             .map(|ask| ask.choices.iter().filter_map(|c| c.pawn).collect());
-        let to_act = state.asking().map_or(state.turn, |ask| ask.player);
+        let to_act = state.to_act();
+        let by_hand = !state.is_automatic(to_act);
+        let viewer = viewer_of(state);
         for (i, (point, radius)) in places.into_iter().enumerate() {
             let (player, pawn) = (i / PAWN_COUNT, i % PAWN_COUNT);
             let on_turn = player == state.turn;
@@ -362,14 +383,14 @@ impl Game {
                 has_key: on_board.has_key,
                 movable: match &asked {
                     Some(asked) => asked.contains(&(player, pawn)),
-                    None => on_turn && !state.options_of(pawn).is_empty(),
+                    None => on_turn && by_hand && !state.options_of(pawn).is_empty(),
                 },
                 selectable: match &asked {
                     Some(asked) => asked.contains(&(player, pawn)),
-                    None => on_turn && state.is_selectable(pawn),
+                    None => on_turn && by_hand && state.is_selectable(pawn),
                 },
                 selected: asked.is_none() && on_turn && state.selected == Some(pawn),
-                abilities: if state.is_secret((player, pawn), to_act) {
+                abilities: if state.is_secret((player, pawn), viewer) {
                     Vec::new()
                 } else {
                     let kit = state.kit((player, pawn)).iter();
@@ -381,18 +402,25 @@ impl Game {
         GameView {
             pawns,
             moves,
-            actions: actions_of(state),
+            actions: if by_hand {
+                actions_of(state)
+            } else {
+                Vec::new()
+            },
             target: target_of(state),
-            tokens: tokens_of(state, to_act),
+            tokens: tokens_of(state, viewer),
             squares: squares_of(state),
             draft: draft_of(state),
             turn_color: Board::player_color(to_act).into(),
             roll: state.roll,
-            can_roll: can_ever_spawn
-                && state.stage == Stage::Roll
+            goes_on: can_ever_spawn
                 && state.asking().is_none()
-                && !state.may_wait(),
-            roll_delay_ms: if state.dueled {
+                && match state.stage {
+                    Stage::Draft | Stage::Over => false,
+                    _ if !by_hand => true,
+                    stage => stage == Stage::Roll && !state.may_wait(),
+                },
+            delay_ms: if state.dueled {
                 DUEL_DELAY_MS
             } else {
                 ROLL_DELAY_MS
@@ -465,6 +493,21 @@ fn action_of(id: u32) -> Option<Action> {
         4 => Some(Action::Continue),
         5 => Some(Action::Roll),
         _ => None,
+    }
+}
+
+/// Whose secrets can be shown: those of the player who has to do something, or
+/// while that is an automatic one, those of the only player at the screen.
+/// `usize::MAX`, which is nobody, if there are more.
+fn viewer_of(state: &Match) -> usize {
+    let to_act = state.to_act();
+    if !state.is_automatic(to_act) {
+        return to_act;
+    }
+    let mut by_hand = (0..state.pawns.len()).filter(|&p| !state.is_automatic(p));
+    match (by_hand.next(), by_hand.next()) {
+        (Some(only), None) => only,
+        _ => usize::MAX,
     }
 }
 
@@ -878,7 +921,7 @@ mod tests {
         let v = g.click_pawn(0);
         assert_eq!(preview(&v), (vec![0], Some((2, 1))));
         assert_eq!(cells(&v), [(0, (16, 0)), (1, (1, 1))]);
-        assert!(v.moves.is_empty() && !v.can_roll);
+        assert!(v.moves.is_empty() && !v.goes_on);
         // Clicks on pawns that cannot be picked change nothing.
         for id in [2, 4, 8, u32::MAX] {
             assert_eq!(g.click_pawn(id), v);
@@ -903,12 +946,12 @@ mod tests {
         g.click_pawn(0);
         let v = g.click_pawn(0);
         assert_eq!(preview(&v), (vec![0], None));
-        assert!(v.can_roll && v.moves.is_empty());
+        assert!(v.goes_on && v.moves.is_empty());
         assert_eq!(preview(&g.play(3)), (vec![0], Some((2, 1))));
         // Clicks from before the roll do not count: it still takes two.
         let v = g.click_pawn(0);
         assert_eq!(preview(&v), (vec![0], Some((2, 1))));
-        assert!(v.moves.is_empty() && !v.can_roll);
+        assert!(v.moves.is_empty() && !v.goes_on);
         assert_eq!(g.click_pawn(0).moves.len(), 1);
 
         // The roll takes this one past the goal: it is no longer selected.
@@ -931,7 +974,7 @@ mod tests {
         assert_eq!(walked(&v), [(18, 0), (19, 0), (20, 0), (21, 0)]);
         assert_eq!(v.moves[0].id, 1);
         assert_eq!(preview(&v), (vec![], None));
-        assert!(v.can_roll && movable(&v).is_empty());
+        assert!(v.goes_on && movable(&v).is_empty());
         assert_eq!(v.message, "Player 1 moved 3. Player 2's turn");
         assert_eq!(turn(&g), 1);
     }
@@ -955,12 +998,12 @@ mod tests {
 
     #[test]
     fn a_dice_without_a_five_is_never_rolled() {
-        let can_roll = |sides| {
+        let goes_on = |sides| {
             let game = Game::new(BoardConfig::default(), sides).unwrap();
-            game.view().can_roll
+            game.view().goes_on
         };
-        assert!(!can_roll(SPAWN_ROLL - 1));
-        assert!(can_roll(SPAWN_ROLL));
+        assert!(!goes_on(SPAWN_ROLL - 1));
+        assert!(goes_on(SPAWN_ROLL));
     }
 
     #[test]
@@ -969,7 +1012,7 @@ mod tests {
         for (i, roll) in [1, 2, 3, 4, 1, 2].into_iter().enumerate() {
             assert_eq!(turn(&g), i % 2);
             let v = g.play(roll);
-            assert!(cells(&v).is_empty() && v.can_roll, "rolled {roll}");
+            assert!(cells(&v).is_empty() && v.goes_on, "rolled {roll}");
         }
         assert_eq!(cells(&g.play(5)), [(0, (16, 0))]);
     }
@@ -1094,7 +1137,7 @@ mod tests {
         }
         g.play(u32::MAX);
         let v = g.act(action_id(Action::Move(0)));
-        assert!(v.can_roll && v.moves[0].path.len() == MAX_HOPS + 1);
+        assert!(v.goes_on && v.moves[0].path.len() == MAX_HOPS + 1);
     }
 
     #[test]
@@ -1112,7 +1155,7 @@ mod tests {
             ["Move 4", "Bank 4: build the key"]
         );
         let v = press(&g, "Bank 4: build the key");
-        assert!(v.pawns[1].has_key && v.moves.is_empty() && v.can_roll);
+        assert!(v.pawns[1].has_key && v.moves.is_empty() && v.goes_on);
         assert_eq!(
             v.message,
             "Player 1 banked 4 on pawn 2, built the key. Player 2's turn"
@@ -1140,7 +1183,7 @@ mod tests {
             ]
         );
         let v = press(&g, "Pass the key to 3 (1 duel)");
-        assert_eq!(v.roll_delay_ms, DUEL_DELAY_MS);
+        assert_eq!(v.delay_ms, DUEL_DELAY_MS);
         assert!(v.message.contains(" the duel "), "{}", v.message);
         assert!(!v.pawns[0].has_key);
     }
@@ -1204,7 +1247,7 @@ mod tests {
 
     /// A game where the teams have picked `ids`, in order.
     fn drafted(ids: &[u32]) -> Arc<Game> {
-        let game = Game::with_abilities(two_players(), 6).unwrap();
+        let game = Game::with_abilities(two_players(), 6, vec![]).unwrap();
         for &id in ids {
             let draft = game.view().draft.unwrap();
             let pawn = draft.pawns.iter().find(|p| p.ability.is_none()).unwrap();
@@ -1215,13 +1258,13 @@ mod tests {
 
     #[test]
     fn every_team_picks_before_the_match() {
-        let game = Game::with_abilities(BoardConfig::default(), 6).unwrap();
+        let game = Game::with_abilities(BoardConfig::default(), 6, vec![]).unwrap();
         let picks = game.view().pawns.len() as u32;
         let mut players = Vec::new();
         // Plain ones, that change nothing in the draft.
         for id in 40..40 + picks {
             let view = game.view();
-            assert!(!view.can_roll && view.actions.is_empty());
+            assert!(!view.goes_on && view.actions.is_empty());
             let draft = view.draft.unwrap();
             players.push(draft.player);
             assert_eq!(draft.taken, (40..id).collect::<Vec<_>>());
@@ -1276,7 +1319,7 @@ mod tests {
         // The first team picks a nemesis (214), and the second a safe square (959).
         let game = drafted(&[214, 959, 40, 41, 43, 44, 45, 46]);
         let view = game.view();
-        assert!(!view.can_roll);
+        assert!(!view.goes_on);
         let foes: Vec<_> = view.pawns.iter().filter(|p| p.selectable).collect();
         assert_eq!(foes.len(), PAWN_COUNT);
         assert_eq!(view.actions.len(), PAWN_COUNT);
@@ -1285,7 +1328,7 @@ mod tests {
         assert_eq!(view.turn_color, Board::player_color(1));
         let square = view.squares[3].clone();
         let view = game.act(square.id);
-        assert!(view.squares.is_empty() && view.can_roll);
+        assert!(view.squares.is_empty() && view.goes_on);
         assert_eq!(view.tokens.len(), 1);
         let token = &view.tokens[0];
         assert_eq!(
@@ -1294,5 +1337,67 @@ mod tests {
         );
         // An old answer does nothing.
         assert_eq!(game.act(square.id).tokens.len(), 1);
+    }
+
+    /// Plays by hand whatever is asked of the players in `by_hand`, and lets the
+    /// game go on by itself otherwise, for some steps.
+    fn play_along(game: &Game, by_hand: &[u32], steps: usize) {
+        let mut view = game.view();
+        for _ in 0..steps {
+            let to_act = game.state.lock().unwrap().to_act() as u32 + 1;
+            if let Some(draft) = &view.draft {
+                assert!(by_hand.contains(&draft.player));
+                let free = (1..).find(|n| !draft.taken.contains(n)).unwrap();
+                let empty = draft.pawns.iter().find(|p| p.ability.is_none());
+                view = game.pick_ability(empty.map_or(0, |p| p.index), free);
+            } else if view.goes_on {
+                if !by_hand.contains(&to_act) {
+                    assert!(view.actions.is_empty() && view.target.is_none());
+                    assert!(view.pawns.iter().all(|p| !p.selectable && !p.movable));
+                }
+                view = game.go_on();
+            } else if view.message.ends_with("wins!") {
+                return;
+            } else {
+                assert!(by_hand.contains(&to_act), "stuck: {}", view.message);
+                let pawn = view.pawns.iter().find(|p| p.selectable && !p.selected);
+                view = match (view.actions.first(), view.squares.first(), pawn) {
+                    (Some(action), ..) => game.act(action.id),
+                    (_, Some(square), _) => game.act(square.id),
+                    (.., Some(pawn)) => game.click_pawn(pawn.id),
+                    _ => panic!("nothing to do: {}", view.message),
+                };
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_players_by_hand_are_asked_anything() {
+        for (automatic, by_hand) in [
+            (vec![1, 3], vec![2]),
+            (vec![2], vec![1, 3]),
+            (vec![1, 2, 3], vec![]),
+            (vec![], vec![1, 2, 3]),
+        ] {
+            let config = BoardConfig {
+                player_count: 3,
+                ..BoardConfig::default()
+            };
+            let game = Game::with_abilities(config, 6, automatic).unwrap();
+            play_along(&game, &by_hand, 400);
+        }
+    }
+
+    #[test]
+    fn nobody_can_play_for_an_automatic_player() {
+        let g = game();
+        set(&g, [[Some(0), Some(2), None, None], HOME]);
+        g.state.lock().unwrap().automatic = [0].into();
+        let v = g.play(3);
+        assert!(v.goes_on && v.actions.is_empty());
+        assert_eq!(g.click_pawn(0), v);
+        assert_eq!(g.act(action_id(Action::Move(0))), v);
+        assert_eq!(turn(&g), 0);
+        assert_eq!(g.go_on().turn_color, Board::player_color(1));
     }
 }
