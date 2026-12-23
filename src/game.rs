@@ -30,6 +30,9 @@ const _: () = assert!(PAWN_COUNT == HOME_LENGTH);
 const HOP_MS: usize = 180;
 /// Time a pawn takes to go from home to its start square, in milliseconds.
 const SPAWN_MS: usize = 500;
+/// Time between a turn starting and its roll, in milliseconds: enough to read
+/// what happened in the last one.
+const ROLL_DELAY_MS: u32 = 1000;
 /// The most hops shown for one move. A longer move, from a dice with many
 /// sides, is shown as this many longer hops, so it is never slow to watch.
 const MAX_HOPS: usize = 15;
@@ -104,7 +107,9 @@ pub struct GameView {
     pub turn_color: String,
     /// The last roll, whoever rolled it, or `None` before the first.
     pub roll: Option<u32>,
-    /// false while a pawn has to be picked, and once the game is over.
+    /// true when the apps have to call [`Game::roll`], [`roll_delay_ms`] after
+    /// showing this view and any move in it. false while a pawn has to be
+    /// picked, once the game is over, and if no roll can ever bring a pawn out.
     pub can_roll: bool,
     /// What happened or what to do next, in one line.
     pub message: String,
@@ -136,7 +141,10 @@ impl State {
         self.picking = false;
         self.selected = None;
         self.confirming = false;
-        self.message = format!("Player {player} {happened}. Player {}, roll", self.turn + 1);
+        self.message = format!(
+            "Player {player} {happened}. Player {}'s turn",
+            self.turn + 1
+        );
     }
 
     /// Says how to pick a pawn, while one has to be picked.
@@ -152,6 +160,12 @@ impl State {
             };
         }
     }
+}
+
+/// How long the apps wait before rolling the dice for the next player.
+#[uniffi::export]
+pub fn roll_delay_ms() -> u32 {
+    ROLL_DELAY_MS
 }
 
 /// A game in progress. Every action returns the new [`GameView`].
@@ -172,7 +186,7 @@ impl Game {
         let message = if dice_sides < SPAWN_ROLL {
             format!("This dice never rolls a {SPAWN_ROLL}, so no pawn can come out")
         } else {
-            format!("Player 1, roll. A {SPAWN_ROLL} brings a pawn out")
+            format!("Player 1 starts. A {SPAWN_ROLL} brings a pawn out")
         };
         let state = Mutex::new(State {
             pawns: vec![[None; PAWN_COUNT]; board.player_count()],
@@ -401,7 +415,7 @@ impl Game {
             target: self.target(state),
             turn_color: Board::player_color(state.turn).into(),
             roll: state.roll,
-            can_roll: !state.picking && !self.is_over(state),
+            can_roll: self.dice_sides >= SPAWN_ROLL && !state.picking && !self.is_over(state),
             message: state.message.clone(),
         }
     }
@@ -585,7 +599,7 @@ mod tests {
         assert_eq!(v.moved.as_ref().unwrap().id, 1);
         assert_eq!(preview(&v), (vec![], None));
         assert!(v.can_roll && movable(&v).is_empty());
-        assert_eq!(v.message, "Player 1 moved 3. Player 2, roll");
+        assert_eq!(v.message, "Player 1 moved 3. Player 2's turn");
         assert_eq!(turn(&g), 1);
     }
 
@@ -604,6 +618,16 @@ mod tests {
             assert_eq!(p.color, Board::player_color(player));
         }
         assert_eq!(cells(&v)[2], (4, (16, 1)));
+    }
+
+    #[test]
+    fn a_dice_without_a_five_is_never_rolled() {
+        let can_roll = |sides| {
+            let game = Game::new(BoardConfig::default(), sides).unwrap();
+            game.view().can_roll
+        };
+        assert!(!can_roll(SPAWN_ROLL - 1));
+        assert!(can_roll(SPAWN_ROLL));
     }
 
     #[test]

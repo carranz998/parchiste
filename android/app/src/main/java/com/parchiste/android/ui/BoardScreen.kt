@@ -22,16 +22,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.parchiste.android.BoardState
 import com.parchiste.android.loadBoard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import uniffi.parchiste.BoardConfig
 import uniffi.parchiste.GameView
 import uniffi.parchiste.PawnMove
+import uniffi.parchiste.rollDelayMs
 
 /** A pawn on its way: its [move], how much of it is done, and the view [before] it. */
 class MovingPawn(val move: PawnMove, val before: GameView) {
@@ -68,6 +73,18 @@ fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
                     moving = view.moved?.let { MovingPawn(it, before) }
                 }
 
+                // The dice rolls by itself, a moment after each turn starts.
+                LaunchedEffect(s) {
+                    while (true) {
+                        snapshotFlow { view.canRoll && moving == null }.first { it }
+                        delay(rollDelayMs().toLong())
+                        // There are no frames while the app is in the
+                        // background, so the game waits there.
+                        withFrameNanos { }
+                        act { s.game.roll() }
+                    }
+                }
+
                 Column {
                     ZoomableBoard(
                         image = s.image,
@@ -78,11 +95,9 @@ fun BoardScreen(config: BoardConfig, diceSides: UInt, onBack: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                     DiceBar(
-                        sides = diceSides,
                         // While a pawn moves: the new roll, but still the
-                        // player who rolled it, and no rolling.
-                        view = moving?.before?.copy(roll = view.roll, canRoll = false) ?: view,
-                        onRoll = { act { s.game.roll() } },
+                        // player who rolled it.
+                        view = moving?.before?.copy(roll = view.roll) ?: view,
                     )
                 }
             }

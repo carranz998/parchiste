@@ -42,8 +42,9 @@ GTK and librsvg. Scroll to zoom, drag to move, double-click to zoom in on a
 spot or back out to the whole board, Escape or the back arrow to return to the
 start screen.
 
-Under the board, both apps have a dice: a button that shows a random number
-from 1 to N. N is the "Dice sides" field of the start screen, 6 by default.
+Under the board, both apps show the dice: a random number from 1 to N. It rolls by
+itself, a second after each turn starts, so there is nothing to press. N is the "Dice sides" field of the start screen, 6 by default;
+with fewer than 5 no pawn could ever come out, so the dice is not rolled.
 
 The players take turns on the same device, one roll each, in the order of their
 rows; a coloured dot next to the dice shows whose turn it is. Each player's home
@@ -55,10 +56,10 @@ it moves by itself right after the roll. Otherwise the ones that can move
 are highlighted. Click or tap one to select it and see the square it would land
 on; click another to see its square instead. A pawn moves only when you click it
 twice in a row. You can also select a pawn before
-rolling, to see its square as soon as the dice lands; it still takes two clicks
+the roll, to see its square as soon as the dice lands; it still takes two clicks
 after the roll to move it. With nobody left at home,
 a 5 moves a pawn like any other roll. The pawn hops to its new square one square
-at a time, and the next player can roll when it arrives. A pawn does a full lap
+at a time, and the next turn starts when it arrives. A pawn does a full lap
 of the board, then its hallway, and needs the exact roll to land on the goal.
 The first player with all four pawns at the goal wins.
 

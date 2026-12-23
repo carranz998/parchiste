@@ -4,7 +4,7 @@
 The same app as on Android: a start screen that edits the board parameters,
 starting from the library's defaults, and a board screen that shows the board
 the Rust library builds and draws as SVG, with the pawns on top. The players
-take turns: a 5 brings a pawn out, other rolls move one of your pawns: click it
+take turns, and the dice rolls by itself: a 5 brings a pawn out, other rolls move one of your pawns: click it
 to see where it would go, and again to move it there, square by square. If only
 one can move, it moves by itself after the roll. Scroll to zoom, drag to move, double-click to zoom
 in on a spot or back out to the whole board, Escape or Back to return to the
@@ -31,6 +31,7 @@ from parchiste import (  # noqa: E402
     default_board_config,
     default_dice_sides,
     render_board_svg,
+    roll_delay_ms,
 )
 
 # How large one square can get when zoomed all the way in, in pixels.
@@ -476,10 +477,9 @@ class ZoomableBoard(Gtk.DrawingArea):
 
 
 class DiceBar(Gtk.Box):
-    """Whose turn it is, a button that rolls the dice, the last roll and what
-    to do next."""
+    """Whose turn it is, the last roll and what to do next."""
 
-    def __init__(self, sides, on_roll):
+    def __init__(self):
         super().__init__(spacing=16, halign=Gtk.Align.CENTER)
         self.set_border_width(8)
         self.turn_color = Gdk.RGBA()
@@ -487,9 +487,6 @@ class DiceBar(Gtk.Box):
         self.turn.set_size_request(24, 24)
         self.turn.connect("draw", self._draw_turn)
         self.pack_start(self.turn, False, False, 0)
-        self.button = Gtk.Button(label=f"Roll 1–{sides}")
-        self.button.connect("clicked", lambda _b: on_roll())
-        self.pack_start(self.button, False, False, 0)
         self.result = Gtk.Label(label="–")
         self.pack_start(self.result, False, False, 0)
         self.message = Gtk.Label()
@@ -503,14 +500,12 @@ class DiceBar(Gtk.Box):
     def show_view(self, view):
         self.turn_color = rgba(view.turn_color)
         self.turn.queue_draw()
-        self.button.set_sensitive(view.can_roll)
         self._show_roll(view.roll)
         self.message.set_text(view.message)
 
     def show_moving(self, view):
-        """While a pawn moves: the new roll, but still the player who rolled it,
-        and no rolling until the pawn arrives."""
-        self.button.set_sensitive(False)
+        """While a pawn moves: the new roll, but still the player who rolled
+        it."""
         self._show_roll(view.roll)
 
     def _show_roll(self, roll):
@@ -557,22 +552,44 @@ class BoardScreen(Gtk.Stack):
             board = ZoomableBoard(
                 *drawing, on_pawn=lambda pawn: click(pawn)
             )
-            dice = DiceBar(self.dice_sides, on_roll=lambda: show(game.roll()))
+            dice = DiceBar()
+            timer = None  # until the next roll, if one is due
+
+            def roll():
+                nonlocal timer
+                timer = None
+                show(game.roll())
+                return False
+
+            def cancel(_widget):
+                nonlocal timer
+                if timer is not None:
+                    GLib.source_remove(timer)
+                    timer = None
+
+            board.connect("destroy", cancel)
 
             def click(pawn):
                 if board.move is None:  # wait for the pawn on its way
                     show(game.click_pawn(pawn))
 
+            def settled(view):
+                nonlocal timer
+                dice.show_view(view)
+                # A click before the roll gets here too: keep its time.
+                if view.can_roll and timer is None:
+                    timer = GLib.timeout_add(roll_delay_ms(), roll)
+
             def show(view):
                 if view.moved is None:
                     board.show_pawns(view.pawns, view.target)
-                    dice.show_view(view)
+                    settled(view)
                 else:
                     dice.show_moving(view)
                     board.show_pawns(
                         view.pawns,
                         move=view.moved,
-                        on_done=lambda: dice.show_view(view),
+                        on_done=lambda: settled(view),
                     )
 
             show(game.view())
