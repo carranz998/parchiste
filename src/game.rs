@@ -121,6 +121,9 @@ struct State {
     picking: bool,
     /// The pawn clicked last, of the player whose turn it is.
     selected: Option<usize>,
+    /// true once the selected pawn has been clicked after the roll, so the next
+    /// click on it moves it.
+    confirming: bool,
     message: String,
 }
 
@@ -131,6 +134,7 @@ impl State {
         self.turn = player % self.pawns.len();
         self.picking = false;
         self.selected = None;
+        self.confirming = false;
         self.message = format!("Player {player} {happened}. Player {}, roll", self.turn + 1);
     }
 
@@ -138,8 +142,10 @@ impl State {
     fn ask_for_pawn(&mut self) {
         if let (true, Some(roll)) = (self.picking, self.roll) {
             let player = self.turn + 1;
-            self.message = if self.selected.is_some() {
+            self.message = if self.confirming {
                 format!("Player {player}, pick it again to move {roll}, or pick another pawn")
+            } else if self.selected.is_some() {
+                format!("Player {player}, pick it twice to move {roll}, or pick another pawn")
             } else {
                 format!("Player {player}, pick a pawn to see where {roll} takes it")
             };
@@ -173,6 +179,7 @@ impl Game {
             roll: None,
             picking: false,
             selected: None,
+            confirming: false,
             message,
         });
         Ok(Arc::new(Self {
@@ -194,17 +201,19 @@ impl Game {
 
     /// Picks a pawn of the player whose turn it is. The first click selects it,
     /// which shows where the last roll takes it; a second click on the same pawn
-    /// moves it and ends the turn. It can also be selected before the roll.
+    /// moves it and ends the turn. It can also be selected before the roll, but
+    /// only clicks after the roll count towards moving it.
     /// Does nothing if the pawn cannot be picked.
     pub fn click_pawn(&self, id: u32) -> GameView {
         let mut state = self.state.lock().unwrap();
         let (player, pawn) = (id as usize / PAWN_COUNT, id as usize % PAWN_COUNT);
-        if state.picking && player == state.turn && state.selected == Some(pawn) {
+        if state.confirming && player == state.turn && state.selected == Some(pawn) {
             drop(state);
             return self.move_pawn(id);
         }
         if self.is_selectable(&state, player, pawn) {
             state.selected = Some(pawn);
+            state.confirming = state.picking;
             state.ask_for_pawn();
         }
         self.view_of(&state)
@@ -224,6 +233,7 @@ impl Game {
             if self.is_over(&state) {
                 state.picking = false;
                 state.selected = None;
+                state.confirming = false;
                 state.message = format!("Player {} wins!", player + 1);
             } else if progress == self.board.trip_length() {
                 state.end_turn("got a pawn to the goal");
@@ -493,6 +503,7 @@ mod tests {
         state.turn = 0;
         state.picking = false;
         state.selected = None;
+        state.confirming = false;
     }
 
     /// The selected pawns, and the square shown as the target.
@@ -540,6 +551,10 @@ mod tests {
         assert_eq!(preview(&v), (vec![0], None));
         assert!(v.can_roll && v.moved.is_none());
         assert_eq!(preview(&g.play(3)), (vec![0], Some((2, 1))));
+        // Clicks from before the roll do not count: it still takes two.
+        let v = g.click_pawn(0);
+        assert_eq!(preview(&v), (vec![0], Some((2, 1))));
+        assert!(v.moved.is_none() && !v.can_roll);
         assert!(g.click_pawn(0).moved.is_some());
 
         // The roll takes this one past the goal: it is no longer selected.

@@ -53,7 +53,9 @@ pawn on the player's start square while any of their four are left at home. Any
 other roll moves one of their pawns already on the board: the ones that can move
 are highlighted. Click or tap one to select it and see the square it would land
 on; click another to see its square instead. A pawn moves only when you click it
-twice in a row. You can also select a pawn before rolling. With nobody left at home,
+twice in a row. You can also select a pawn before
+rolling, to see its square as soon as the dice lands; it still takes two clicks
+after the roll to move it. With nobody left at home,
 a 5 moves a pawn like any other roll. The pawn hops to its new square one square
 at a time, and the next player can roll when it arrives. A pawn does a full lap
 of the board, then its hallway, and needs the exact roll to land on the goal.

@@ -2,6 +2,7 @@ package com.parchiste.android.ui
 
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -45,6 +46,9 @@ private val MaxCellSize = 120.dp
 /** Zoom factor of a double tap on a board shown whole. */
 private const val DoubleTapZoom = 4f
 
+/** How far apart the two taps of a double tap can be. */
+private val DoubleTapReach = 48.dp
+
 /** How far from its centre a pawn can be tapped, however small it is drawn. */
 private val MinPawnReach = 24.dp
 
@@ -70,7 +74,7 @@ private val NumberPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.LINEAR_TEXT_FLAG 
  * Shows the board's vector picture filling the available space, with the
  * [pawns] on top, the [moving] one hopping along its path, and the [target]
  * square where the selected one would land; tapping one that can be selected
- * calls [onPawn] with its id, twice for a double tap. Pinch to
+ * calls [onPawn] with its id, at once. Pinch to
  * zoom, drag with one or more fingers to scroll, double-tap to zoom in on a
  * spot or back out to the whole board.
  *
@@ -153,18 +157,26 @@ fun ZoomableBoard(
                 }
             }
             .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { tap -> pawnAt(tap)?.let { currentOnPawn(it.id) } },
-                    onDoubleTap = { tap ->
-                        val pawn = pawnAt(tap)
-                        if (pawn != null) {
-                            currentOnPawn(pawn.id)
-                            currentOnPawn(pawn.id)
-                        } else if (scale > 0f) {
-                            if (scale > fitScale() * 1.01f) fit() else zoomTo(scale * DoubleTapZoom, tap)
-                        }
-                    },
-                )
+                // Double taps are told apart here: given an onDoubleTap,
+                // detectTapGestures holds back every tap until it knows there is
+                // no second one, and a pawn has to respond at once.
+                var lastTap: Offset? = null
+                var lastTime = 0L
+                detectTapGestures { tap ->
+                    val now = SystemClock.uptimeMillis()
+                    val isDouble = now - lastTime <= viewConfiguration.doubleTapTimeoutMillis &&
+                        lastTap?.let { (it - tap).getDistance() <= DoubleTapReach.toPx() } == true
+                    lastTap = null
+                    val pawn = pawnAt(tap)
+                    if (pawn != null) {
+                        currentOnPawn(pawn.id)
+                    } else if (!isDouble) {
+                        lastTap = tap
+                        lastTime = now
+                    } else if (scale > 0f) {
+                        if (scale > fitScale() * 1.01f) fit() else zoomTo(scale * DoubleTapZoom, tap)
+                    }
+                }
             },
     ) {
         // Static: the draw block reads no state, so it runs once. Moving the
