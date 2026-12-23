@@ -66,6 +66,8 @@ pub struct Ability {
     /// Its limits and costs, or empty.
     pub nerf: &'static str,
     pub limit: Option<Limit>,
+    /// What it can be searched by, from [`super::tags::DIMENSIONS`].
+    pub tags: Vec<&'static str>,
 }
 
 fn limit_of(nerf: &str) -> Option<Limit> {
@@ -90,7 +92,7 @@ fn limit_of(nerf: &str) -> Option<Limit> {
 pub fn all() -> &'static [Ability] {
     static ALL: OnceLock<Vec<Ability>> = OnceLock::new();
     ALL.get_or_init(|| {
-        let parse = |line: &'static str| {
+        let parse = |(line, tags): (&'static str, &'static str)| {
             let mut fields = line.split('|');
             let mut next = || fields.next().unwrap_or_default();
             let (group, name, effect, nerf) = (next(), next(), next(), next());
@@ -100,9 +102,15 @@ pub fn all() -> &'static [Ability] {
                 effect,
                 nerf,
                 limit: limit_of(nerf),
+                tags: tags.split(' ').collect(),
             }
         };
-        include_str!("abilities.txt").lines().map(parse).collect()
+        let tags = include_str!("tags.txt").lines();
+        include_str!("abilities.txt")
+            .lines()
+            .zip(tags)
+            .map(parse)
+            .collect()
     })
 }
 

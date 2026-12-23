@@ -99,6 +99,14 @@ that someone picked is gone for everybody. On Android this is a screen of its
 own (`AbilityActivity`), with a search box and a button to pick at random; it
 opens again when an ability lets a player pick another during the match.
 
+The search box looks for words in the texts and the tags, and "Tags" opens the
+list of tags to choose from, in ten groups: effect, trigger, location, pawn
+state, team state, target, range, limit, drawback and playstyle. An ability is
+shown if it has at least one of the chosen tags of every group with any chosen.
+The tags are in `src/rules/tags.txt`, one line per ability in the order of
+`abilities.txt`, and `src/rules/tags.rs` lists them all and does the search for
+both apps.
+
 There are 1,009, in 25 groups. Their texts are in `src/rules/abilities.txt`,
 one per line as `group|name|effect|nerf`, and the nerf also says how often each
 can be used ("Once per turn", "Once per key"...). During the match:

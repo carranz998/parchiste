@@ -3,9 +3,12 @@ package com.parchiste.android.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,13 +24,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +49,8 @@ import uniffi.parchiste.DraftPawn
 import uniffi.parchiste.DraftView
 import uniffi.parchiste.Game
 import uniffi.parchiste.GameView
+import uniffi.parchiste.allTags
+import uniffi.parchiste.searchAbilities
 
 /**
  * The team that picks, its pawns, and the abilities that nobody has: pick a
@@ -55,7 +63,9 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
     var pawn by remember(draft) { mutableStateOf(firstFree(draft)) }
     var ability by remember(draft) { mutableStateOf<UInt?>(null) }
     var search by remember(draft) { mutableStateOf("") }
-    val list = remember(draft, search) { LazyListState() }
+    var tags by remember(draft) { mutableStateOf(emptySet<String>()) }
+    var showTags by remember { mutableStateOf(false) }
+    val list = remember(draft, search, tags) { LazyListState() }
 
     val current = draft
     if (current == null) {
@@ -66,8 +76,16 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
         draft = view.draft
     }
 
-    val free = remember(current) { abilities.values.filterNot { it.number in current.taken.toSet() } }
-    val shown = remember(free, search) { free.filter { it.matches(search) } }
+    val taken = remember(current) { current.taken.toSet() }
+    val shown = remember(taken, search, tags) {
+        searchAbilities(search, tags.toList()).filterNot { it in taken }.map(abilities::getValue)
+    }
+    fun toggle(tag: String) {
+        tags = if (tag in tags) tags - tag else tags + tag
+    }
+    if (showTags) {
+        TagDialog(tags, shown.size, ::toggle, onClear = { tags = emptySet() }) { showTags = false }
+    }
 
     Surface(Modifier.fillMaxSize()) {
         Row(
@@ -114,13 +132,29 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
                 }
             }
             Column(Modifier.weight(1f)) {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = { Text("Search ${free.size} abilities") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        label = { Text("Search ${abilities.size - taken.size} abilities") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(onClick = { showTags = true }) { Text("Tags") }
+                }
+                if (tags.isNotEmpty()) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("${shown.size} found")
+                        tags.forEach { TagChip(it, selected = true) { toggle(it) } }
+                    }
+                }
                 LazyColumn(Modifier.fillMaxSize(), state = list) {
                     items(shown, key = { it.number.toInt() }) {
                         AbilityRow(
@@ -131,6 +165,7 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
                                     else MaterialTheme.colorScheme.surface,
                                 )
                                 .clickable { ability = it.number },
+                            showTags = it.number == ability,
                         )
                         HorizontalDivider()
                     }
@@ -143,10 +178,40 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
 private fun firstFree(draft: DraftView?): UInt =
     draft?.pawns?.firstOrNull { it.ability == null }?.index ?: 0u
 
-/** true if every word is somewhere in the ability. */
-private fun AbilityInfo.matches(search: String): Boolean {
-    val text = "$name $group $effect $nerf"
-    return search.split(' ').all { text.contains(it, ignoreCase = true) }
+/** Every tag, by group: an ability needs one of the chosen tags of each group. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagDialog(
+    chosen: Set<String>,
+    found: Int,
+    onToggle: (String) -> Unit,
+    onClear: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val groups = remember { allTags() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Tags") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                groups.forEach { group ->
+                    Text(group.name, style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        group.tags.forEach { TagChip(it, it in chosen) { onToggle(it) } }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Show $found") } },
+        dismissButton = {
+            TextButton(onClick = onClear, enabled = chosen.isNotEmpty()) { Text("Clear") }
+        },
+    )
+}
+
+@Composable
+private fun TagChip(tag: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected = selected, onClick = onClick, label = { Text(tag) })
 }
 
 @Composable
@@ -165,7 +230,7 @@ private fun PawnSlot(pawn: DraftPawn, selected: Boolean, enabled: Boolean, onCli
 
 /** What an ability is called and does. */
 @Composable
-fun AbilityRow(ability: AbilityInfo, modifier: Modifier = Modifier) {
+fun AbilityRow(ability: AbilityInfo, modifier: Modifier = Modifier, showTags: Boolean = false) {
     Column(modifier.fillMaxWidth().padding(8.dp)) {
         Text(ability.name, style = MaterialTheme.typography.titleSmall)
         Text(ability.effect, style = MaterialTheme.typography.bodyMedium)
@@ -174,6 +239,13 @@ fun AbilityRow(ability: AbilityInfo, modifier: Modifier = Modifier) {
                 ability.nerf,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (showTags) {
+            Text(
+                ability.tags.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }

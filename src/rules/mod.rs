@@ -25,6 +25,7 @@ mod pass;
 mod points;
 mod query;
 mod setup;
+pub mod tags;
 mod turn;
 mod uses;
 

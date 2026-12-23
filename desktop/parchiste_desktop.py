@@ -35,9 +35,11 @@ from gi.repository import Gdk, GLib, Gtk, Rsvg  # noqa: E402
 from parchiste import (  # noqa: E402
     Game,
     all_abilities,
+    all_tags,
     default_board_config,
     default_dice_sides,
     render_board_svg,
+    search_abilities,
 )
 
 # How large one square can get when zoomed all the way in, in pixels.
@@ -696,7 +698,10 @@ class AbilityScreen(Gtk.Box):
         self.on_view = on_view
         self.draft = None
         self.pawn = 0
-        self.words = []
+        # The numbers of the abilities that the search finds.
+        self.found = set()
+        # The buttons of the tags to search by.
+        self.tags = []
 
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         side.set_size_request(280, -1)
@@ -721,7 +726,14 @@ class AbilityScreen(Gtk.Box):
         self.pack_start(right, True, True, 0)
         self.search = Gtk.SearchEntry()
         self.search.connect("search-changed", lambda _e: self._filter())
-        right.pack_start(self.search, False, False, 0)
+        bar = Gtk.Box(spacing=8)
+        bar.pack_start(self.search, True, True, 0)
+        self.tag_button = Gtk.MenuButton(label="Tags", popover=self._tag_popover())
+        bar.pack_start(self.tag_button, False, False, 0)
+        self.clear = Gtk.Button(label="Clear tags", sensitive=False)
+        self.clear.connect("clicked", lambda _b: self._clear_tags())
+        bar.pack_start(self.clear, False, False, 0)
+        right.pack_start(bar, False, False, 0)
         self.list = Gtk.ListBox()
         self.list.set_filter_func(lambda row: self._is_shown(row.ability))
         self.list.connect("row-selected", lambda _l, _row: self._show_chosen())
@@ -731,12 +743,39 @@ class AbilityScreen(Gtk.Box):
             row.ability = ability
             label = Gtk.Label(xalign=0, wrap=True, margin=8)
             label.set_markup(ability_markup(ability))
+            row.set_tooltip_text(" · ".join(ability.tags))
             row.add(label)
             self.list.add(row)
         self.scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.scroller.add(self.list)
         right.pack_start(self.scroller, True, True, 0)
         self.show_all()
+
+    def _tag_popover(self):
+        """Every tag, by group: an ability needs one of the chosen tags of each."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=12)
+        for group in all_tags():
+            box.add(Gtk.Label(label=group.name, xalign=0))
+            flow = Gtk.FlowBox(
+                selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=6, homogeneous=False
+            )
+            for tag in group.tags:
+                button = Gtk.ToggleButton(label=tag)
+                button.connect("toggled", lambda _b: self._filter())
+                self.tags.append(button)
+                flow.add(button)
+            box.add(flow)
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroller.set_size_request(640, 420)
+        scroller.add(box)
+        scroller.show_all()
+        popover = Gtk.Popover()
+        popover.add(scroller)
+        return popover
+
+    def _clear_tags(self):
+        for button in self.tags:
+            button.set_active(False)
 
     def show_draft(self, draft):
         """Starts a new pick, with nothing chosen."""
@@ -760,6 +799,7 @@ class AbilityScreen(Gtk.Box):
         self.slots.show_all()
         self.keep.set_visible(draft.can_skip)
         self.search.set_text("")
+        self._clear_tags()
         left = len(abilities()) - len(self.taken)
         self.search.set_placeholder_text(f"Search {left} abilities")
         self.list.unselect_all()
@@ -772,14 +812,16 @@ class AbilityScreen(Gtk.Box):
             self.pawn = index
 
     def _filter(self):
-        self.words = self.search.get_text().lower().split()
+        tags = [b.get_label() for b in self.tags if b.get_active()]
+        self.found = set(search_abilities(self.search.get_text(), tags))
+        self.tag_button.set_label(f"Tags ({len(tags)})" if tags else "Tags")
+        self.clear.set_sensitive(bool(tags))
         self.list.invalidate_filter()
 
     def _is_shown(self, ability):
         if self.draft is None or ability.number in self.taken:
             return False
-        text = f"{ability.name} {ability.group} {ability.effect} {ability.nerf}".lower()
-        return all(word in text for word in self.words)
+        return ability.number in self.found
 
     def _chosen(self):
         row = self.list.get_selected_row()

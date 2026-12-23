@@ -16,7 +16,7 @@ use crate::config::BoardConfig;
 use crate::dice::roll_dice;
 use crate::error::describe_build_errors;
 use crate::ffi::ParchisteError;
-use crate::rules::{catalog, Action, Match, Pawns, Stage, PAWN_COUNT, SPAWN_ROLL};
+use crate::rules::{catalog, tags, Action, Match, Pawns, Stage, PAWN_COUNT, SPAWN_ROLL};
 
 /// Time a pawn takes to hop to the next square, in milliseconds.
 const HOP_MS: usize = 180;
@@ -74,6 +74,15 @@ pub struct AbilityInfo {
     pub effect: String,
     /// Its limits and costs, or empty.
     pub nerf: String,
+    /// What [`search_abilities`] finds it by, from [`all_tags`].
+    pub tags: Vec<String>,
+}
+
+/// Tags that answer the same question about an ability.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct TagGroup {
+    pub name: String,
+    pub tags: Vec<String>,
 }
 
 /// A pawn waiting for an ability.
@@ -552,8 +561,27 @@ pub fn all_abilities() -> Vec<AbilityInfo> {
         group: catalog::GROUPS[ability.group - 1].into(),
         effect: ability.effect.into(),
         nerf: ability.nerf.into(),
+        tags: ability.tags.iter().map(|&t| t.into()).collect(),
     };
     (1..).zip(catalog::all()).map(info).collect()
+}
+
+/// Every tag an ability can have, by what it is about.
+#[uniffi::export]
+pub fn all_tags() -> Vec<TagGroup> {
+    let group = |&(name, tags): &(&str, &[&str])| TagGroup {
+        name: name.into(),
+        tags: tags.iter().map(|&t| t.into()).collect(),
+    };
+    tags::DIMENSIONS.iter().map(group).collect()
+}
+
+/// The abilities, by [`AbilityInfo::number`], with every word of `text` in
+/// their texts or tags, and with one of the `tags` of each group that has any.
+#[uniffi::export]
+pub fn search_abilities(text: String, tags: Vec<String>) -> Vec<u32> {
+    let found = tags::search(&text, &tags);
+    found.into_iter().map(u32::from).collect()
 }
 
 /// The buttons to show.
