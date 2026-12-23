@@ -39,7 +39,7 @@ fn game(first: [Pawn; 4], second: [Pawn; 4]) -> Match {
         ..BoardConfig::default()
     };
     let mut game = Match::new(Board::build(&config).unwrap());
-    game.pawns = vec![first, second];
+    game.pawns = vec![first.to_vec(), second.to_vec()];
     game
 }
 

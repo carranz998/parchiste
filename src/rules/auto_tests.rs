@@ -1,6 +1,6 @@
 //! Matches with automatic players.
 
-use super::ability_tests::{board, step, Luck};
+use super::ability_tests::{board, board_for, step, Luck};
 use super::*;
 
 /// Does one thing for whoever has to. false if the game is over.
@@ -48,6 +48,43 @@ fn automatic_players_draft_and_finish_a_match_alone() {
 }
 
 #[test]
+fn teams_of_any_size_finish_a_match() {
+    for pawns in 1..=crate::config::MAX_PAWN_COUNT {
+        for by_itself in [true, false] {
+            let mut g = Match::new(board_for(2, pawns as u32));
+            if by_itself {
+                g.automatic = (0..2).collect();
+            }
+            finish(&mut g, pawns as u64);
+            assert!(g.pawns.iter().all(|team| team.len() == pawns));
+            assert_eq!(g.homes(g.turn), pawns);
+        }
+    }
+}
+
+#[test]
+fn teams_of_any_size_can_have_any_ability() {
+    for pawns in [1, 2, 3, 5, 8] {
+        for seed in 0..60 {
+            let mut g = Match::new(board_for(3, pawns));
+            let mut luck = Luck::new(seed);
+            for who in g.all_pawns().collect::<Vec<_>>() {
+                let id = luck.below(catalog::COUNT) as u16 + 1;
+                g.set_kit(who, vec![id]);
+            }
+            let mut die = Luck::new(seed + 500);
+            g.go(Todo::Start, &mut || die.die());
+            // Long enough to use them, whether it ends or not.
+            for _ in 0..1500 {
+                if !step(&mut g, &mut luck, &mut die) {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn an_automatic_player_takes_the_win() {
     let mut g = Match::new(board(2));
     g.automatic = [0].into();
@@ -80,8 +117,9 @@ fn an_automatic_player_captures_when_it_can() {
 #[test]
 #[ignore]
 fn slowest_step() {
-    for players in [2, 6, 15] {
-        let mut g = Match::with_draft(board(players));
+    for (players, pawns) in [(2, 4), (6, 4), (15, 4), (6, 8), (15, 8)] {
+        let mut g = Match::with_draft(board_for(players, pawns));
+        let players = players as usize;
         g.automatic = (0..players).collect();
         let mut die = Luck::new(7);
         let mut times = Vec::new();
@@ -94,7 +132,7 @@ fn slowest_step() {
         }
         times.sort();
         println!(
-            "{players} players: median {:?}, 99% {:?}, slowest {:?}",
+            "{players} players of {pawns}: median {:?}, 99% {:?}, slowest {:?}",
             times[1500], times[2970], times[2999]
         );
     }

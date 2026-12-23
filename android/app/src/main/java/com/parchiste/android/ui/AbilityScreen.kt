@@ -128,7 +128,7 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
                     OutlinedButton(
                         onClick = { next(game.skipPick()) },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Keep these four") }
+                    ) { Text("Keep these") }
                 }
             }
             Column(Modifier.weight(1f)) {

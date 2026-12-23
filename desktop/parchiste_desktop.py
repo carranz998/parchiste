@@ -77,6 +77,7 @@ def config_from_form(defaults, fields, goal_is_cell):
             gaps.append(gap)
     start = fields["start_offset"].strip()
     defaults.player_count = _uint(fields["player_count"], defaults.player_count)
+    defaults.pawn_count = _uint(fields["pawn_count"], defaults.pawn_count)
     defaults.track_length = _uint(fields["track_length"], defaults.track_length)
     defaults.hallway_length = _uint(fields["hallway_length"], defaults.hallway_length)
     defaults.goal_is_cell = goal_is_cell
@@ -156,6 +157,7 @@ def position_at(moves, elapsed):
 class StartScreen(Gtk.Box):
     LEFT = [
         ("player_count", "Player count"),
+        ("pawn_count", "Pawns per team"),
         ("track_length", "Track length"),
         ("hallway_length", "Hallway length"),
         ("dice_sides", "Dice sides"),
@@ -175,6 +177,7 @@ class StartScreen(Gtk.Box):
         d = default_board_config()
         initial = {
             "player_count": str(d.player_count),
+            "pawn_count": str(d.pawn_count),
             "track_length": str(d.track_length),
             "hallway_length": str(d.hallway_length),
             "dice_sides": str(default_dice_sides()),
@@ -763,7 +766,7 @@ class AbilityScreen(Gtk.Box):
         lucky = Gtk.Button(label="Random")
         lucky.connect("clicked", lambda _b: self._pick_random())
         side.pack_start(lucky, False, False, 0)
-        self.keep = Gtk.Button(label="Keep these four", no_show_all=True)
+        self.keep = Gtk.Button(label="Keep these", no_show_all=True)
         self.keep.connect("clicked", lambda _b: self.on_view(self.game.skip_pick()))
         side.pack_start(self.keep, False, False, 0)
 

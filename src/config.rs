@@ -9,12 +9,19 @@ pub const MAX_TRACK_LENGTH: usize = 10_000;
 /// Largest H, hallway squares per player.
 pub const MAX_HALLWAY_LENGTH: usize = 1_000;
 
+/// Most pawns per team: enough for a long match, and few enough for all their
+/// abilities to be different.
+pub const MAX_PAWN_COUNT: usize = 8;
+
 /// The structure parameters of a board, as the app edits them. Built from
 /// [`BoardConfig::default`], the one place the default board is defined.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct BoardConfig {
     /// N: number of rows, one per player.
     pub player_count: u32,
+    /// Pawns of each player, from 1 to [`MAX_PAWN_COUNT`]. A home has a square
+    /// for each.
+    pub pawn_count: u32,
     /// L: track squares per row. Total track is N × L.
     pub track_length: u32,
     /// H: squares between the entry and the goal.
@@ -34,6 +41,7 @@ impl Default for BoardConfig {
     fn default() -> Self {
         Self {
             player_count: 6,
+            pawn_count: 4,
             track_length: 17,
             hallway_length: 9,
             goal_is_cell: true,

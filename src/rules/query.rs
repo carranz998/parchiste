@@ -10,14 +10,19 @@ use super::*;
 impl Match {
     // The pawns.
 
+    /// Pawns of each player.
+    pub fn pawn_count(&self) -> usize {
+        self.board.pawn_count()
+    }
+
     /// The pawns of the player whose turn it is.
-    pub fn team(&self) -> &[Pawn; PAWN_COUNT] {
+    pub fn team(&self) -> &[Pawn] {
         &self.pawns[self.turn]
     }
 
     pub(super) fn all_pawns(&self) -> impl Iterator<Item = Who> {
-        let players = 0..self.pawns.len();
-        players.flat_map(|player| (0..PAWN_COUNT).map(move |pawn| (player, pawn)))
+        let (players, pawns) = (0..self.pawns.len(), self.pawn_count());
+        players.flat_map(move |player| (0..pawns).map(move |pawn| (player, pawn)))
     }
 
     pub(super) fn pawn(&self, who: Who) -> Pawn {
@@ -28,13 +33,13 @@ impl Match {
         &mut self.pawns[who.0][who.1]
     }
 
-    pub(super) fn of(player: usize) -> impl Iterator<Item = Who> {
-        (0..PAWN_COUNT).map(move |pawn| (player, pawn))
+    pub(super) fn of(&self, player: usize) -> impl Iterator<Item = Who> {
+        (0..self.pawn_count()).map(move |pawn| (player, pawn))
     }
 
     /// The pawns of a player on the track.
     pub(super) fn team_on(&self, player: usize) -> Vec<Who> {
-        Self::of(player)
+        self.of(player)
             .filter(|&p| self.cell(p).is_some())
             .collect()
     }
@@ -70,7 +75,7 @@ impl Match {
     }
 
     pub(super) fn homebodies(&self, player: usize) -> Vec<Who> {
-        Self::of(player).filter(|&p| self.at_home(p)).collect()
+        self.of(player).filter(|&p| self.at_home(p)).collect()
     }
 
     pub(super) fn at_goal(&self, who: Who) -> bool {
@@ -84,7 +89,7 @@ impl Match {
 
     /// Pawns of a player at the goal.
     pub(super) fn homes(&self, player: usize) -> usize {
-        Self::of(player).filter(|&p| self.at_goal(p)).count()
+        self.of(player).filter(|&p| self.at_goal(p)).count()
     }
 
     pub(super) fn points(&self, who: Who) -> u32 {
@@ -100,7 +105,7 @@ impl Match {
     }
 
     pub(super) fn carrier_of(&self, player: usize) -> Option<Who> {
-        Self::of(player).find(|&p| self.has_key(p))
+        self.of(player).find(|&p| self.has_key(p))
     }
 
     pub(super) fn team_key(&self, player: usize) -> bool {
@@ -127,13 +132,18 @@ impl Match {
 
     /// true if a team has fewer pawns out than every other.
     pub(super) fn is_late(&self, player: usize) -> bool {
-        let out = |p| PAWN_COUNT - self.homebodies(p).len();
+        let out = |p| self.pawn_count() - self.homebodies(p).len();
         self.others(player).all(|p| out(p) > out(player))
     }
 
-    /// true once some foe has three pawns at the goal.
+    /// true once a team has all its pawns but one at the goal, or all.
+    pub(super) fn is_finishing(&self, player: usize) -> bool {
+        self.homes(player) + 1 >= self.pawn_count()
+    }
+
+    /// The same for some foe.
     pub(super) fn foe_finishing(&self, player: usize) -> bool {
-        self.others(player).any(|p| self.homes(p) >= 3)
+        self.others(player).any(|p| self.is_finishing(p))
     }
 
     /// Rounds that are over.
@@ -418,13 +428,13 @@ impl Match {
     }
 
     /// A pawn as a number an ability can remember. Never 0.
-    pub(super) fn code(who: Who) -> i64 {
-        (who.0 * PAWN_COUNT + who.1 + 1) as i64
+    pub(super) fn code(&self, who: Who) -> i64 {
+        (who.0 * self.pawn_count() + who.1 + 1) as i64
     }
 
-    pub(super) fn decode(code: i64) -> Option<Who> {
+    pub(super) fn decode(&self, code: i64) -> Option<Who> {
         let id = usize::try_from(code - 1).ok()?;
-        Some((id / PAWN_COUNT, id % PAWN_COUNT))
+        Some((id / self.pawn_count(), id % self.pawn_count()))
     }
 
     /// A number of an ability, doubled if another one amplifies it.
@@ -532,13 +542,13 @@ impl Match {
 
     /// A pawn's number, from 1. No other pawn of the same colour has it, even
     /// when there are so many players that some share a colour.
-    pub fn number(player: usize, pawn: usize) -> usize {
-        Board::same_color_before(player) * PAWN_COUNT + pawn + 1
+    pub fn number(&self, player: usize, pawn: usize) -> usize {
+        Board::same_color_before(player) * self.pawn_count() + pawn + 1
     }
 
     /// The number of a pawn of the player whose turn it is.
     pub(super) fn name(&self, who: Who) -> usize {
-        Self::number(who.0, who.1)
+        self.number(who.0, who.1)
     }
 
     /// How to call a pawn when talking to a player.

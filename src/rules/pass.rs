@@ -37,7 +37,7 @@ impl Match {
 
     pub(super) fn throw_to(&self, to: Who, value: u32) -> Option<Throw> {
         let bound = |from: Who| self.is_bound(from, Only::Pass);
-        Self::of(to.0)
+        self.of(to.0)
             .filter(|&p| self.has_key(p) && !bound(p))
             .find_map(|from| self.throw_from(from, to, value))
     }
@@ -324,7 +324,7 @@ impl Match {
         foes.sort_unstable();
         let mut foes: Vec<Who> = foes.into_iter().map(|(_, f)| f).collect();
         // Those who let it go.
-        if self.memory.clear_pass || self.has(from, 595) && self.var(from, 595) == Self::code(to) {
+        if self.memory.clear_pass || self.has(from, 595) && self.var(from, 595) == self.code(to) {
             return Vec::new();
         }
         if (self.has(from, 572) && throw.reach == 2)
@@ -907,8 +907,8 @@ impl Match {
             (from, 585, self.on_safe(to)),
             (to, 743, self.points(to) > 0),
             (to, 833, far),
-            (from, 594, self.var(from, 594) == Self::code(to)),
-            (to, 594, self.var(to, 594) == Self::code(from)),
+            (from, 594, self.var(from, 594) == self.code(to)),
+            (to, 594, self.var(to, 594) == self.code(from)),
         ] {
             if when && why.is_none() && self.has(w, id) {
                 why = Some((w, id));

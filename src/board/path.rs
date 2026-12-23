@@ -10,6 +10,11 @@ impl Board {
         self.player_count
     }
 
+    /// Pawns of each player.
+    pub fn pawn_count(&self) -> usize {
+        self.pawn_count
+    }
+
     /// Squares of the track, all rows together.
     pub fn ring_length(&self) -> usize {
         self.player_count * self.track_length

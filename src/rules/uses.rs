@@ -42,7 +42,7 @@ fn price(id: u16) -> u32 {
 impl Match {
     /// true if an ability is used without the roll.
     pub(super) fn is_free(&self, id: u16) -> bool {
-        let kept = KEPT.contains(&id) && Self::of(self.turn).any(|w| self.var(w, id) > 0);
+        let kept = KEPT.contains(&id) && self.of(self.turn).any(|w| self.var(w, id) > 0);
         let saved = id == 216 && !matches!(self.stage, Stage::Spend { bonus: true, .. });
         kept || saved || !(WITH_ROLL.contains(&id) || id == CATAPULT)
     }
@@ -117,7 +117,7 @@ impl Match {
             47 | 305 | 421 => self.allies(who),
             116 | 451 | 430 | 984 | 979 | 992 => self.allies(who),
             463 => allies(3),
-            365 | 511 => Self::of(who.0).filter(|&p| p != who).collect(),
+            365 | 511 => self.of(who.0).filter(|&p| p != who).collect(),
             476 => allies(12),
             773 | 774 | 777 => allies(6),
             785 => self.allies(who),
@@ -210,7 +210,7 @@ impl Match {
         // Those that work off the track.
         match id {
             691 => {
-                let inside = Self::of(team).filter(|&p| self.inside(p)).count();
+                let inside = self.of(team).filter(|&p| self.inside(p)).count();
                 return self.inside(who) && inside >= 2 && value >= 2;
             }
             692 => {
@@ -532,7 +532,7 @@ impl Match {
                 let other = if id == 99 {
                     Some(who)
                 } else {
-                    let mut others: Vec<Who> = Self::of(team).filter(|&p| p != who).collect();
+                    let mut others: Vec<Who> = self.of(team).filter(|&p| p != who).collect();
                     others.retain(|&p| {
                         if id == 42 {
                             self.cell(p).is_some()
@@ -625,7 +625,7 @@ impl Match {
                     if n == AGAIN_ROLL {
                         self.sixth()?;
                     }
-                    self.set(who, id, Self::code(to));
+                    self.set(who, id, self.code(to));
                     match self.throw_from(who, to, n) {
                         Some(throw) => self.throw_key(throw)?,
                         None => self.news.push(format!("rolled {n}, too short to pass")),
@@ -969,7 +969,7 @@ impl Match {
             }
             430 => {
                 if let Some(a) = self.pick(who, id, "mark which ally?", &targets, false)? {
-                    self.set(who, id, Self::code(a));
+                    self.set(who, id, self.code(a));
                 }
                 // Its limit is for giving, not for this.
                 self.spent.remove(&(who, id));
@@ -1225,7 +1225,7 @@ impl Match {
                 }
             }
             982 => {
-                let mut team: Vec<Who> = Self::of(team).collect();
+                let mut team: Vec<Who> = self.of(team).collect();
                 if let Some(a) = self.pick(who, id, "swap whose ability?", &team, false)? {
                     team.retain(|&p| p != a);
                     if let Some(b) = self.pick(who, id, "with whose?", &team, false)? {

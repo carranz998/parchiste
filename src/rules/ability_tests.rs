@@ -11,7 +11,7 @@ impl Luck {
         Self(0x9e37_79b9_7f4a_7c15 ^ (seed.wrapping_add(1)).wrapping_mul(0xd134_2543_de82_ef95))
     }
 
-    fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -24,8 +24,14 @@ impl Luck {
 }
 
 pub(super) fn board(players: usize) -> Board {
+    board_for(players as u32, PAWN_COUNT as u32)
+}
+
+/// A board for teams of `pawns`.
+pub(super) fn board_for(players: u32, pawns: u32) -> Board {
     let config = BoardConfig {
-        player_count: players as u32,
+        player_count: players,
+        pawn_count: pawns,
         ..BoardConfig::default()
     };
     Board::build(&config).unwrap()
@@ -746,7 +752,8 @@ fn abilities_change_the_duels_of_a_pass() {
     assert!(!passes(&mut g, &[3, 3]));
     // Partners win ties between them.
     let mut g = pass_ground(&[594], &[], &[], &[]);
-    g.set((0, 0), 594, Match::code((0, 1)));
+    let partner = g.code((0, 1));
+    g.set((0, 0), 594, partner);
     assert!(passes(&mut g, &[3, 3]));
 }
 
@@ -1007,14 +1014,14 @@ fn every_team_picks_in_turn_and_never_the_same() {
 }
 
 #[test]
-fn whole_drafts_with_any_ability_end_with_four_each() {
+fn whole_drafts_with_any_ability_end_with_one_each() {
     let mut luck = Luck::new(2);
     let special = [
         953, 955, 956, 957, 958, 962, 964, 965, 967, 969, 970, 971, 972, 973, 976, 986, 991,
     ];
     for game in 0..400 {
         let mut die = Luck::new(game);
-        let mut g = Match::with_draft(board(2 + game as usize % 2));
+        let mut g = Match::with_draft(board_for(2 + game as u32 % 2, 1 + game as u32 / 2 % 8));
         let mut picks = 0;
         while g.stage == Stage::Draft {
             picks += 1;
@@ -1027,7 +1034,8 @@ fn whole_drafts_with_any_ability_end_with_four_each() {
             if g.is_spare_pick() && luck.below(2) == 0 {
                 g.skip_pick(&mut || die.die());
             } else {
-                g.pick_ability(luck.below(PAWN_COUNT), id, &mut || die.die());
+                let pawn = luck.below(g.pawn_count());
+                g.pick_ability(pawn, id, &mut || die.die());
             }
         }
         for who in g.all_pawns() {

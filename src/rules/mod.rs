@@ -34,7 +34,7 @@ mod uses;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::board::{Board, HOME_LENGTH};
+use crate::board::Board;
 pub use ask::Choice;
 use ask::{Paused, Res};
 use catalog::Limit;
@@ -55,10 +55,9 @@ const CAPTURE_BONUS: u32 = 20;
 const GOAL_BONUS: u32 = 10;
 /// The most pawns on one square, except the goal.
 const SQUARE_CAPACITY: usize = 2;
-/// Pawns of a player.
+/// Pawns of a player in the tests, unless they say otherwise.
+#[cfg(test)]
 pub const PAWN_COUNT: usize = 4;
-// Every pawn has its own place at home.
-const _: () = assert!(PAWN_COUNT == HOME_LENGTH);
 /// In place of a pawn's number, for what affects a whole team.
 const TEAM: usize = usize::MAX;
 
@@ -75,8 +74,8 @@ pub struct Pawn {
     pub has_key: bool,
 }
 
-/// Every pawn, by player.
-pub type Pawns = Vec<[Pawn; PAWN_COUNT]>;
+/// Every pawn, by player. All have the same number, [`Match::pawn_count`].
+pub type Pawns = Vec<Vec<Pawn>>;
 
 /// Something the player whose turn it is can do, on their own pawns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,7 +231,7 @@ struct TurnMemory {
     moved: BTreeSet<usize>,
     captors: BTreeSet<usize>,
     /// Where the team was.
-    start: [Option<usize>; PAWN_COUNT],
+    start: Vec<Option<usize>>,
     /// Passes so far.
     passes: u32,
     /// The next pass skips its duels.
@@ -306,7 +305,7 @@ pub struct Match {
     walks: Vec<Walk>,
     older: Vec<Walk>,
     /// Each pawn's abilities.
-    kits: Vec<[Vec<u16>; PAWN_COUNT]>,
+    kits: Vec<Vec<Vec<u16>>>,
     /// The abilities in `kits`, one bit each, to rule the others out fast.
     known: [u64; 16],
     /// Abilities that cannot be used again yet.
@@ -373,11 +372,11 @@ impl Action {
 impl Match {
     /// A game without abilities.
     pub fn new(board: Board) -> Self {
-        let players = board.player_count();
+        let (players, pawns) = (board.player_count(), board.pawn_count());
         let mut turns = vec![0; players];
         turns[0] = 1;
         Self {
-            pawns: vec![Default::default(); players],
+            pawns: vec![vec![Pawn::default(); pawns]; players],
             board: Arc::new(board),
             turn: 0,
             roll: None,
@@ -399,12 +398,15 @@ impl Match {
             news_player: 0,
             walks: Vec::new(),
             older: Vec::new(),
-            kits: vec![Default::default(); players],
+            kits: vec![vec![Vec::new(); pawns]; players],
             known: [0; 16],
             spent: BTreeMap::new(),
             vars: BTreeMap::new(),
             effects: Vec::new(),
-            memory: TurnMemory::default(),
+            memory: TurnMemory {
+                start: vec![None; pawns],
+                ..TurnMemory::default()
+            },
             bind: None,
             held: None,
             rests: Vec::new(),
@@ -489,7 +491,7 @@ impl Match {
             return Vec::new();
         };
         let mut options = Vec::new();
-        for pawn in 0..PAWN_COUNT {
+        for pawn in 0..self.pawn_count() {
             let who = (self.turn, pawn);
             for plan in self.plans(who, value, bonus) {
                 let action = match plan.by {
@@ -537,7 +539,7 @@ impl Match {
     pub fn extras(&self) -> Vec<Action> {
         let mut extras = self.gifts();
         if !matches!(self.stage, Stage::Over | Stage::Draft) {
-            for pawn in 0..PAWN_COUNT {
+            for pawn in 0..self.pawn_count() {
                 extras.extend(self.uses_of((self.turn, pawn), true));
             }
         }
@@ -829,7 +831,7 @@ impl Match {
     }
 
     fn has_won(&self) -> bool {
-        self.stage != Stage::Draft && self.homes(self.turn) == PAWN_COUNT
+        self.stage != Stage::Draft && self.homes(self.turn) == self.pawn_count()
     }
 
     fn win(&mut self) {

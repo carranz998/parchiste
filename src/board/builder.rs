@@ -3,7 +3,8 @@
 use std::collections::HashSet;
 
 use crate::config::{
-    BoardConfig, Constraints, MAX_HALLWAY_LENGTH, MAX_PLAYER_COUNT, MAX_TRACK_LENGTH,
+    BoardConfig, Constraints, MAX_HALLWAY_LENGTH, MAX_PAWN_COUNT, MAX_PLAYER_COUNT,
+    MAX_TRACK_LENGTH,
 };
 use crate::error::BoardError;
 
@@ -33,6 +34,14 @@ impl Board {
         let mut errors = Vec::new();
 
         errors.extend(validate_player_count(n, c.min_players, c.max_players));
+
+        let pawn_count = size(b.pawn_count);
+        if !(1..=MAX_PAWN_COUNT).contains(&pawn_count) {
+            errors.push(BoardError::PawnCountOutOfRange {
+                n: pawn_count,
+                max: MAX_PAWN_COUNT,
+            });
+        }
 
         let (len_errors, pattern_ok) = validate_lengths_and_pattern(l, h, &pattern);
         errors.extend(len_errors);
@@ -66,6 +75,7 @@ impl Board {
         }
         Ok(Board {
             player_count: n,
+            pawn_count,
             track_length: l,
             steps_to_goal: g,
             safe_offsets: safe_offsets.expect("validated above"),

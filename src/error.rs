@@ -9,6 +9,10 @@ pub enum BoardError {
         min: usize,
         max: usize,
     },
+    PawnCountOutOfRange {
+        n: usize,
+        max: usize,
+    },
     TooLarge {
         field: &'static str,
         value: usize,
@@ -53,6 +57,9 @@ impl fmt::Display for BoardError {
         match self {
             PlayerCountOutOfRange { n, min, max } => {
                 write!(f, "playerCount is {n}; it must be between {min} and {max}")
+            }
+            PawnCountOutOfRange { n, max } => {
+                write!(f, "pawnCount is {n}; it must be between 1 and {max}")
             }
             TooLarge { field, value, max } => {
                 write!(f, "{field} is {value}; it can be at most {max}")

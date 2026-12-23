@@ -1,6 +1,7 @@
 use super::*;
 use crate::config::{
-    BoardConfig, Constraints, MAX_HALLWAY_LENGTH, MAX_PLAYER_COUNT, MAX_TRACK_LENGTH,
+    BoardConfig, Constraints, MAX_HALLWAY_LENGTH, MAX_PAWN_COUNT, MAX_PLAYER_COUNT,
+    MAX_TRACK_LENGTH,
 };
 use crate::error::BoardError;
 
@@ -25,6 +26,7 @@ fn test_config() -> Case {
     Case {
         board: BoardConfig {
             player_count: 4,
+            pawn_count: 4,
             track_length: 17,
             hallway_length: 7,
             goal_is_cell: true,
@@ -270,6 +272,24 @@ fn svg_grows_with_rows_and_columns_not_with_squares() {
 
     let svg = largest(MAX_PLAYER_COUNT).to_svg();
     assert!(svg.len() < 2_000_000, "svg is {} bytes", svg.len());
+}
+
+#[test]
+fn pawn_count_has_limits_and_sets_the_length_of_the_homes() {
+    for n in [0, MAX_PAWN_COUNT + 1] {
+        let mut c = test_config();
+        c.board.pawn_count = n as u32;
+        let max = MAX_PAWN_COUNT;
+        assert_eq!(c.errors(), [BoardError::PawnCountOutOfRange { n, max }]);
+    }
+    for n in 1..=MAX_PAWN_COUNT {
+        let mut c = test_config();
+        c.board.pawn_count = n as u32;
+        let b = c.build().unwrap();
+        assert_eq!(b.svg_size().0, (n + 25) * CELL_SIZE + 2);
+        let home = format!(r#"<rect x="-{0}" y="0" width="{0}""#, n * CELL_SIZE);
+        assert!(b.to_svg().contains(&home));
+    }
 }
 
 #[test]

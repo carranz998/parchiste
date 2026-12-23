@@ -183,7 +183,7 @@ impl Match {
             }
         }
         let glide = has(66) || self.is_proof(who);
-        if let Some(by) = Self::decode(self.var(who, 84)).filter(|_| !glide) {
+        if let Some(by) = self.decode(self.var(who, 84)).filter(|_| !glide) {
             n = (n + 1) / 2;
             used.push((by, 84));
         }
@@ -216,7 +216,7 @@ impl Match {
             (756, !self.is_loaded(who), 1, true),
             (827, self.points(who) > 0, 1, false),
             (829, self.is_alone(who, 3), 1, true),
-            (856, self.homes(who.0) == PAWN_COUNT - 1, 2, true),
+            (856, self.homes(who.0) == self.pawn_count() - 1, 2, true),
             (857, cell == self.start(who.0), 2, true),
             (911, segment, 2, false),
             (912, self.is_rear(who), 2, false),
@@ -974,7 +974,8 @@ impl Match {
             }
         }
         if !self.gate_open(who) {
-            let deep = Self::of(who.0)
+            let deep = self
+                .of(who.0)
                 .filter(|&p| self.inside(p) || self.at_goal(p))
                 .count();
             // Foes near their gate keep it shut to those without a key.
@@ -1388,7 +1389,7 @@ impl Match {
             }
         }
         for w in self.on(915) {
-            let friend = Self::decode(self.var(w, 915));
+            let friend = self.decode(self.var(w, 915));
             if w == who {
                 if let Some(f) = friend.filter(|&f| self.cell(f).is_some()) {
                     self.offer((w, 915), f, 1)?;
@@ -1472,7 +1473,7 @@ impl Match {
         // The steps it could not use.
         if plan.rest > 0 && (plan.by == 138 || self.own(who, 685)) {
             let id = if plan.by == 138 { 138 } else { 685 };
-            let mut others: Vec<Who> = Self::of(who.0).filter(|&p| p != who).collect();
+            let mut others: Vec<Who> = self.of(who.0).filter(|&p| p != who).collect();
             others.retain(|&p| self.can_hop(p, plan.rest as i64));
             let text = format!("who moves the other {}?", plan.rest);
             if let Some(ally) = self.pick(who, id, &text, &others, true)? {
@@ -1582,7 +1583,7 @@ impl Match {
     /// Offers some squares to any pawn of a team.
     pub(super) fn offer_any(&mut self, by: (Who, u16), steps: i64, capture: bool) -> Res {
         let player = by.0 .0;
-        let mut pawns: Vec<Who> = Self::of(player).collect();
+        let mut pawns: Vec<Who> = self.of(player).collect();
         pawns.retain(|&p| self.can_hop(p, steps));
         let text = format!("who moves {steps}?");
         if let Some(who) = self.pick(by.0, by.1, &text, &pawns, true)? {

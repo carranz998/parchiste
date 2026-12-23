@@ -11,12 +11,12 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::board::{Board, CELL_SIZE, HOME_LENGTH, MARGIN};
-use crate::config::BoardConfig;
+use crate::board::{Board, CELL_SIZE, MARGIN};
+use crate::config::{BoardConfig, MAX_PAWN_COUNT};
 use crate::dice::roll_dice;
 use crate::error::describe_build_errors;
 use crate::ffi::ParchisteError;
-use crate::rules::{catalog, tags, Action, Match, Pawns, Stage, PAWN_COUNT, SPAWN_ROLL};
+use crate::rules::{catalog, tags, Action, Match, Pawns, Stage, SPAWN_ROLL};
 
 /// Time a pawn takes to hop to the next square, in milliseconds.
 const HOP_MS: usize = 180;
@@ -305,7 +305,8 @@ impl Game {
     /// Does nothing if the pawn cannot be picked.
     pub fn click_pawn(&self, id: u32) -> GameView {
         let mut state = self.state.lock().unwrap();
-        let (player, pawn) = (id as usize / PAWN_COUNT, id as usize % PAWN_COUNT);
+        let count = state.pawn_count();
+        let (player, pawn) = (id as usize / count, id as usize % count);
         if let Some(ask) = state.asking() {
             let same = |c: &crate::rules::Choice| c.pawn == Some((player, pawn));
             if let Some(i) = ask.choices.iter().position(same) {
@@ -367,7 +368,7 @@ impl Game {
         let by_hand = !state.is_automatic(to_act);
         let viewer = viewer_of(state);
         for (i, (point, radius)) in places.into_iter().enumerate() {
-            let (player, pawn) = (i / PAWN_COUNT, i % PAWN_COUNT);
+            let (player, pawn) = (i / state.pawn_count(), i % state.pawn_count());
             let on_turn = player == state.turn;
             let color = Board::player_color(player);
             let on_board = state.pawns[player][pawn];
@@ -377,7 +378,7 @@ impl Game {
                 y: point.y,
                 radius,
                 color: color.into(),
-                number: Match::number(player, pawn) as u32,
+                number: state.number(player, pawn) as u32,
                 number_color: readable_on(color).into(),
                 points: on_board.points,
                 has_key: on_board.has_key,
@@ -446,7 +447,7 @@ const ABILITIES: u32 = 1024;
 /// The number the apps know an action by. It says what the action is, so one
 /// from an old view never does something else.
 fn action_id(action: Action) -> u32 {
-    let pawns = PAWN_COUNT as u32;
+    let pawns = MAX_PAWN_COUNT as u32;
     let (kind, a, b) = match action {
         Action::Move(pawn) => (0, pawn, 0),
         Action::Bank(pawn) => (1, pawn, 0),
@@ -463,12 +464,12 @@ fn action_id(action: Action) -> u32 {
             return FIRST_USE + u32::from(ability) * pawns + pawn as u32;
         }
     };
-    ((kind * PAWN_COUNT + a) * PAWN_COUNT + b) as u32
+    ((kind * MAX_PAWN_COUNT + a) * MAX_PAWN_COUNT + b) as u32
 }
 
 /// The action with an [`action_id`], possible or not.
 fn action_of(id: u32) -> Option<Action> {
-    let pawns = PAWN_COUNT as u32;
+    let pawns = MAX_PAWN_COUNT as u32;
     if let Some(id) = id.checked_sub(FIRST_USE) {
         return Some(Action::Use {
             pawn: (id % pawns) as usize,
@@ -484,8 +485,8 @@ fn action_of(id: u32) -> Option<Action> {
         });
     }
     let id = id as usize;
-    let (from, to) = (id / PAWN_COUNT % PAWN_COUNT, id % PAWN_COUNT);
-    match id / (PAWN_COUNT * PAWN_COUNT) {
+    let (from, to) = (id / MAX_PAWN_COUNT % MAX_PAWN_COUNT, id % MAX_PAWN_COUNT);
+    match id / (MAX_PAWN_COUNT * MAX_PAWN_COUNT) {
         0 => Some(Action::Move(from)),
         1 => Some(Action::Bank(from)),
         2 => Some(Action::Pass(from)),
@@ -515,7 +516,7 @@ fn viewer_of(state: &Match) -> usize {
 fn tokens_of(state: &Match, player: usize) -> Vec<TokenView> {
     let view = |token: &crate::rules::Token| {
         let (column, row) = state.board.track_square(token.cell);
-        let center = point_at(column as f32 + 0.5, row as f32 + 0.5);
+        let center = point_at(&state.board, column as f32 + 0.5, row as f32 + 0.5);
         TokenView {
             x: center.x,
             y: center.y,
@@ -533,7 +534,7 @@ fn squares_of(state: &Match) -> Vec<SquareView> {
     let numbered = (FIRST_ANSWER..).zip(choices);
     let view = |(id, choice): (u32, &crate::rules::Choice)| {
         let (column, row) = state.board.track_square(choice.cell?);
-        let corner = point_at(column as f32, row as f32);
+        let corner = point_at(&state.board, column as f32, row as f32);
         Some(SquareView {
             id,
             x: corner.x,
@@ -575,9 +576,9 @@ fn draft_of(state: &Match) -> Option<DraftView> {
     } else {
         "pick an ability for one of your pawns"
     };
-    let pawns = (0..PAWN_COUNT).map(|pawn| DraftPawn {
+    let pawns = (0..state.pawn_count()).map(|pawn| DraftPawn {
         index: pawn as u32,
-        number: Match::number(player, pawn) as u32,
+        number: state.number(player, pawn) as u32,
         ability: state.kit((player, pawn)).first().map(|&id| u32::from(id)),
     });
     Some(DraftView {
@@ -657,7 +658,7 @@ fn actions_of(state: &Match) -> Vec<ActionView> {
 }
 
 fn label_of(state: &Match, action: Action) -> String {
-    let name = |pawn| Match::number(state.turn, pawn);
+    let name = |pawn| state.number(state.turn, pawn);
     let value = match state.stage {
         Stage::Spend { value, .. } => value,
         _ => 0,
@@ -713,7 +714,7 @@ fn label_of(state: &Match, action: Action) -> String {
 fn target_of(state: &Match) -> Option<TargetView> {
     let progress = state.destination(state.selected?)?;
     let (column, row) = state.board.cell_at(state.turn, progress)?;
-    let corner = point_at(column as f32, row as f32);
+    let corner = point_at(&state.board, column as f32, row as f32);
     Some(TargetView {
         x: corner.x,
         y: corner.y,
@@ -729,14 +730,14 @@ fn moves_of(state: &mut Match) -> Vec<PawnMove> {
     let walks = state.take_walks();
     let board = &state.board;
     let to_move = |walk: crate::rules::Walk| {
-        let id = walk.player * PAWN_COUNT + walk.pawn;
+        let id = walk.player * board.pawn_count() + walk.pawn;
         let mut path = vec![places(board, &walk.before)[id].0];
         let steps = walk.path.len();
         let hops = steps.min(MAX_HOPS);
         path.extend((1..hops).filter_map(|hop| {
             let progress = walk.path[steps * hop / hops - 1];
             let (column, row) = board.cell_at(walk.player, progress)?;
-            Some(point_at(column as f32 + 0.5, row as f32 + 0.5))
+            Some(point_at(board, column as f32 + 0.5, row as f32 + 0.5))
         }));
         path.push(places(board, &walk.after)[id].0);
         let hop_ms = if steps == 0 { FLIGHT_MS } else { HOP_MS };
@@ -769,12 +770,12 @@ fn places(board: &Board, pawns: &Pawns) -> Vec<(PathPoint, f32)> {
             let sharing = placed.iter().filter(|p| p.2 == cell).count();
             let slot = placed[..i].iter().filter(|p| p.2 == cell).count();
             let (dx, dy, radius) = place_in_cell(slot, sharing);
-            (point_at(column as f32 + dx, row as f32 + dy), radius)
+            (point_at(board, column as f32 + dx, row as f32 + dy), radius)
         } else {
             // Home is left of the track, with a place for each pawn.
             let (dx, dy, radius) = place_in_cell(0, 1);
-            let column = pawn as f32 - HOME_LENGTH as f32;
-            (point_at(column + dx, player as f32 + dy), radius)
+            let column = pawn as f32 - board.home_length() as f32;
+            (point_at(board, column + dx, player as f32 + dy), radius)
         };
         (point, radius * CELL_SIZE as f32)
     });
@@ -783,10 +784,10 @@ fn places(board: &Board, pawns: &Pawns) -> Vec<(PathPoint, f32)> {
 
 /// The point of the drawing at a column and row, in squares from the top-left
 /// corner of the track. The columns of the homes are negative.
-fn point_at(column: f32, row: f32) -> PathPoint {
+fn point_at(board: &Board, column: f32, row: f32) -> PathPoint {
     let (side, margin) = (CELL_SIZE as f32, MARGIN as f32);
     PathPoint {
-        x: margin + (HOME_LENGTH as f32 + column) * side,
+        x: margin + (board.home_length() as f32 + column) * side,
         y: margin + row * side,
     }
 }
@@ -824,7 +825,7 @@ fn place_in_cell(slot: usize, sharing: usize) -> (f32, f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::Pawn;
+    use crate::rules::{Pawn, PAWN_COUNT};
 
     const HOME: [Option<usize>; PAWN_COUNT] = [None; PAWN_COUNT];
 
@@ -861,12 +862,12 @@ mod tests {
     /// The square a point is in, which must not be in a home.
     fn cell(x: f32, y: f32) -> (usize, usize) {
         let index = |v: f32| ((v - MARGIN as f32) / CELL_SIZE as f32) as usize;
-        (index(x) - HOME_LENGTH, index(y))
+        (index(x) - PAWN_COUNT, index(y))
     }
 
     /// true for a pawn drawn left of the track.
     fn at_home(p: &PawnView) -> bool {
-        p.x < (MARGIN + HOME_LENGTH * CELL_SIZE) as f32
+        p.x < (MARGIN + PAWN_COUNT * CELL_SIZE) as f32
     }
 
     /// Each pawn's id and square, without those at home.
@@ -896,10 +897,12 @@ mod tests {
         let board = Board::build(&two_players()).unwrap();
         *state = Match::new(board);
         for (team, places) in state.pawns.iter_mut().zip(pawns) {
-            *team = places.map(|progress| Pawn {
+            let places = places.into_iter();
+            let team_of = places.map(|progress| Pawn {
                 progress,
                 ..Pawn::default()
             });
+            *team = team_of.collect();
         }
     }
 
@@ -1072,6 +1075,53 @@ mod tests {
     }
 
     #[test]
+    fn every_team_has_the_pawns_the_config_says() {
+        for pawn_count in 1..=MAX_PAWN_COUNT {
+            let config = BoardConfig {
+                pawn_count: pawn_count as u32,
+                ..two_players()
+            };
+            let v = Game::new(config.clone(), 6).unwrap().view();
+            assert_eq!(v.pawns.len(), 2 * pawn_count);
+            for (i, p) in v.pawns.iter().enumerate() {
+                let (player, pawn) = (i / pawn_count, i % pawn_count);
+                assert_eq!(p.number, pawn as u32 + 1);
+                let middle = |square: usize| (MARGIN + square * CELL_SIZE + CELL_SIZE / 2) as f32;
+                assert_eq!((p.x, p.y), (middle(pawn), middle(player)));
+            }
+            let draft = Game::with_abilities(config, 6, vec![])
+                .unwrap()
+                .view()
+                .draft;
+            assert_eq!(draft.unwrap().pawns.len(), pawn_count);
+        }
+    }
+
+    #[test]
+    fn actions_of_the_last_pawn_keep_their_id() {
+        let pawn = MAX_PAWN_COUNT - 1;
+        let ability = catalog::COUNT as u16;
+        // The end of the longest trip on the largest board.
+        let to = 170_000;
+        for action in [
+            Action::Move(pawn),
+            Action::Bank(pawn),
+            Action::Pass(pawn),
+            Action::Give { from: pawn, to: 0 },
+            Action::Give { from: 0, to: pawn },
+            Action::Continue,
+            Action::Roll,
+            Action::Step { pawn, ability, to },
+            Action::Use { pawn, ability },
+        ] {
+            assert_eq!(action_of(action_id(action)), Some(action));
+        }
+        let last = action_id(Action::Use { pawn, ability });
+        assert!(last < FIRST_ANSWER);
+        assert!(action_id(Action::Step { pawn, ability, to }) < FIRST_USE);
+    }
+
+    #[test]
     fn color_and_number_tell_every_pawn_apart() {
         let numbers = |view: &GameView| -> Vec<u32> {
             let pawns = view.pawns.iter();
@@ -1081,7 +1131,7 @@ mod tests {
 
         // More players than colours.
         let g = game();
-        g.state.lock().unwrap().pawns = vec![Default::default(); 40];
+        g.state.lock().unwrap().pawns = vec![vec![Pawn::default(); PAWN_COUNT]; 40];
         let v = g.view();
         let labels: std::collections::HashSet<_> =
             v.pawns.iter().map(|p| (&p.color, p.number)).collect();

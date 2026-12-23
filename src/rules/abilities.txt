@@ -147,7 +147,7 @@
 3|Hex|A foe team's next 6 counts as a 1.|Once per game.
 3|Pity Six|At the end of each turn in which you rolled no 6, put a token on it. With three tokens, remove them: your next roll counts as a 6.|
 3|Clean Break|While none of your pawns are on the main track, you get one extra roll each turn.|
-3|Defiance|When a foe team gets its third pawn home, you take an extra turn.|
+3|Defiance|When a foe team has only one pawn left to get home, you take an extra turn.|
 4|Hitch|When a foe pawn moves past it and stops on a safe square, it may move to that safe square too.|Once per turn.
 4|Night Courier|It may donate points or hand over the key during foe turns.|
 4|Interrupt|At the start of a foe's turn, you may roll a die and use that roll on it.|Once per turn; that roll can only move it, can't capture, and gives no extra roll.
@@ -395,8 +395,8 @@
 11|Mule|It can hold up to 20 points.|It can never become the carrier.
 11|Rush Hour|When your team builds a key, it may move 3 cells.|That move can't capture.
 11|Sabotage|A foe team's next key costs 3 more points.|Once per game.
-11|Final Key|Once three of your pawns are home, your key costs 8 points.|
-11|Stall|Once a foe team has three pawns home, that team's key costs 3 more points.|
+11|Final Key|Once all your pawns but one are home, your key costs 8 points.|
+11|Stall|Once a foe team has all its pawns but one home, that team's key costs 3 more points.|
 11|Lottery|Roll a die: on a 6, it gains 15 points and builds the key. Normal banking rules apply.|Once per game.
 12|Side Savings|It can bank while your team has a key, but never past 12 points.|
 12|Discard|At the start of your turn, if it is the carrier, you may destroy your key. It keeps 8 points.|
@@ -883,7 +883,7 @@
 23|Rally Point|Your pawns that come out may move straight to its cell if it is within 12 cells of your start cell.|They capture nothing.
 23|Comeback|While your team has fewer pawns home than every foe team, you win ties in duels over your passes.|
 23|Underdog's Bite|While your team has fewer pawns home than every foe team, its captures move 30.|
-23|Crowded House|While all four of your pawns are on the main track, rolls banked on it add 1.|
+23|Crowded House|While all your pawns are on the main track, rolls banked on it add 1.|
 23|Home Alone|While all your other pawns are at home, foes moving 1 to 3 cells can't capture it.|
 23|Shelter|While it is on the cell directly behind your barrier, it can't be captured.|Not while it is the carrier.
 23|Siege Line|While it is on the cell directly behind a foe barrier, that barrier breaks at the start of your turn: its owner moves one of its pawns 1 cell back.|
@@ -917,17 +917,17 @@
 23|Lookout Post|Allies within 3 cells of it can't be captured by bonus moves.|
 23|Checkpoint|An ally that moves through its cell can't be captured until your next turn.|Not the carrier.
 23|Reunion|When two of your pawns end on the same cell in one turn, you roll again.|Once per turn.
-23|Unity|While all four of your pawns are out of home, it moves 1 extra cell.|
+23|Unity|While all your pawns are out of home, it moves 1 extra cell.|
 23|Charge|Every ally may move 3 cells.|Once per game; those moves can't capture.
 23|Squeeze|When it and an ally stand on both sides of a lone foe, that foe moves 2 cells back.|
 23|Shield Line|While it and two allies stand on three cells in a row, none of them can be captured.|Not the carrier.
 23|Repel|Foe pawns can't end a move on the cells next to it.|
 23|Scramble|Swap the places of two foe pawns on the main track.|Once per game.
 23|Late Bloomer|Once two of your pawns are home, it moves double.|A doubled move can't capture.
-23|Overdrive|Once a foe team has three pawns home, it moves double.|A doubled move can't capture.
+23|Overdrive|Once a foe team has all its pawns but one home, it moves double.|A doubled move can't capture.
 23|Equalizer|While your team has fewer pawns home than every foe team, move every foe pawn on the main track 3 cells back.|Once per game.
 23|Backlog|It moves 1 extra cell for each of your pawns at home.|Up to 2 extra cells.
-23|Holdout|Once a foe team has three pawns home, add 1 to your duel rolls.|
+23|Holdout|Once a foe team has all its pawns but one home, add 1 to your duel rolls.|
 24|Wormhole|Place two tokens on empty cells. Any pawn that lands on one may jump to the other.|Once per game, and foes can use them too.
 24|Speed Pad|Place a token on an empty cell. Your pawns that land on it move 3 more cells.|That move can't capture.
 24|Pothole|Place a token on an empty cell. A foe that lands on it moves 2 cells back.|
@@ -970,7 +970,7 @@
 25|Echo Pick|Its ability is a copy of one already picked by another team.|
 25|Undecided|Choose its ability the first time it comes out, from the ones nobody picked.|
 25|Forward Post|After the draft, place it on any safe square in your quarter of the board.|
-25|Spare Pick|Your team drafts five abilities and keeps the four it likes best at the end.|
+25|Spare Pick|Your team drafts one ability more than its pawns and keeps those it likes best at the end.|
 25|Ceasefire|No pawn can be captured during the first round.|
 25|Mimic|Copy the ability of any pawn within 6 cells until the end of your turn.|Once per turn, and never a once-per-game ability.
 25|Apprentice|At the start of the game, pick one ally. It has the same ability as that ally.|
@@ -983,7 +983,7 @@
 25|Sponge|When a foe ability affects it, it may use that same ability once later.|
 25|Amplify|Double the numbers in an ally's ability for one use.|Once per game.
 25|Swindler|Swap abilities with a foe pawn on its cell.|Once per game.
-25|Twin Gifts|It holds two of your team's four abilities, and one of your other pawns holds none.|
+25|Twin Gifts|It holds two of your team's abilities, and one of your other pawns holds none.|
 25|Sleeper|Its ability does nothing until one of your pawns reaches home. Then it picks any ability nobody picked.|
 25|Borrower|It may use the ability of an ally on its cell.|Once per turn.
 25|Bulwark|While it is on the main track, foe abilities can't cancel, remove or swap your team's abilities.|

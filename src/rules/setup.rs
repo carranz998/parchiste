@@ -48,7 +48,9 @@ impl Match {
         let players = game.pawns.len();
         game.stage = Stage::Draft;
         game.turns[0] = 0;
-        game.draft.queue = (0..players * PAWN_COUNT).map(|i| i % players).collect();
+        game.draft.queue = (0..players * game.pawn_count())
+            .map(|i| i % players)
+            .collect();
         game
     }
 
@@ -68,7 +70,7 @@ impl Match {
         if self.stage != Stage::Draft
             || !known
             || self.draft.is_taken(ability)
-            || pawn >= PAWN_COUNT
+            || pawn >= self.pawn_count()
         {
             return;
         }
@@ -188,7 +190,7 @@ impl Match {
             }
         }
         for w in self.any(965) {
-            let others: Vec<Who> = Self::of(w.0).filter(|&p| p != w).collect();
+            let others: Vec<Who> = self.of(w.0).filter(|&p| p != w).collect();
             if let Some(p) = self.pick(w, 965, "change whose ability?", &others, true)? {
                 self.fire(w, 965);
                 if let Some(id) = self.pick_unpicked(w, 965)? {
@@ -197,7 +199,7 @@ impl Match {
             }
         }
         for w in self.any(991) {
-            let team: Vec<Who> = Self::of(w.0).collect();
+            let team: Vec<Who> = self.of(w.0).collect();
             let Some(ours) = self.pick(w, 991, "trade whose ability?", &team, true)? else {
                 continue;
             };
@@ -216,7 +218,8 @@ impl Match {
             }
         }
         for w in self.any(976) {
-            let allies: Vec<Who> = Self::of(w.0)
+            let allies: Vec<Who> = self
+                .of(w.0)
                 .filter(|&p| p != w && !self.own(p, 976))
                 .collect();
             if let Some(a) = self.pick(w, 976, "copy whose ability?", &allies, false)? {
@@ -226,7 +229,7 @@ impl Match {
             }
         }
         for w in self.any(986) {
-            let allies: Vec<Who> = Self::of(w.0).filter(|&p| p != w).collect();
+            let allies: Vec<Who> = self.of(w.0).filter(|&p| p != w).collect();
             if let Some(a) = self.pick(w, 986, "whose ability does it take?", &allies, false)? {
                 self.fire(w, 986);
                 let mut kit = std::mem::take(&mut self.kits[a.0][a.1]);
@@ -243,7 +246,7 @@ impl Match {
         for w in self.any(214) {
             let foes: Vec<Who> = self.all_pawns().filter(|p| p.0 != w.0).collect();
             if let Some(f) = self.pick(w, 214, "pick its nemesis", &foes, false)? {
-                self.set(w, 214, Self::code(f));
+                self.set(w, 214, self.code(f));
             }
         }
         for w in self.any(218) {
@@ -254,9 +257,9 @@ impl Match {
         }
         for id in [594, 915] {
             for w in self.any(id) {
-                let allies: Vec<Who> = Self::of(w.0).filter(|&p| p != w).collect();
+                let allies: Vec<Who> = self.of(w.0).filter(|&p| p != w).collect();
                 if let Some(a) = self.pick(w, id, "pick its partner", &allies, false)? {
-                    self.set(w, id, Self::code(a));
+                    self.set(w, id, self.code(a));
                 }
             }
         }

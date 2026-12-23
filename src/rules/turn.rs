@@ -433,7 +433,7 @@ impl Match {
             // It needs a 6 now.
             return (value == AGAIN_ROLL).then_some((who, 0));
         }
-        let others_out = Self::of(team).all(|p| p == who || !self.at_home(p));
+        let others_out = self.of(team).all(|p| p == who || !self.at_home(p));
         let high = (4..=6).contains(&value);
         let own = [
             (1, true),
@@ -849,9 +849,7 @@ impl Match {
         self.tokens.retain(|t| t.until != Some(team));
         self.spent
             .retain(|&(w, _), limit| w.0 != team || *limit != Limit::Turn);
-        for (place, pawn) in self.memory.start.iter_mut().zip(self.pawns[team]) {
-            *place = pawn.progress;
-        }
+        self.memory.start = self.pawns[team].iter().map(|p| p.progress).collect();
         if self.known == [0; 16] {
             return Ok(());
         }
@@ -873,7 +871,7 @@ impl Match {
             p != team
         });
         self.bonuses.extend(late);
-        for p in Self::of(team) {
+        for p in self.of(team) {
             self.set(p, 379, 0);
             self.set(p, 821, 0);
             // A foe pushed it back.

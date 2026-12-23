@@ -44,6 +44,7 @@ import uniffi.parchiste.playerColors
  */
 private fun BoardConfig.withForm(
     playerCount: String,
+    pawnCount: String,
     trackLength: String,
     hallwayLength: String,
     goalIsCell: Boolean,
@@ -52,6 +53,7 @@ private fun BoardConfig.withForm(
     startOffset: String,
 ): BoardConfig = copy(
     playerCount = playerCount.trim().toUIntOrNull() ?: this.playerCount,
+    pawnCount = pawnCount.trim().toUIntOrNull() ?: this.pawnCount,
     trackLength = trackLength.trim().toUIntOrNull() ?: this.trackLength,
     hallwayLength = hallwayLength.trim().toUIntOrNull() ?: this.hallwayLength,
     goalIsCell = goalIsCell,
@@ -91,6 +93,7 @@ fun StartScreen(onSubmit: (BoardConfig, UInt, List<UInt>) -> Unit) {
     // The defaults live in Rust; the form only shows and edits them.
     val defaults = remember { defaultBoardConfig() }
     var playerCount by remember { mutableStateOf(defaults.playerCount.toString()) }
+    var pawnCount by remember { mutableStateOf(defaults.pawnCount.toString()) }
     var trackLength by remember { mutableStateOf(defaults.trackLength.toString()) }
     var hallwayLength by remember { mutableStateOf(defaults.hallwayLength.toString()) }
     var diceSides by remember { mutableStateOf(defaultDiceSides().toString()) }
@@ -128,6 +131,13 @@ fun StartScreen(onSubmit: (BoardConfig, UInt, List<UInt>) -> Unit) {
                         value = playerCount,
                         onValueChange = { playerCount = it },
                         label = { Text("Player count") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pawnCount,
+                        onValueChange = { pawnCount = it },
+                        label = { Text("Pawns per team") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -191,6 +201,7 @@ fun StartScreen(onSubmit: (BoardConfig, UInt, List<UInt>) -> Unit) {
                             onSubmit(
                                 defaults.withForm(
                                     playerCount = playerCount,
+                                    pawnCount = pawnCount,
                                     trackLength = trackLength,
                                     hallwayLength = hallwayLength,
                                     goalIsCell = goalIsCell,

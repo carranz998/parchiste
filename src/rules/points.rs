@@ -22,7 +22,7 @@ impl Match {
             (altar, 12),
             (hall(710), 14),
             (any(392) && self.is_last(team), 13),
-            (any(398) && self.homes(team) == PAWN_COUNT - 1, 8),
+            (any(398) && self.homes(team) == self.pawn_count() - 1, 8),
             (any(963) && self.keys_built[team] == 0, 10),
         ]
         .into_iter()
@@ -30,7 +30,7 @@ impl Match {
         .chain(self.next_cost[team])
         .min()
         .unwrap_or(KEY_POINTS);
-        let stall = self.homes(team) >= 3 && self.any(399).iter().any(|w| w.0 != team);
+        let stall = self.is_finishing(team) && self.any(399).iter().any(|w| w.0 != team);
         cheapest + self.surcharge[team] + if stall { 3 } else { 0 }
     }
 
@@ -201,7 +201,7 @@ impl Match {
             (744, points >= 5, 1),
             (807, richer, 1),
             (831, self.is_alone(who, 3), 1),
-            (886, self.team_on(who.0).len() == PAWN_COUNT, 1),
+            (886, self.team_on(who.0).len() == self.pawn_count(), 1),
         ] {
             if when && self.has(who, id) {
                 n += self.amp(who, k);
@@ -650,7 +650,7 @@ impl Match {
             return None;
         }
         for (a, b) in [(from, to), (to, from)] {
-            if self.has(a, 430) && self.var(a, 430) == Self::code(b) {
+            if self.has(a, 430) && self.var(a, 430) == self.code(b) {
                 return Some((a, 430));
             }
         }
@@ -684,8 +684,8 @@ impl Match {
 
     pub(super) fn gifts_of(&self, player: usize) -> Vec<(Who, Who)> {
         let mut gifts = Vec::new();
-        for from in Self::of(player) {
-            for to in Self::of(player) {
+        for from in self.of(player) {
+            for to in self.of(player) {
                 if from != to && self.is_loaded(from) && self.can_give(from, to) {
                     gifts.push((from, to));
                 }

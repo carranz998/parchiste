@@ -196,7 +196,7 @@ impl Match {
             (878, plan.bonus && self.in_formation(foe)),
             (
                 887,
-                steps <= 3 && self.homebodies(foe.0).len() == PAWN_COUNT - 1,
+                steps <= 3 && self.homebodies(foe.0).len() == self.pawn_count() - 1,
             ),
             (888, !key && behind_barrier(888, true)),
             (923, !key && self.in_line(foe)),
@@ -567,7 +567,7 @@ impl Match {
         }
 
         // Where it goes.
-        let first_home = self.homes(foe.0) == PAWN_COUNT - 1;
+        let first_home = self.homes(foe.0) == self.pawn_count() - 1;
         let start = if last {
             None
         } else if tough {
@@ -594,7 +594,7 @@ impl Match {
                 self.fire(w, 6);
                 Some(Some(0))
             } else if self.has(foe, 263) {
-                let mut rich: Vec<Who> = Self::of(foe.0).filter(|&p| p != foe).collect();
+                let mut rich: Vec<Who> = self.of(foe.0).filter(|&p| p != foe).collect();
                 rich.retain(|&p| self.points(p) >= 5);
                 let payer = self.pick(foe, 263, "who pays 5 points to save it?", &rich, true)?;
                 payer.map(|p| {
@@ -721,7 +721,7 @@ impl Match {
             }
         }
         if has(self, 189) {
-            for f in Self::of(foe.0) {
+            for f in self.of(foe.0) {
                 if self.points(f) > 0 {
                     self.fire(who, 189);
                     self.lose((who, 189), f, 1)?;
@@ -897,7 +897,7 @@ impl Match {
             }
         }
         if own(self, 810) {
-            let mut rich: Vec<Who> = Self::of(who.0).collect();
+            let mut rich: Vec<Who> = self.of(who.0).collect();
             rich.retain(|&p| self.points(p) > 0);
             if let Some(p) = self.pick((who.0, 0), 0, "which pawn loses 3 points?", &rich, false)? {
                 self.fire(foe, 810);
@@ -1037,7 +1037,7 @@ impl Match {
             (191, true, 30),
             (204, was.has_key, 30),
             (213, true, 30),
-            (214, self.var(who, 214) == Self::code(foe), 40),
+            (214, self.var(who, 214) == self.code(foe), 40),
             (217, self.var(who, 217) == 1, 30),
             (218, true, 30),
             (219, self.var(who, 219) == 0, 40),
@@ -1130,7 +1130,7 @@ impl Match {
             own,
         };
         for w in team(self, 230) {
-            let mut pawns: Vec<Who> = Self::of(who.0).collect();
+            let mut pawns: Vec<Who> = self.of(who.0).collect();
             pawns.retain(|&p| self.can_hop(p, i64::from(n)));
             if let Some(p) = self.pick(w, 230, "which foe uses the bonus?", &pawns, false)? {
                 self.fire(w, 230);
@@ -1215,7 +1215,7 @@ impl Match {
             return Ok(());
         }
         // Out of its turn, it is used at once.
-        let mut pawns: Vec<Who> = Self::of(player).collect();
+        let mut pawns: Vec<Who> = self.of(player).collect();
         pawns.retain(|&p| {
             self.can_hop(p, i64::from(bonus.n)) && (!bonus.own || p.1 == bonus.earner)
         });
@@ -1316,8 +1316,8 @@ impl Match {
         self.spent
             .retain(|&(w, _), limit| w != who || *limit != Limit::Home);
         // A pen pal has to be marked again.
-        self.vars
-            .retain(|&(_, id), n| id != 430 || *n != Self::code(who));
+        let code = self.code(who);
+        self.vars.retain(|&(_, id), n| id != 430 || *n != code);
     }
 
     /// Takes points a pawn spends.

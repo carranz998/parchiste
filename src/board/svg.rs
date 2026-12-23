@@ -20,9 +20,6 @@ use super::Board;
 pub const CELL_SIZE: usize = 20;
 /// Squares per side of one grid tile.
 const TILE: usize = 64;
-/// Length of a player's home, the wide cell left of their row, in squares: one
-/// for each of their pawns.
-pub const HOME_LENGTH: usize = 4;
 /// Space around the board so its outer lines are not cut in half.
 pub const MARGIN: usize = 1;
 
@@ -50,10 +47,16 @@ impl Board {
         player / PALETTE.len()
     }
 
+    /// Length of a player's home, the wide cell left of their row, in squares:
+    /// one for each of their pawns.
+    pub fn home_length(&self) -> usize {
+        self.pawn_count
+    }
+
     /// Width and height of the SVG document, margin included.
     pub fn svg_size(&self) -> (usize, usize) {
         (
-            (HOME_LENGTH + self.track_length + self.steps_to_goal) * CELL_SIZE + 2 * MARGIN,
+            (self.home_length() + self.track_length + self.steps_to_goal) * CELL_SIZE + 2 * MARGIN,
             self.player_count * CELL_SIZE + 2 * MARGIN,
         )
     }
@@ -65,7 +68,7 @@ impl Board {
         let (n, l, g) = (self.player_count, self.track_length, self.steps_to_goal);
         let (width, height) = self.svg_size();
         let (track_w, board_h) = (l * CELL_SIZE, n * CELL_SIZE);
-        let home_w = HOME_LENGTH * CELL_SIZE;
+        let home_w = self.home_length() * CELL_SIZE;
         let left = home_w + MARGIN;
 
         let mut s = String::with_capacity(self.svg_capacity());

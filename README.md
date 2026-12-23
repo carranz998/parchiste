@@ -74,11 +74,18 @@ a copy of the match, with other dice, and does what leaves it best
 (`src/rules/auto.rs`). It cannot see a roll before it is made. The secrets of an
 automatic team stay hidden.
 
+### Pawns per team
+
+The "Pawns per team" field of the start screen sets how many pawns every team
+has, from 1 to 8 and 4 by default. The homes are as long as needed to hold them.
+Each pawn still gets its own ability, and abilities about a team that is about to
+finish count all its pawns but one.
+
 ### Rules
 
 This is the key variant of Parchís: a pawn enters its hallway only while it
 carries its team's key, and each key opens the hallway once. The first player
-with all four pawns at the goal wins.
+with all its pawns at the goal wins.
 
 - **Coming out**: a 5 must bring a pawn out if one can come out. Any other roll
   buys one action: move, bank or pass.

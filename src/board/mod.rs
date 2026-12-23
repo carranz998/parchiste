@@ -11,12 +11,14 @@ mod svg;
 #[cfg(test)]
 mod tests;
 
-pub use svg::{CELL_SIZE, HOME_LENGTH, MARGIN};
+pub use svg::{CELL_SIZE, MARGIN};
 
 /// A built, validated board, derived from a [`BoardConfig`](crate::config::BoardConfig).
 #[derive(Clone, Debug)]
 pub struct Board {
     player_count: usize,
+    /// Pawns of each player.
+    pawn_count: usize,
     track_length: usize,
     /// G: steps from the entry to the goal (H + 1 with a goal cell, else H).
     steps_to_goal: usize,

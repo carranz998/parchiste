@@ -432,7 +432,7 @@ impl Match {
         }
         for w in foes(self, 84) {
             if self.with(w, who) {
-                self.set(who, 84, Self::code(w));
+                self.set(who, 84, self.code(w));
             }
         }
         for w in foes(self, 842) {
@@ -797,7 +797,7 @@ impl Match {
             }
         }
         if own(self, 690) {
-            let mut others: Vec<Who> = Self::of(team).collect();
+            let mut others: Vec<Who> = self.of(team).collect();
             let trip = self.board.trip_length();
             others.retain(|&p| {
                 self.inside(p) && self.pawn(p).progress.is_some_and(|at| at + 1 < trip)
@@ -839,7 +839,8 @@ impl Match {
             }
         }
         if own(self, 990) {
-            let others: Vec<Who> = Self::of(team)
+            let others: Vec<Who> = self
+                .of(team)
                 .filter(|&p| p != who && !self.at_goal(p))
                 .collect();
             if let Some(p) = self.pick(who, 990, "who gets a second ability?", &others, false)? {
@@ -886,7 +887,7 @@ impl Match {
                 }
             }
         }
-        if self.homes(team) == PAWN_COUNT - 1 {
+        if self.homes(team) == self.pawn_count() - 1 {
             for w in self.any(150) {
                 if w.0 != team {
                     self.fire(w, 150);
