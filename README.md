@@ -50,7 +50,8 @@ rows; a coloured dot next to the dice shows whose turn it is. Each player's home
 is the wide cell at the left end of their row, where their pawns wait. A pawn has
 its player's colour and a number no other pawn of that colour has. Rolling a 5 puts a
 pawn on the player's start square while any of their four are left at home. Any
-other roll moves one of their pawns already on the board: the ones that can move
+other roll moves one of their pawns already on the board. If only one can move,
+it moves by itself right after the roll. Otherwise the ones that can move
 are highlighted. Click or tap one to select it and see the square it would land
 on; click another to see its square instead. A pawn moves only when you click it
 twice in a row. You can also select a pawn before

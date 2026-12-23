@@ -3,7 +3,8 @@
 //!
 //! A turn is one roll, by the players in the order of their rows. Rolling a [`SPAWN_ROLL`] puts a new pawn on the start square while any are
 //! left at home. Every other roll, and a [`SPAWN_ROLL`] with nobody left at
-//! home, moves one of the player's pawns on the board, picked by the player. The
+//! home, moves one of the player's pawns on the board, picked by the player, or
+//! at once if only one can move. The
 //! first player with every pawn at the goal wins, and the game ends.
 //!
 //! The board drawing never changes, so the apps draw it once and keep it. What
@@ -193,8 +194,8 @@ impl Game {
         self.view_of(&self.state.lock().unwrap())
     }
 
-    /// Rolls the dice for the player whose turn it is. Does nothing while a
-    /// pawn has to be picked.
+    /// Rolls the dice for the player whose turn it is. If only one pawn can
+    /// move, it moves at once. Does nothing while a pawn has to be picked.
     pub fn roll(&self) -> GameView {
         self.play(roll_dice(self.dice_sides))
     }
@@ -264,14 +265,21 @@ impl Game {
             return self.view_after_move(&state, &before, id, Vec::new(), SPAWN_MS);
         }
         state.picking = true;
-        if (0..PAWN_COUNT).any(|pawn| self.destination(&state, turn, pawn).is_some()) {
-            // A pawn selected before the roll stays so, if it can move.
-            state.selected = state
-                .selected
-                .filter(|&pawn| self.destination(&state, turn, pawn).is_some());
-            state.ask_for_pawn();
-        } else {
-            state.end_turn(&format!("rolled {roll} and can't move"));
+        let movable: Vec<usize> = (0..PAWN_COUNT)
+            .filter(|&pawn| self.destination(&state, turn, pawn).is_some())
+            .collect();
+        match movable[..] {
+            [] => state.end_turn(&format!("rolled {roll} and can't move")),
+            // Nothing to choose: it moves without being picked.
+            [pawn] => {
+                drop(state);
+                return self.move_pawn((turn * PAWN_COUNT + pawn) as u32);
+            }
+            _ => {
+                // A pawn selected before the roll stays so, if it can move.
+                state.selected = state.selected.filter(|pawn| movable.contains(pawn));
+                state.ask_for_pawn();
+            }
         }
         self.view_of(&state)
     }
@@ -539,12 +547,12 @@ mod tests {
     #[test]
     fn a_pawn_selected_before_the_roll_shows_its_target_after_it() {
         let g = game();
-        set(&g, [[Some(0), Some(43), Some(44), None], HOME]);
+        set(&g, [[Some(0), Some(43), Some(44), Some(0)], HOME]);
         let selectable = |v: &GameView| -> Vec<u32> {
             let pawns = v.pawns.iter().filter(|p| p.selectable);
             pawns.map(|p| p.id).collect()
         };
-        assert_eq!(selectable(&g.view()), [0, 1]);
+        assert_eq!(selectable(&g.view()), [0, 1, 3]);
         // However many clicks, nothing moves without a roll.
         g.click_pawn(0);
         let v = g.click_pawn(0);
@@ -558,11 +566,27 @@ mod tests {
         assert!(g.click_pawn(0).moved.is_some());
 
         // The roll takes this one past the goal: it is no longer selected.
-        set(&g, [[Some(0), Some(43), None, None], HOME]);
+        set(&g, [[Some(0), Some(43), Some(0), None], HOME]);
         g.click_pawn(1);
         let v = g.play(3);
         assert_eq!(preview(&v), (vec![], None));
-        assert_eq!(selectable(&v), [0]);
+        assert_eq!(selectable(&v), [0, 2]);
+    }
+
+    #[test]
+    fn the_only_pawn_that_can_move_moves_without_a_click() {
+        let g = game();
+        // The others are at home, at the goal or too close to it.
+        set(&g, [[Some(43), Some(0), Some(44), None], HOME]);
+        // Even if another one was selected before the roll.
+        g.click_pawn(0);
+        let v = g.play(3);
+        assert_eq!(walked(&v), [(16, 0), (0, 1), (1, 1), (2, 1)]);
+        assert_eq!(v.moved.as_ref().unwrap().id, 1);
+        assert_eq!(preview(&v), (vec![], None));
+        assert!(v.can_roll && movable(&v).is_empty());
+        assert_eq!(v.message, "Player 1 moved 3. Player 2, roll");
+        assert_eq!(turn(&g), 1);
     }
 
     #[test]
@@ -615,7 +639,7 @@ mod tests {
         assert_eq!(turn(&g), 1);
         // One roll moves one pawn.
         assert_eq!(g.move_pawn(0), GameView { moved: None, ..v });
-        assert_eq!(movable(&g.play(2)), [4]);
+        assert_eq!(g.play(2).moved.unwrap().id, 4);
     }
 
     #[test]
@@ -661,7 +685,7 @@ mod tests {
         let g = game();
         let pawns = [Some(42), Some(0), None, None];
         set(&g, [pawns, HOME]);
-        assert_eq!(movable(&g.play(3)), [1]);
+        assert_eq!(g.play(3).moved.unwrap().id, 1);
         set(&g, [pawns, HOME]);
         g.play(2);
         assert_eq!(cells(&g.move_pawn(0))[0], (0, (26, 0)));
@@ -677,8 +701,7 @@ mod tests {
         let g = game();
         set(&g, [HOME, [Some(44), Some(44), Some(44), Some(43)]]);
         g.play(1);
-        g.play(1);
-        let v = g.move_pawn(7);
+        let v = g.play(1);
         assert_eq!(v.message, "Player 2 wins!");
         assert_eq!(v.turn_color, Board::player_color(1));
         assert!(!v.can_roll && movable(&v).is_empty());
@@ -705,11 +728,7 @@ mod tests {
         // Off the track, into the hallway.
         pawns = [Some(33), None, None, None];
         set(&g, [pawns, HOME]);
-        g.play(3);
-        assert_eq!(
-            walked(&g.move_pawn(0)),
-            [(15, 0), (16, 0), (17, 0), (18, 0)]
-        );
+        assert_eq!(walked(&g.play(3)), [(15, 0), (16, 0), (17, 0), (18, 0)]);
     }
 
     #[test]

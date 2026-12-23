@@ -5,7 +5,8 @@ The same app as on Android: a start screen that edits the board parameters,
 starting from the library's defaults, and a board screen that shows the board
 the Rust library builds and draws as SVG, with the pawns on top. The players
 take turns: a 5 brings a pawn out, other rolls move one of your pawns: click it
-to see where it would go, and again to move it there, square by square. Scroll to zoom, drag to move, double-click to zoom
+to see where it would go, and again to move it there, square by square. If only
+one can move, it moves by itself after the roll. Scroll to zoom, drag to move, double-click to zoom
 in on a spot or back out to the whole board, Escape or Back to return to the
 start screen. A config the library rejects is shown as a list of reasons, not a
 crash.
