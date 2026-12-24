@@ -9,7 +9,7 @@
 use super::*;
 
 /// One answer to a question.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choice {
     pub label: String,
     /// The pawn it is about, which can be clicked instead.
@@ -21,7 +21,7 @@ pub struct Choice {
 }
 
 /// A question for a player, not always the one whose turn it is.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Ask {
     pub player: usize,
     pub text: String,
@@ -37,10 +37,10 @@ pub(super) enum Halt {
 
 pub(super) type Res<T = ()> = Result<T, Halt>;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Paused {
     pub ask: Ask,
-    saved: Match,
+    pub(super) saved: Match,
     todo: Todo,
     log: Vec<u32>,
 }

@@ -5,7 +5,7 @@ use super::*;
 
 /// The draft: the teams pick in turn, one ability at a time, until each pawn
 /// has one. An ability that was picked cannot be picked again.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Draft {
     /// Who picks next, and after them.
     queue: Vec<usize>,

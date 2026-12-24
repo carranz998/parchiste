@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.parchiste.android.SavedMatch
 import com.parchiste.android.abilities
 import uniffi.parchiste.AbilityInfo
 import uniffi.parchiste.DraftPawn
@@ -73,6 +74,7 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
         return
     }
     fun next(view: GameView) {
+        SavedMatch.save(game)
         draft = view.draft
     }
 

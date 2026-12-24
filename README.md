@@ -60,6 +60,19 @@ clicks after the roll to move it. If there is only one thing to do with a roll,
 it is done at once. The pawns hop to their new square one square at a time, and
 the game goes on when they arrive.
 
+### Saving and resuming
+
+The Android app saves the match after every action, so it can be left at any
+moment, also in the middle of a turn or while picking abilities, even if the
+system closes the app. "Resume Match" on the start screen goes on with it. Only
+one match is kept: starting another replaces it, after asking, and a match that
+ends is forgotten.
+
+`Game::save` in the library writes the whole state as JSON and `Game::resume`
+reads it. A change that gives another meaning to a saved field, or another number
+to an ability, must raise `SAVE_VERSION` in `src/game.rs`: older matches are then
+refused with a message. The desktop app does not save matches.
+
 ### Automatic teams
 
 The start screen has a button for each team, to choose who plays it: a person

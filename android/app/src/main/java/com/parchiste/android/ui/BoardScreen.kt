@@ -35,12 +35,13 @@ import androidx.compose.ui.unit.dp
 import com.parchiste.android.AbilityActivity
 import com.parchiste.android.BoardState
 import com.parchiste.android.CurrentMatch
+import com.parchiste.android.SavedMatch
 import com.parchiste.android.loadBoard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import uniffi.parchiste.BoardConfig
+import uniffi.parchiste.Game
 import uniffi.parchiste.GameView
 import uniffi.parchiste.PawnMove
 
@@ -52,15 +53,11 @@ class MovingPawns(val moves: List<PawnMove>, val before: GameView) {
     val elapsed = Animatable(0f)
 }
 
+/** Plays the match that [open] starts or resumes, and saves it after every action. */
 @Composable
-fun BoardScreen(
-    config: BoardConfig,
-    diceSides: UInt,
-    automatic: List<UInt>,
-    onBack: () -> Unit,
-) {
-    val state by produceState<BoardState>(BoardState.Loading, config, diceSides, automatic) {
-        value = withContext(Dispatchers.Default) { loadBoard(config, diceSides, automatic) }
+fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
+    val state by produceState<BoardState>(BoardState.Loading, open) {
+        value = withContext(Dispatchers.Default) { loadBoard(open) }
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -71,6 +68,7 @@ fun BoardScreen(
             is BoardState.Ready -> {
                 var view by remember(s) { mutableStateOf(s.game.view()) }
                 var moving by remember(s) { mutableStateOf<MovingPawns?>(null) }
+                LaunchedEffect(s) { SavedMatch.save(s.game) }
                 LaunchedEffect(moving) {
                     moving?.let {
                         it.elapsed.animateTo(
@@ -86,6 +84,7 @@ fun BoardScreen(
                     if (moving != null) return
                     val before = view
                     view = action()
+                    SavedMatch.save(s.game)
                     moving = view.moves.takeIf { it.isNotEmpty() }?.let { MovingPawns(it, before) }
                 }
 

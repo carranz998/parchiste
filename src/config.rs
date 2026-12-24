@@ -15,7 +15,7 @@ pub const MAX_PAWN_COUNT: usize = 8;
 
 /// The structure parameters of a board, as the app edits them. Built from
 /// [`BoardConfig::default`], the one place the default board is defined.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct BoardConfig {
     /// N: number of rows, one per player.
     pub player_count: u32,

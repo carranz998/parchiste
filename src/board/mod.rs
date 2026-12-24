@@ -14,7 +14,7 @@ mod tests;
 pub use svg::{CELL_SIZE, MARGIN};
 
 /// A built, validated board, derived from a [`BoardConfig`](crate::config::BoardConfig).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Board {
     player_count: usize,
     /// Pawns of each player.

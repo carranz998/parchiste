@@ -26,6 +26,7 @@ mod moves;
 mod pass;
 mod points;
 mod query;
+mod save;
 mod setup;
 pub mod tags;
 mod turn;
@@ -33,6 +34,8 @@ mod uses;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
 
 use crate::board::Board;
 pub use ask::Choice;
@@ -64,7 +67,7 @@ const TEAM: usize = usize::MAX;
 /// A pawn: its player and its place in the team.
 pub type Who = (usize, usize);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pawn {
     /// Steps from its start square (see [`Board::advance`]); `None` at home.
     pub progress: Option<usize>,
@@ -78,7 +81,7 @@ pub struct Pawn {
 pub type Pawns = Vec<Vec<Pawn>>;
 
 /// Something the player whose turn it is can do, on their own pawns.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Action {
     /// Spends the roll, or a bonus, to move a pawn.
     Move(usize),
@@ -104,7 +107,7 @@ pub enum Action {
 }
 
 /// What the game waits for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Stage {
     /// The abilities, before the first turn.
     Draft,
@@ -119,7 +122,7 @@ pub enum Stage {
 }
 
 /// One pawn changing place, to animate it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Walk {
     pub player: usize,
     pub pawn: usize,
@@ -135,7 +138,7 @@ pub struct Walk {
 pub type Die<'a> = &'a mut dyn FnMut() -> u32;
 
 /// A marker an ability left on a square of the track.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Token {
     /// The ability it belongs to.
     pub ability: u16,
@@ -149,7 +152,7 @@ pub struct Token {
 }
 
 /// A move of 20 or 10 still due.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct Bonus {
     n: u32,
     /// The pawn that earned it.
@@ -161,7 +164,7 @@ struct Bonus {
 }
 
 /// What an effect does while it lasts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Kind {
     /// Nobody captures it.
     Shield,
@@ -197,7 +200,7 @@ enum Kind {
     Backward,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum End {
     /// When this player's turn starts.
     Start(usize),
@@ -208,7 +211,7 @@ enum End {
     Never,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct Effect {
     kind: Kind,
     who: Who,
@@ -218,7 +221,7 @@ struct Effect {
 }
 
 /// What is only known for the turn in progress.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct TurnMemory {
     /// Every die of the turn, duels included.
     dice: Vec<u32>,
@@ -247,14 +250,14 @@ struct TurnMemory {
 }
 
 /// A roll that can only be spent in some way.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct Bind {
     /// Only on this pawn, if any.
     pawn: Option<usize>,
     what: Only,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Only {
     Any,
     Move,
@@ -265,8 +268,10 @@ enum Only {
 }
 
 /// A game in progress.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Match {
+    /// Not saved: see [`Match::placed_on`].
+    #[serde(skip)]
     pub board: Arc<Board>,
     pub pawns: Pawns,
     /// The player whose turn it is, or the winner once the game is over.
@@ -309,8 +314,10 @@ pub struct Match {
     /// The abilities in `kits`, one bit each, to rule the others out fast.
     known: [u64; 16],
     /// Abilities that cannot be used again yet.
+    #[serde(with = "save::pairs")]
     spent: BTreeMap<(Who, u16), Limit>,
     /// What an ability remembers of its pawn.
+    #[serde(with = "save::pairs")]
     vars: BTreeMap<(Who, u16), i64>,
     effects: Vec<Effect>,
     memory: TurnMemory,
@@ -351,11 +358,12 @@ pub struct Match {
     shown: usize,
     /// Every ability that did something, for the tests.
     #[cfg(test)]
+    #[serde(skip)]
     pub fired: BTreeSet<u16>,
 }
 
 /// What a player did, to do it again with more answers.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 enum Todo {
     Start,
     Roll(u32),

@@ -43,7 +43,7 @@ pub const GROUPS: [&str; 25] = [
 pub const BEFORE_ROLL: [u16; 8] = [128, 129, 136, 142, 143, 595, 676, 873];
 
 /// When an ability that was used works again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Limit {
     /// When its player's next turn starts.
     Turn,

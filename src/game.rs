@@ -11,6 +11,8 @@
 
 use std::sync::{Arc, Mutex};
 
+use serde::{Deserialize, Serialize};
+
 use crate::board::{Board, CELL_SIZE, MARGIN};
 use crate::config::{BoardConfig, MAX_PAWN_COUNT};
 use crate::dice::roll_dice;
@@ -220,9 +222,30 @@ pub struct GameView {
     pub message: String,
 }
 
+/// The format of [`Game::save`], and the rules it is about. A match saved with
+/// another number cannot be resumed: add one when a field of the state changes
+/// what it means, or an ability changes its number.
+const SAVE_VERSION: u32 = 1;
+
+/// Only the version of a saved match, to check it before reading the rest.
+#[derive(Deserialize)]
+struct SavedVersion {
+    version: u32,
+}
+
+/// A saved match. `S` is a [`Match`], or a reference to one.
+#[derive(Serialize, Deserialize)]
+struct Saved<S> {
+    version: u32,
+    config: BoardConfig,
+    dice_sides: u32,
+    state: S,
+}
+
 /// A game in progress. Every action returns the new [`GameView`].
 #[derive(Debug, uniffi::Object)]
 pub struct Game {
+    config: BoardConfig,
     dice_sides: u32,
     state: Mutex<Match>,
 }
@@ -254,6 +277,47 @@ impl Game {
         state.auto_reply(&mut || roll_dice(dice_sides));
         drop(state);
         Ok(game)
+    }
+
+    /// Goes on with a match from what [`Game::save`] returned.
+    #[uniffi::constructor]
+    pub fn resume(saved: String) -> Result<Arc<Self>, ParchisteError> {
+        let unreadable = |_| ParchisteError::Save("The saved match is damaged.".into());
+        let SavedVersion { version } = serde_json::from_str(&saved).map_err(unreadable)?;
+        if version != SAVE_VERSION {
+            return Err(ParchisteError::Save(
+                "The match was saved by another version of the app.".into(),
+            ));
+        }
+        let saved: Saved<Match> = serde_json::from_str(&saved).map_err(unreadable)?;
+        let game = Self::start(&saved.config, saved.dice_sides, Match::new)?;
+        let mut state = game.state.lock().unwrap();
+        let board = Arc::clone(&state.board);
+        *state = saved.state.placed_on(board);
+        drop(state);
+        Ok(game)
+    }
+
+    /// The whole match as text, for [`Game::resume`] to go on with it later,
+    /// even in the middle of a turn, a question or the draft. It has every
+    /// secret in it. `None` once the match is over: there is nothing to resume.
+    pub fn save(&self) -> Option<String> {
+        let state = self.state.lock().unwrap();
+        if state.stage == Stage::Over {
+            return None;
+        }
+        let saved = Saved {
+            version: SAVE_VERSION,
+            config: self.config.clone(),
+            dice_sides: self.dice_sides,
+            state: &*state,
+        };
+        Some(serde_json::to_string(&saved).expect("a match can always be written"))
+    }
+
+    /// The parameters of its board, to draw it.
+    pub fn config(&self) -> BoardConfig {
+        self.config.clone()
     }
 
     /// Gives a pawn of the [`GameView::draft`], by its index, an ability, by its
@@ -342,6 +406,7 @@ impl Game {
         let board = Board::build(config)
             .map_err(|errors| ParchisteError::Build(describe_build_errors(&errors)))?;
         Ok(Arc::new(Self {
+            config: config.clone(),
             dice_sides,
             state: Mutex::new(first(board)),
         }))
@@ -1436,6 +1501,74 @@ mod tests {
             let game = Game::with_abilities(config, 6, automatic).unwrap();
             play_along(&game, &by_hand, 400);
         }
+    }
+
+    /// The same match, saved and resumed.
+    fn reopened(game: &Game) -> Arc<Game> {
+        Game::resume(game.save().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_resumed_match_looks_the_same() {
+        // In the draft, with a question for the first team, then with squares
+        // to choose, and at last in the first turn.
+        let ids = [214, 959, 40, 41, 43, 44, 45, 46];
+        let drafting = drafted(&ids[..3]);
+        assert!(drafting.view().draft.is_some());
+        assert_eq!(reopened(&drafting).view(), drafting.view());
+
+        let game = reopened(&drafted(&ids));
+        let foe = game.view().pawns.iter().find(|p| p.selectable).unwrap().id;
+        assert_eq!(reopened(&game).view(), game.view());
+        let view = game.click_pawn(foe);
+        assert!(!view.squares.is_empty());
+        let game = reopened(&game);
+        assert_eq!(game.view(), view);
+        let view = game.act(view.squares[3].id);
+        assert!(view.goes_on);
+        assert_eq!(reopened(&game).view(), view);
+    }
+
+    #[test]
+    fn a_resumed_match_keeps_its_settings_and_the_roll() {
+        let config = BoardConfig {
+            pawn_count: 3,
+            start_offset: Some(4),
+            ..two_players()
+        };
+        let game = Game::with_abilities(config.clone(), 9, vec![2]).unwrap();
+        let resumed = reopened(&game);
+        assert_eq!((resumed.config(), resumed.dice_sides), (config, 9));
+        assert!(resumed.state.lock().unwrap().is_automatic(1));
+
+        let game = self::game();
+        set(&game, [[Some(0), Some(2), None, None], HOME]);
+        game.play(3);
+        let selected = game.click_pawn(0);
+        let resumed = reopened(&game);
+        assert_eq!(resumed.view(), selected);
+        assert_eq!(cells(&resumed.click_pawn(0))[0], (0, (2, 1)));
+    }
+
+    #[test]
+    fn a_match_that_is_over_is_not_saved() {
+        let game = game();
+        assert!(game.save().is_some());
+        game.state.lock().unwrap().stage = Stage::Over;
+        assert_eq!(game.save(), None);
+    }
+
+    #[test]
+    fn what_is_not_a_saved_match_is_refused() {
+        let saved = game().save().unwrap();
+        let error = |text: &str| Game::resume(text.into()).unwrap_err().to_string();
+        for text in ["", "{}", &saved[..saved.len() / 2]] {
+            assert_eq!(error(text), "The saved match is damaged.");
+        }
+        let old = saved.replacen("\"version\":1", "\"version\":0", 1);
+        assert!(error(&old).contains("another version"));
+        // Even if nothing else in it can be read.
+        assert!(error("{\"version\":2}").contains("another version"));
     }
 
     #[test]

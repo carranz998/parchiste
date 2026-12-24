@@ -3,7 +3,6 @@ package com.parchiste.android
 import android.graphics.Picture
 import com.caverock.androidsvg.SVG
 import kotlin.math.ceil
-import uniffi.parchiste.BoardConfig
 import uniffi.parchiste.Game
 import uniffi.parchiste.renderBoardSvg
 
@@ -20,20 +19,17 @@ sealed interface BoardState {
 }
 
 /**
- * Builds the board in Rust, which returns it as SVG, and records that SVG
- * into a [Picture], and starts a game on it, where the [automatic] players,
- * from 1, play by themselves. Slow for big boards: call it off the main thread.
- * Parameters that break the design rules come back as [BoardState.Failed],
- * never as a crash.
+ * Opens a game, new or saved, builds its board in Rust, which returns it as
+ * SVG, and records that SVG into a [Picture]. Slow for big boards: call it off
+ * the main thread. Parameters that break the design rules, and saved matches
+ * that cannot be read, come back as [BoardState.Failed], never as a crash.
  */
-fun loadBoard(config: BoardConfig, diceSides: UInt, automatic: List<UInt>): BoardState = try {
-    val board = renderBoardSvg(config)
+fun loadBoard(open: () -> Game): BoardState = try {
+    val game = open()
+    val board = renderBoardSvg(game.config())
     val picture = SVG.getFromString(board.svg)
         .renderToPicture(ceil(board.width).toInt(), ceil(board.height).toInt())
-    BoardState.Ready(
-        BoardImage(picture, board.cellSize),
-        Game.withAbilities(config, diceSides, automatic),
-    )
+    BoardState.Ready(BoardImage(picture, board.cellSize), game)
 } catch (e: Exception) {
     BoardState.Failed(e.message ?: e.toString())
 } catch (e: OutOfMemoryError) {

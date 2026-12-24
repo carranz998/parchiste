@@ -21,6 +21,8 @@ bindgen = ["uniffi/cli"]
 uniffi = "0.29"
 ed25519-dalek = "2.2"
 getrandom = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 sha2 = "0.10"
 
 # Signature checks are slow unoptimized; optimize dependencies in dev and
