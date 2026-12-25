@@ -728,15 +728,20 @@ fn label_of(state: &Match, action: Action) -> String {
         Stage::Spend { value, .. } => value,
         _ => 0,
     };
+    // What it is worth: a 6 can be a 7.
+    let worth = match state.stage {
+        Stage::Spend { bonus: false, .. } => state.roll_worth(state.turn, value),
+        _ => value,
+    };
     match action {
-        Action::Move(_) => format!("Move {value}"),
+        Action::Move(_) => format!("Move {worth}"),
         Action::Bank(pawn) => {
-            let points = state.team()[pawn].points.saturating_add(value);
+            let points = state.team()[pawn].points.saturating_add(worth);
             let cost = state.key_cost((state.turn, pawn));
             if points >= cost {
-                format!("Bank {value}: build the key")
+                format!("Bank {worth}: build the key")
             } else {
-                format!("Bank {value} ({points}/{cost})")
+                format!("Bank {worth} ({points}/{cost})")
             }
         }
         Action::Pass(to) => {

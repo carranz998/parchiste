@@ -839,6 +839,29 @@ fn a_barrier_protects_the_pawn_behind_it() {
 }
 
 #[test]
+fn rich_escort_protects_the_carrier_on_its_square() {
+    // With points or without them, against a loaded foe or not.
+    for (kit, points, loaded, safe) in [
+        (&[][..], 5, false, false),
+        (&[750], 5, false, true),
+        (&[750], 0, false, false),
+        (&[750], 5, true, false),
+    ] {
+        let (mut g, to) = duel_ground(3, &[], &[], [&[], kit]);
+        g.pawns[1][0] = Pawn {
+            progress: Some(across(to)),
+            points: 0,
+            has_key: true,
+        };
+        g.pawns[1][1].progress = Some(across(to));
+        g.pawns[1][1].points = points;
+        g.pawns[0][0].points = u32::from(loaded);
+        g.roll(3, &mut never);
+        assert_eq!(g.options().contains(&Action::Move(0)), !safe);
+    }
+}
+
+#[test]
 fn some_banks_give_more() {
     // Mint: the ally on its square gets the roll that made the key.
     for (roll, ally) in [(3, 3), (4, 0)] {
@@ -1102,7 +1125,7 @@ fn the_comparison_sees_no_difference_where_there_is_none() {
 /// Those with a test of their own, as few games get to them.
 const RARE: &[u16] = &[
     335, 387, 620, 679, 717, 755, 768, 815, 821, 833, 888, 930, 1001, 286, 586, 594, 605, 618, 723,
-    733, 246, 258, 275, 317, 819, 828, 915, 917, 998, 721,
+    733, 246, 258, 275, 317, 819, 828, 915, 917, 998, 721, 750,
 ];
 
 /// A game where each ability that seldom matters does, so as not to look for it.

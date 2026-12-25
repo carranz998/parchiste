@@ -105,7 +105,9 @@ with all its pawns at the goal wins.
   buys one action: move, bank or pass.
 - **Sixes**: a 6 rolls again, however it is spent. The third in a turn is also
   spent, and then the last pawn moved, banked on or passed the key to goes home,
-  unless it is at the goal.
+  unless it is at the goal. With no pawns at home, a 6 counts as 7 to move, bank
+  or pass. If a pawn of one of your barriers can move with a 6, it must: the 6
+  cannot be spent on anything else.
 - **Moving**: at most two pawns fit on a square. Two of one team, neither with
   the key, are a barrier that no pawn can pass. The goal needs the exact roll.
 - **Capturing**: landing on a foe that is not on a safe square or in a barrier

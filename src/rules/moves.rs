@@ -102,7 +102,11 @@ impl Match {
     /// The steps a roll or a bonus is worth to a pawn, whether it can capture
     /// with them, and why.
     fn stride(&self, who: Who, value: u32, bonus: bool) -> (i64, bool, Vec<(Who, u16)>) {
-        let mut n = i64::from(value);
+        let mut n = i64::from(if bonus {
+            value
+        } else {
+            self.roll_worth(who.0, value)
+        });
         let mut capture = true;
         let mut used = Vec::new();
         let has = |id| self.has(who, id);
@@ -141,7 +145,7 @@ impl Match {
         // The faces that are worth something else.
         let key = self.has_key(who);
         if let Some((id, worth)) = [
-            (86, n == 6 && self.homebodies(who.0).is_empty(), 7),
+            (86, n == 6, 7),
             (850, n == 1 && self.is_first(who), 3),
             (43, n <= 2, n * 2),
             (852, n <= 2 && self.is_rear(who), n * 2),

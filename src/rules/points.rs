@@ -107,7 +107,8 @@ impl Match {
         }
         if self.has(who, 349) {
             let legal = !self.team_key(who.0) && !self.bank_blocked(who);
-            return legal && self.can_hop(who, i64::from(value) * 2);
+            let worth = self.roll_worth(who.0, value);
+            return legal && self.can_hop(who, i64::from(worth) * 2);
         }
         let home = self.at_home(who) && self.own(who, 354);
         let hall = self.inside(who) && self.own(who, 731);
@@ -120,15 +121,16 @@ impl Match {
 
     /// Spends a roll on points for a pawn.
     pub(super) fn bank(&mut self, who: Who, value: u32) -> Res {
+        let worth = self.roll_worth(who.0, value);
         self.news
-            .push(format!("banked {value} on pawn {}", self.name(who)));
+            .push(format!("banked {worth} on pawn {}", self.name(who)));
         if self.has(who, 349) {
             self.fire(who, 349);
-            self.hop((who, 349), who, i64::from(value) * 2, false)?;
+            self.hop((who, 349), who, i64::from(worth) * 2, false)?;
             return Ok(());
         }
         let own = |game: &Self, id: u16| game.own(who, id);
-        let mut n = i64::from(value);
+        let mut n = i64::from(worth);
         if own(self, 345) {
             let mut dice = self.memory.dice.clone();
             dice.push(value);
@@ -138,7 +140,7 @@ impl Match {
                 let best = self.pick_number(who, 345, "bank which die?", &dice)?;
                 if best != value {
                     self.fire(who, 345);
-                    n = i64::from(best);
+                    n = i64::from(self.roll_worth(who.0, best));
                 }
             }
         }

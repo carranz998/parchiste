@@ -154,13 +154,13 @@ fn a_third_six_after_a_pass_destroys_the_key() {
 
 #[test]
 fn a_third_six_spares_a_pawn_at_the_goal() {
-    let mut g = game([at(GOAL - 6), at(1), at(1), HOME], [HOME; 4]);
+    let mut g = game([at(GOAL - 6), at(1), at(2), HOME], [HOME; 4]);
     g.again = 2;
     roll(&mut g, 6);
     act(&mut g, Action::Move(0));
     // The bonus is the last move, so that pawn pays.
     act(&mut g, Action::Move(1));
-    assert_eq!(g.pawns[0], [at(GOAL), HOME, at(1), HOME]);
+    assert_eq!(g.pawns[0], [at(GOAL), HOME, at(2), HOME]);
 
     let mut g = game([at(GOAL - 6), HOME, HOME, HOME], [HOME; 4]);
     g.again = 2;
@@ -240,6 +240,62 @@ fn a_barrier_blocks_every_pawn() {
         roll(&mut g, value);
         assert!(!g.options().contains(&Action::Move(0)));
     }
+}
+
+#[test]
+fn a_six_must_break_a_barrier() {
+    let pawns = [at(3), at(3), with(12, 2), HOME];
+    let mut g = game(pawns, [HOME; 4]);
+    roll(&mut g, 6);
+    assert_eq!(g.options(), [Action::Move(0), Action::Move(1)]);
+    act(&mut g, Action::Move(1));
+    assert_eq!(g.pawns[0], [at(3), at(9), with(12, 2), HOME]);
+    // Any other roll is free.
+    let mut g = game(pawns, [HOME; 4]);
+    roll(&mut g, 4);
+    assert!(g.options().contains(&Action::Move(2)));
+    assert!(g.options().contains(&Action::Bank(0)));
+    // So is a 6 when the barrier cannot move,
+    let mut g = game(pawns, [at(23), at(23), HOME, HOME]);
+    roll(&mut g, 6);
+    let options = [
+        Action::Bank(0),
+        Action::Bank(1),
+        Action::Move(2),
+        Action::Bank(2),
+    ];
+    assert_eq!(g.options(), options);
+    // or when the carrier is one of the two.
+    let mut g = game([carrier(3), at(3), at(12), HOME], [HOME; 4]);
+    roll(&mut g, 6);
+    assert!(g.options().contains(&Action::Move(2)));
+}
+
+#[test]
+fn a_six_counts_as_seven_with_no_pawns_at_home() {
+    let all_out = [at(1), at(4), at(12), at(GOAL)];
+    let mut g = game(all_out, [HOME; 4]);
+    roll(&mut g, 6);
+    act(&mut g, Action::Move(0));
+    assert_eq!(g.pawns[0][0], at(8));
+    // It is still a 6: it rolls again.
+    assert_eq!((g.turn, g.stage), (0, Stage::Roll));
+    roll(&mut g, 6);
+    act(&mut g, Action::Bank(1));
+    assert_eq!(g.pawns[0][1], with(4, 7));
+
+    // The key goes 7 squares too, but not with a pawn at home.
+    for (last, reaches) in [(at(20), true), (HOME, false)] {
+        let mut g = game([carrier(1), at(8), at(12), last], [HOME; 4]);
+        roll(&mut g, 6);
+        assert_eq!(g.options().contains(&Action::Pass(1)), reaches);
+    }
+
+    // A barrier breaks with a 7.
+    let mut g = game([at(3), at(3), at(12), at(14)], [HOME; 4]);
+    roll(&mut g, 6);
+    act(&mut g, Action::Move(0));
+    assert_eq!(g.pawns[0][0], at(10));
 }
 
 #[test]
@@ -438,7 +494,7 @@ fn a_bonus_nobody_can_move_is_lost() {
 
 #[test]
 fn four_pawns_at_the_goal_win_at_once() {
-    let mut g = game([at(GOAL), at(GOAL), at(GOAL), at(GOAL - 6)], [HOME; 4]);
+    let mut g = game([at(GOAL), at(GOAL), at(GOAL), at(GOAL - 7)], [HOME; 4]);
     roll(&mut g, 6);
     assert_eq!((g.turn, g.stage), (0, Stage::Over));
     assert_eq!(g.message(), "Player 1 wins!");

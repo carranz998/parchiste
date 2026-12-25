@@ -171,7 +171,7 @@ impl Match {
                 used.push((from, 537));
             }
         }
-        let mut range = i64::from(value);
+        let mut range = i64::from(self.roll_worth(from.0, value));
         if need <= range {
             return Some((used, None));
         }

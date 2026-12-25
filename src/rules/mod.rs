@@ -48,6 +48,8 @@ pub use setup::Draft;
 pub const SPAWN_ROLL: u32 = 5;
 /// The roll that gives another one.
 const AGAIN_ROLL: u32 = 6;
+/// What an [`AGAIN_ROLL`] is worth to a team with no pawns at home.
+const FULL_WORTH: u32 = 7;
 /// This many [`AGAIN_ROLL`]s in one turn send the last pawn used home.
 const AGAIN_LIMIT: u32 = 3;
 /// N: the points that make a key.
@@ -529,6 +531,18 @@ impl Match {
                 options.retain(own);
             }
         }
+        // A 6 has to break a barrier, if one of its pawns can move.
+        if value == AGAIN_ROLL && !bonus {
+            let breaks = |p: usize| self.in_block((self.turn, p));
+            if options
+                .iter()
+                .any(|o| matches!(*o, Action::Move(p) if breaks(p)))
+            {
+                options.retain(
+                    |o| matches!(*o, Action::Move(p) | Action::Step { pawn: p, .. } if breaks(p)),
+                );
+            }
+        }
         options
     }
 
@@ -751,7 +765,12 @@ impl Match {
         };
         let from = plan.from;
         let to = plan.to;
-        self.news.push(format!("moved {value}"));
+        let worth = if bonus {
+            value
+        } else {
+            self.roll_worth(who.0, value)
+        };
+        self.news.push(format!("moved {worth}"));
         self.last_used = Some(who.1);
         self.memory.used.insert(who.1);
         let plan = self.second_die(plan)?;

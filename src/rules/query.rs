@@ -272,6 +272,24 @@ impl Match {
         }
     }
 
+    /// true if a pawn is in a barrier, on the track or in its hallway.
+    pub(super) fn in_block(&self, who: Who) -> bool {
+        let progress = self.pawn(who).progress;
+        progress.is_some_and(|at| {
+            !self.at_goal(who) && self.is_barrier(&self.pawns_at(who.0, at, None))
+        })
+    }
+
+    /// What a roll is worth to a team, to move, bank or pass: a 6 is a 7 when
+    /// it has no pawns at home.
+    pub fn roll_worth(&self, player: usize, value: u32) -> u32 {
+        if value == AGAIN_ROLL && self.homebodies(player).is_empty() {
+            FULL_WORTH
+        } else {
+            value
+        }
+    }
+
     pub(super) fn barrier_on(&self, cell: usize) -> Option<[Who; 2]> {
         match self.on_cell(cell)[..] {
             [a, b] if self.is_barrier(&[a, b]) => Some([a, b]),

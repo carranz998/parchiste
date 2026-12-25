@@ -83,7 +83,7 @@
 2|Lure|You may move a lone foe within 3 cells onto a cell next to it.|Once per game.
 2|Sticky|A foe that shares its cell moves half as far on its next move, rounded up.|
 2|Stepping Stone|Allies that move past it move 2 extra cells.|A boosted move can't capture.
-3|Seven Up|A 6 used to move it moves it 7 cells.|Only while none of your pawns are at home.
+3|Seven Up|A 6 used to move it moves it 7 cells, even while you have pawns at home.|
 3|Lucky One|While it is on a safe square, a 1 you roll gives you another roll, as a 6 does.|That 1 counts toward three sixes.
 3|Long Six|A 6 used to move it may move it 12 cells instead. That 6 then gives no extra roll.|
 3|Six Lock|It can't be captured by a foe moving with a 6.|
