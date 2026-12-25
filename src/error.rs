@@ -30,10 +30,6 @@ pub enum BoardError {
         gap: usize,
         allowed: Vec<usize>,
     },
-    AnchorInHallway {
-        anchor: usize,
-        steps_to_goal: usize,
-    },
     RequiredDistanceInHallway {
         distance: usize,
         steps_to_goal: usize,
@@ -75,10 +71,6 @@ impl fmt::Display for BoardError {
             GapNotAllowed { gap, allowed } => {
                 write!(f, "gap {gap} is not in allowedSafeGaps {allowed:?}")
             }
-            AnchorInHallway { anchor, steps_to_goal } => write!(
-                f,
-                "safeAnchorDistance {anchor} is inside the hallway; it must be at least {steps_to_goal}"
-            ),
             RequiredDistanceInHallway { distance, steps_to_goal } => write!(
                 f,
                 "required safe distance {distance} is inside the hallway (entry is {steps_to_goal} from the goal)"

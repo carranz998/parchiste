@@ -30,8 +30,7 @@ fn test_config() -> Case {
             track_length: 17,
             hallway_length: 7,
             goal_is_cell: true,
-            safe_gap_pattern: vec![5, 5, 7],
-            safe_anchor_distance: 10,
+            safe_gap_pattern: vec![7, 5, 5],
             start_offset: None,
         },
         rules: Constraints::design_rules(),
@@ -152,28 +151,44 @@ fn rejects_player_counts_outside_the_rules() {
 }
 
 #[test]
-fn rejects_an_anchor_inside_the_hallway() {
+fn rejects_a_hallway_that_covers_a_required_distance() {
     let mut c = test_config();
-    c.board.safe_anchor_distance = 7;
-    assert!(c.errors().contains(&BoardError::AnchorInHallway {
-        anchor: 7,
-        steps_to_goal: 8
-    }));
+    c.board.hallway_length = 20;
+    assert_eq!(
+        c.errors(),
+        [BoardError::RequiredDistanceInHallway {
+            distance: 20,
+            steps_to_goal: 21
+        }]
+    );
+}
+
+#[test]
+fn ten_squares_to_go_need_not_be_safe() {
+    // Safe at 20, 25 and 30 squares to go.
+    let mut c = test_config();
+    c.board.safe_gap_pattern = vec![5, 5, 7];
+    assert_eq!(c.build().unwrap().safe_offsets, [4, 11, 16]);
+
+    // The hallway covers it.
+    let mut c = test_config();
+    c.board.hallway_length = 12;
+    assert_eq!(c.build().unwrap().safe_offsets, [2, 9, 14]);
 }
 
 #[test]
 fn rejects_required_distances_that_miss_the_safe_squares() {
     let mut c = test_config();
-    c.board.safe_anchor_distance = 11;
-    let errors = c.errors();
-    assert!(errors.contains(&BoardError::RequiredDistanceNotSafe {
-        distance: 10,
-        offset: 14
-    }));
-    assert!(errors.contains(&BoardError::RequiredDistanceNotSafe {
-        distance: 20,
-        offset: 4
-    }));
+    // Safe at 20, 25 and 30 squares to go, so not at 10.
+    c.board.safe_gap_pattern = vec![5, 5, 7];
+    c.rules.required_safe_distances = vec![20, 10];
+    assert_eq!(
+        c.errors(),
+        [BoardError::RequiredDistanceNotSafe {
+            distance: 10,
+            offset: 14
+        }]
+    );
 }
 
 #[test]
@@ -219,7 +234,6 @@ fn huge_values_are_rejected_without_overflowing() {
     c.board.track_length = u32::MAX;
     c.board.hallway_length = u32::MAX;
     c.board.safe_gap_pattern = vec![u32::MAX, u32::MAX];
-    c.board.safe_anchor_distance = u32::MAX;
     c.board.start_offset = Some(u32::MAX);
     c.rules.required_safe_distances = vec![usize::MAX];
     assert!(!c.errors().is_empty());
@@ -260,7 +274,6 @@ fn svg_grows_with_rows_and_columns_not_with_squares() {
         c.rules.max_players = MAX_PLAYER_COUNT;
         c.board.track_length = 9_996; // 588 × 17, the largest that tiles
         c.board.hallway_length = MAX_HALLWAY_LENGTH as u32;
-        c.board.safe_anchor_distance = MAX_HALLWAY_LENGTH as u32 + 1;
         c.rules.required_safe_distances.clear();
         c.build().unwrap()
     };

@@ -225,7 +225,7 @@ pub struct GameView {
 /// The format of [`Game::save`], and the rules it is about. A match saved with
 /// another number cannot be resumed: add one when a field of the state changes
 /// what it means, or an ability changes its number.
-const SAVE_VERSION: u32 = 1;
+const SAVE_VERSION: u32 = 2;
 
 /// Only the version of a saved match, to check it before reading the rest.
 #[derive(Deserialize)]
@@ -1570,10 +1570,10 @@ mod tests {
         for text in ["", "{}", &saved[..saved.len() / 2]] {
             assert_eq!(error(text), "The saved match is damaged.");
         }
-        let old = saved.replacen("\"version\":1", "\"version\":0", 1);
+        let old = saved.replacen("\"version\":2", "\"version\":1", 1);
         assert!(error(&old).contains("another version"));
         // Even if nothing else in it can be read.
-        assert!(error("{\"version\":2}").contains("another version"));
+        assert!(error("{\"version\":3}").contains("another version"));
     }
 
     #[test]

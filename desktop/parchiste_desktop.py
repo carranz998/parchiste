@@ -82,9 +82,6 @@ def config_from_form(defaults, fields, goal_is_cell):
     defaults.hallway_length = _uint(fields["hallway_length"], defaults.hallway_length)
     defaults.goal_is_cell = goal_is_cell
     defaults.safe_gap_pattern = gaps or defaults.safe_gap_pattern
-    defaults.safe_anchor_distance = _uint(
-        fields["safe_anchor_distance"], defaults.safe_anchor_distance
-    )
     defaults.start_offset = None if not start else _uint(start, defaults.start_offset)
     return defaults
 
@@ -164,7 +161,6 @@ class StartScreen(Gtk.Box):
     ]
     RIGHT = [
         ("safe_gap_pattern", "Safe gap pattern (comma-separated)"),
-        ("safe_anchor_distance", "Safe anchor distance"),
         ("start_offset", "Start offset (optional)"),
     ]
 
@@ -182,7 +178,6 @@ class StartScreen(Gtk.Box):
             "hallway_length": str(d.hallway_length),
             "dice_sides": str(default_dice_sides()),
             "safe_gap_pattern": ",".join(str(g) for g in d.safe_gap_pattern),
-            "safe_anchor_distance": str(d.safe_anchor_distance),
             "start_offset": "" if d.start_offset is None else str(d.start_offset),
         }
 

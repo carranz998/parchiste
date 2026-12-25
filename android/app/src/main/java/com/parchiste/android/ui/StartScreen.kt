@@ -49,7 +49,6 @@ private fun BoardConfig.withForm(
     hallwayLength: String,
     goalIsCell: Boolean,
     safeGapPattern: String,
-    safeAnchorDistance: String,
     startOffset: String,
 ): BoardConfig = copy(
     playerCount = playerCount.trim().toUIntOrNull() ?: this.playerCount,
@@ -61,7 +60,6 @@ private fun BoardConfig.withForm(
         .split(",")
         .mapNotNull { it.trim().toUIntOrNull() }
         .ifEmpty { this.safeGapPattern },
-    safeAnchorDistance = safeAnchorDistance.trim().toUIntOrNull() ?: this.safeAnchorDistance,
     startOffset = if (startOffset.isBlank()) null else startOffset.trim().toUIntOrNull() ?: this.startOffset,
 )
 
@@ -99,7 +97,6 @@ fun StartScreen(onSubmit: (BoardConfig, UInt, List<UInt>) -> Unit) {
     var diceSides by remember { mutableStateOf(defaultDiceSides().toString()) }
     var goalIsCell by remember { mutableStateOf(defaults.goalIsCell) }
     var safeGapPattern by remember { mutableStateOf(defaults.safeGapPattern.joinToString(",")) }
-    var safeAnchorDistance by remember { mutableStateOf(defaults.safeAnchorDistance.toString()) }
     var startOffset by remember { mutableStateOf(defaults.startOffset?.toString() ?: "") }
     var automatic by remember { mutableStateOf(emptySet<UInt>()) }
     // As withForm reads it.
@@ -183,13 +180,6 @@ fun StartScreen(onSubmit: (BoardConfig, UInt, List<UInt>) -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
-                        value = safeAnchorDistance,
-                        onValueChange = { safeAnchorDistance = it },
-                        label = { Text("Safe anchor distance") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
                         value = startOffset,
                         onValueChange = { startOffset = it },
                         label = { Text("Start offset (optional)") },
@@ -206,7 +196,6 @@ fun StartScreen(onSubmit: (BoardConfig, UInt, List<UInt>) -> Unit) {
                                     hallwayLength = hallwayLength,
                                     goalIsCell = goalIsCell,
                                     safeGapPattern = safeGapPattern,
-                                    safeAnchorDistance = safeAnchorDistance,
                                     startOffset = startOffset,
                                 ),
                                 diceSides.trim().toUIntOrNull()?.takeIf { it > 0u }

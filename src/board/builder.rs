@@ -30,7 +30,6 @@ impl Board {
             size(b.hallway_length),
         );
         let pattern: Vec<usize> = b.safe_gap_pattern.iter().copied().map(size).collect();
-        let anchor = size(b.safe_anchor_distance);
         let mut errors = Vec::new();
 
         errors.extend(validate_player_count(n, c.min_players, c.max_players));
@@ -49,11 +48,11 @@ impl Board {
         errors.extend(validate_gap_constraints(&pattern, &c.allowed_safe_gaps));
 
         let g = h.saturating_add(usize::from(b.goal_is_cell));
-        let (anchor_errors, anchor_ok) = validate_anchor(anchor, g);
-        errors.extend(anchor_errors);
-
-        let safe_offsets =
-            (pattern_ok && anchor_ok).then(|| generate_safe_offsets(l, g, &pattern, anchor));
+        // The pattern starts at the first distance that must be safe, or at the
+        // entry if there is none. One inside the hallway is reported below.
+        let first_safe = c.required_safe_distances.first().copied().unwrap_or(g);
+        let safe_offsets = (pattern_ok && first_safe >= g)
+            .then(|| generate_safe_offsets(l, g, &pattern, first_safe));
 
         errors.extend(validate_required_distances(
             &c.required_safe_distances,
@@ -163,18 +162,6 @@ fn validate_gap_constraints(pattern: &[usize], allowed: &[usize]) -> Vec<BoardEr
     errors
 }
 
-fn validate_anchor(anchor: usize, steps_to_goal: usize) -> (Vec<BoardError>, bool) {
-    let mut errors = Vec::new();
-    let anchor_ok = anchor >= steps_to_goal;
-    if !anchor_ok {
-        errors.push(BoardError::AnchorInHallway {
-            anchor,
-            steps_to_goal,
-        });
-    }
-    (errors, anchor_ok)
-}
-
 fn validate_required_distances(
     required: &[usize],
     steps_to_goal: usize,
@@ -231,11 +218,12 @@ fn offset_at_distance(l: usize, g: usize, distance: usize) -> usize {
     (l - 1 + l - back) % l
 }
 
-/// a₀ = ((L − 1) − (D₀ − G)) mod L, then each next offset is the previous one
+/// a₀ = ((L − 1) − (D₀ − G)) mod L, with D₀ the distance to the goal of the
+/// first safe square, then each next offset is the previous one
 /// minus the next gap, mod L, through the pattern L ÷ sum(pattern) times.
-fn generate_safe_offsets(l: usize, g: usize, pattern: &[usize], anchor: usize) -> Vec<usize> {
+fn generate_safe_offsets(l: usize, g: usize, pattern: &[usize], first_safe: usize) -> Vec<usize> {
     let repeats = l / pattern.iter().sum::<usize>();
-    let mut a = offset_at_distance(l, g, anchor);
+    let mut a = offset_at_distance(l, g, first_safe);
     let mut offsets = Vec::with_capacity(repeats * pattern.len());
     for _ in 0..repeats {
         for &gap in pattern {
