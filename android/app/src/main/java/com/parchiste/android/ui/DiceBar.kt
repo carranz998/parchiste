@@ -32,16 +32,19 @@ import com.parchiste.android.abilities
 import uniffi.parchiste.GameView
 import uniffi.parchiste.PawnView
 
-/** Whose turn it is, the last roll, what to do next and the buttons to do it. */
+/**
+ * Whose turn it is, the last roll, what to do next and the buttons to do it.
+ * [saveButton] goes next to the one that shows the abilities.
+ */
 @Composable
-fun DiceBar(view: GameView, onAction: (UInt) -> Unit) {
+fun DiceBar(view: GameView, onAction: (UInt) -> Unit, saveButton: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(8.dp),
     ) {
-        Status(view)
+        Status(view, saveButton)
         // As tall as a button even when empty, so the board keeps its size.
         Row(
             modifier = Modifier
@@ -59,7 +62,7 @@ fun DiceBar(view: GameView, onAction: (UInt) -> Unit) {
 }
 
 @Composable
-private fun Status(view: GameView) {
+private fun Status(view: GameView, saveButton: @Composable () -> Unit) {
     var showAbilities by remember { mutableStateOf(false) }
     if (showAbilities) AbilityDialog(view.pawns) { showAbilities = false }
     Row(
@@ -74,6 +77,7 @@ private fun Status(view: GameView) {
         )
         Text(text = view.message, modifier = Modifier.weight(1f, fill = false))
         TextButton(onClick = { showAbilities = true }) { Text("Abilities") }
+        saveButton()
     }
 }
 

@@ -6,8 +6,10 @@
         android:label="Parchiste"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
+        <!-- A match lives in the activity: a change of settings must not restart it. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="true"
             android:screenOrientation="sensorLandscape">
             <intent-filter>
@@ -18,6 +20,7 @@
 
         <activity
             android:name=".AbilityActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:windowSoftInputMode="adjustResize" />

@@ -62,11 +62,12 @@ the game goes on when they arrive.
 
 ### Saving and resuming
 
-The Android app saves the match after every action, so it can be left at any
-moment, also in the middle of a turn or while picking abilities, even if the
-system closes the app. "Resume Match" on the start screen goes on with it. Only
-one match is kept: starting another replaces it, after asking, and a match that
-ends is forgotten.
+The first screen of the Android app has two buttons: "Load saved game" and
+"Start new game", which opens the start screen. During a match, also while
+picking abilities, "Save" keeps it as it is at that moment, and loading always
+goes back there. Nothing is saved by itself: what happened after the last save is
+lost when leaving the match, which asks first, or if the system closes the app.
+Only one match is kept: saving another replaces it, after asking.
 
 `Game::save` in the library writes the whole state as JSON and `Game::resume`
 reads it. A change that gives another meaning to a saved field, or another number

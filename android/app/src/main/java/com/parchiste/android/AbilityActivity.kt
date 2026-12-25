@@ -4,7 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.parchiste.android.ui.AbilityScreen
+import com.parchiste.android.ui.LeaveDialog
 import com.parchiste.android.ui.theme.ParchisteTheme
 
 /**
@@ -32,9 +37,17 @@ class AbilityActivity : ComponentActivity() {
                         finish()
                     },
                 )
-                // In the middle of a match it has to be picked: going back
-                // would only leave the match.
-                BackHandler(enabled = game.view().draft?.inMatch == true) { }
+                var leaving by remember { mutableStateOf(false) }
+                BackHandler {
+                    when {
+                        // In the middle of a match it has to be picked: going
+                        // back would only leave the match.
+                        game.view().draft?.inMatch == true -> {}
+                        SavedMatch.isUpToDate(game) -> finish()
+                        else -> leaving = true
+                    }
+                }
+                if (leaving) LeaveDialog(onLeave = ::finish, onCancel = { leaving = false })
             }
         }
     }

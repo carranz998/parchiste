@@ -1,9 +1,6 @@
 package com.parchiste.android.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +10,9 @@ import com.parchiste.android.SavedMatch
 import uniffi.parchiste.Game
 
 sealed interface Screen {
+    data object Home : Screen
+
+    /** Where a new match is set up. */
     data object Start : Screen
 
     /** The match that [open] starts or resumes. */
@@ -21,38 +21,20 @@ sealed interface Screen {
 
 @Composable
 fun ParchisteApp() {
-    var screen by remember { mutableStateOf<Screen>(Screen.Start) }
+    var screen by remember { mutableStateOf<Screen>(Screen.Home) }
 
     when (val current = screen) {
+        is Screen.Home -> HomeScreen(
+            canLoad = SavedMatch.exists,
+            onLoad = { screen = Screen.BoardView { SavedMatch.resume() } },
+            onNew = { screen = Screen.Start },
+        )
         is Screen.Start -> {
-            val saved = SavedMatch.text
-            // A new match that waits for the player to give up the saved one.
-            var waiting by remember { mutableStateOf<Screen?>(null) }
-            StartScreen(
-                onResume = saved?.let { { screen = Screen.BoardView { Game.resume(it) } } },
-                onSubmit = { config, diceSides, automatic ->
-                    val new = Screen.BoardView { Game.withAbilities(config, diceSides, automatic) }
-                    if (saved == null) screen = new else waiting = new
-                },
-            )
-            waiting?.let { new ->
-                ReplaceDialog(onReplace = { screen = new }, onCancel = { waiting = null })
+            BackHandler { screen = Screen.Home }
+            StartScreen { config, diceSides, automatic ->
+                screen = Screen.BoardView { Game.withAbilities(config, diceSides, automatic) }
             }
         }
-        is Screen.BoardView -> {
-            BackHandler { screen = Screen.Start }
-            BoardScreen(open = current.open, onBack = { screen = Screen.Start })
-        }
+        is Screen.BoardView -> BoardScreen(open = current.open, onBack = { screen = Screen.Home })
     }
-}
-
-@Composable
-private fun ReplaceDialog(onReplace: () -> Unit, onCancel: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text("Start a new match?") },
-        text = { Text("The saved match will be lost.") },
-        confirmButton = { TextButton(onClick = onReplace) { Text("Start") } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
-    )
 }

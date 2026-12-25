@@ -87,12 +87,9 @@ private fun TeamChips(count: UInt, automatic: Set<UInt>, onToggle: (UInt) -> Uni
     }
 }
 
-/**
- * Calls [onSubmit] with the board, the dice sides and the automatic players,
- * from 1. [onResume] goes on with the saved match; null if there is none.
- */
+/** Calls [onSubmit] with the board, the dice sides and the automatic players, from 1. */
 @Composable
-fun StartScreen(onResume: (() -> Unit)?, onSubmit: (BoardConfig, UInt, List<UInt>) -> Unit) {
+fun StartScreen(onSubmit: (BoardConfig, UInt, List<UInt>) -> Unit) {
     // The defaults live in Rust; the form only shows and edits them.
     val defaults = remember { defaultBoardConfig() }
     var playerCount by remember { mutableStateOf(defaults.playerCount.toString()) }
@@ -115,15 +112,9 @@ fun StartScreen(onResume: (() -> Unit)?, onSubmit: (BoardConfig, UInt, List<UInt
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
-                text = "Parchiste",
+                text = "New game",
                 style = MaterialTheme.typography.headlineMedium,
             )
-            if (onResume != null) {
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
-                    Text("Resume Match")
-                }
-            }
             Spacer(Modifier.height(16.dp))
             TeamChips(players, automatic) { player ->
                 automatic = if (player in automatic) automatic - player else automatic + player

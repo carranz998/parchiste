@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import android.app.Activity
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -53,12 +54,14 @@ class MovingPawns(val moves: List<PawnMove>, val before: GameView) {
     val elapsed = Animatable(0f)
 }
 
-/** Plays the match that [open] starts or resumes, and saves it after every action. */
+/** Plays the match that [open] starts or resumes. It is only saved with its button. */
 @Composable
 fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
     val state by produceState<BoardState>(BoardState.Loading, open) {
         value = withContext(Dispatchers.Default) { loadBoard(open) }
     }
+
+    BackHandler(onBack = onBack)
 
     Surface(modifier = Modifier.fillMaxSize()) {
         when (val s = state) {
@@ -68,7 +71,9 @@ fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
             is BoardState.Ready -> {
                 var view by remember(s) { mutableStateOf(s.game.view()) }
                 var moving by remember(s) { mutableStateOf<MovingPawns?>(null) }
-                LaunchedEffect(s) { SavedMatch.save(s.game) }
+                var leaving by remember(s) { mutableStateOf(false) }
+                BackHandler { if (SavedMatch.isUpToDate(s.game)) onBack() else leaving = true }
+                if (leaving) LeaveDialog(onLeave = onBack, onCancel = { leaving = false })
                 LaunchedEffect(moving) {
                     moving?.let {
                         it.elapsed.animateTo(
@@ -84,7 +89,6 @@ fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
                     if (moving != null) return
                     val before = view
                     view = action()
-                    SavedMatch.save(s.game)
                     moving = view.moves.takeIf { it.isNotEmpty() }?.let { MovingPawns(it, before) }
                 }
 
@@ -134,6 +138,7 @@ fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
                         // player who rolled it, and nothing to press.
                         view = moving?.before?.copy(roll = view.roll, actions = emptyList()) ?: view,
                         onAction = { action -> act { s.game.act(action) } },
+                        saveButton = { SaveButton(s.game) },
                     )
                 }
             }
