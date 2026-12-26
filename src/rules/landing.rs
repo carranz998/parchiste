@@ -565,23 +565,9 @@ impl Match {
         }
         let carrier = self.has_key(who);
         if carrier {
-            let mut kept = false;
-            if self.own(who, 644) {
-                let mut near = self.allies(who);
-                near.retain(|&a| self.near_cell(a, gate, 6));
-                self.fire(who, 644);
-                if self.die()? >= 5 {
-                    if let Some(a) = self.pick(who, 644, "who gets the key?", &near, false)? {
-                        self.move_key(who, a)?;
-                        kept = true;
-                    }
-                }
-            }
-            if !kept {
-                self.pawn_mut(who).has_key = false;
-                self.news.push("used the key".into());
-                self.key_gone(team);
-            }
+            self.pawn_mut(who).has_key = false;
+            self.news.push("used the key".into());
+            self.key_gone(team);
             if self.own(who, 647) {
                 self.fire(who, 647);
                 self.lower_cost(team, 12);
@@ -636,19 +622,6 @@ impl Match {
             for w in friends(self, 660) {
                 self.offer((w, 660), w, 1)?;
                 self.offer_all((w, 660), 1)?;
-            }
-            for w in friends(self, 636) {
-                let behind = self.cell(w).map(|c| self.dist(c, gate));
-                if behind.is_some_and(|d| d <= 2)
-                    && self.may(w, 636, "follow it into the hallway?")?
-                {
-                    let to = self.board.entry_steps() + 1;
-                    if self.pawns_at(team, to, Some(w)).len() < SQUARE_CAPACITY {
-                        self.fire(w, 636);
-                        self.put(w, Some(to), &[]);
-                        self.pawn_mut(w).points = 0;
-                    }
-                }
             }
             for w in friends(self, 669) {
                 if self.cell(w) != Some(gate)
@@ -781,9 +754,6 @@ impl Match {
         }
         if own(self, 721) {
             self.set(who, 721, 1);
-        }
-        if own(self, 673) {
-            self.set(who, 673, i64::from(self.turns[team]) + 1);
         }
         if own(self, 694) {
             self.set(who, 694, 1);

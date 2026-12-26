@@ -193,10 +193,8 @@ pub fn search(text: &str, filters: &[TagFilter]) -> Vec<u16> {
     let matches = |ability: &Ability| {
         filters.iter().all(|filter| filter.accepts(ability)) && has_words(ability, &words)
     };
-    (1..)
-        .zip(catalog::all())
-        .filter(|(_, ability)| matches(ability))
-        .map(|(number, _)| number)
+    catalog::numbers()
+        .filter(|&number| matches(catalog::get(number)))
         .collect()
 }
 
@@ -218,7 +216,7 @@ fn has_words(ability: &Ability, words: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::catalog::{Limit, COUNT};
+    use super::super::catalog::{numbers, Limit, COUNT};
     use super::*;
     use std::collections::HashSet;
 
@@ -243,7 +241,8 @@ mod tests {
         let known: Vec<&str> = DIMENSIONS.iter().flat_map(|d| d.1).copied().collect();
         let unique: HashSet<&str> = known.iter().copied().collect();
         assert_eq!(known.len(), unique.len(), "a tag is in two dimensions");
-        for (number, ability) in (1..).zip(catalog::all()) {
+        for number in numbers() {
+            let ability = catalog::get(number);
             let own: HashSet<&str> = ability.tags.iter().copied().collect();
             assert_eq!(own.len(), ability.tags.len(), "{number} repeats a tag");
             assert!(own.is_subset(&unique), "{number}: {own:?}");
@@ -263,7 +262,8 @@ mod tests {
 
     #[test]
     fn limit_tags_say_what_the_game_does() {
-        for (number, ability) in (1..).zip(catalog::all()) {
+        for number in numbers() {
+            let ability = catalog::get(number);
             let tag = match ability.limit {
                 Some(Limit::Turn) => "once-per-turn",
                 Some(Limit::Key) => "once-per-key",
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn searches_by_tags_and_words() {
-        assert_eq!(found("", &[]).len(), COUNT);
+        assert!(found("", &[]).into_iter().eq(numbers()));
         // Every filter has to accept it.
         let both = found("", &["on-capture", "gain-points"]);
         assert!(both.contains(&171) && !both.contains(&170));
@@ -293,8 +293,7 @@ mod tests {
         let pair = ["move", "exit-home"];
         let by = |matching| search("", &[filter(matching, &pair)]);
         let expect = |test: fn(bool, bool) -> bool| -> Vec<u16> {
-            let numbers = 1..=COUNT as u16;
-            numbers
+            numbers()
                 .filter(|&n| test(has(n, pair[0]), has(n, pair[1])))
                 .collect()
         };
@@ -316,7 +315,9 @@ mod tests {
         assert!(mixed.iter().all(|n| by(TagMatch::All).contains(n)));
 
         for matching in [TagMatch::Any, TagMatch::All, TagMatch::None] {
-            assert_eq!(search("", &[filter(matching, &[])]).len(), COUNT);
+            assert!(search("", &[filter(matching, &[])])
+                .into_iter()
+                .eq(numbers()));
         }
     }
 }

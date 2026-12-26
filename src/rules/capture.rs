@@ -621,6 +621,10 @@ impl Match {
             Some(Some(to)) if self.start_has_room(foe, to) => {
                 self.pawn_mut(foe).points = kept;
                 self.put(foe, Some(to), &[]);
+                if to == 0 {
+                    // As if it had just come out.
+                    self.pawn_mut(foe).lapped = false;
+                }
             }
             _ => {
                 home = true;
@@ -1310,7 +1314,7 @@ impl Match {
         self.effects.retain(|e| {
             e.who != who || matches!(e.kind, Kind::Mute | Kind::AnyExit | Kind::NoExit)
         });
-        for id in [9, 59, 84, 94, 115, 142, 145, 379, 380, 507, 663, 1009] {
+        for id in [9, 59, 84, 94, 115, 142, 145, 379, 380, 663, 1009] {
             self.set(who, id, 0);
         }
         self.spent

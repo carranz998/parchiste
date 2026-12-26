@@ -189,7 +189,6 @@ impl Match {
                 Kind::Shield
                 | Kind::AnyExit
                 | Kind::Wall
-                | Kind::Open
                 | Kind::Through
                 | Kind::Closed
                 | Kind::Strong
@@ -228,6 +227,8 @@ impl Match {
             let inside = OUT + lap as f64 + HALLWAY + 1.2 * (progress - lap) as f64;
             return inside + if self.at_goal(who) { GOAL } else { 0.0 };
         }
+        // Behind its start it has more to walk, not less.
+        let progress = progress.saturating_sub(pawn.behind as usize * self.ring());
         // Points and the key are worth more near the gate, where they are soon
         // used: far from it they only give foes a reason to capture.
         let near = progress as f64 / lap.max(1) as f64;

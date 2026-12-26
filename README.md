@@ -71,7 +71,7 @@ Only one match is kept: saving another replaces it, after asking.
 
 `Game::save` in the library writes the whole state as JSON and `Game::resume`
 reads it. A change that gives another meaning to a saved field, or another number
-to an ability, must raise `SAVE_VERSION` in `src/game.rs`: older matches are then
+to an ability, or deletes one, must raise `SAVE_VERSION` in `src/game.rs`: older matches are then
 refused with a message. The desktop app does not save matches.
 
 ### Automatic teams
@@ -117,6 +117,12 @@ with all its pawns at the goal wins.
   move, and are lost if no pawn can.
 - **Banking**: adds the roll to the points of a pawn on the track. At 15 they
   become the key; the rest is lost. A team with a key cannot bank.
+- **The first lap**: only a pawn that has done a full lap since it came out can
+  build the key. Until then it holds at most one point less than the key costs.
+  The lap is done when it is back on its start square or past it, and still
+  counts in the next laps. Going home, or back to the start by a capture, loses
+  it. Going back past the start and forward again is not a lap: the pawn still
+  has a whole one to do. A pawn can be given or passed the key without a lap.
 - **Giving**: a pawn gives its key, or all its points, to one on the same square
   at any time in the turn, for free. The turn waits for "End turn" while this is
   possible. Points that would make a second key cannot be given.
@@ -124,9 +130,9 @@ with all its pawns at the goal wins.
   on the track. Every foe in between, from the nearest, duels it: each side rolls
   a die, and unless the pass rolls higher the key is destroyed. If both ways round
   are in reach, it takes the one with fewer duels.
-- **The gate**: the carrier uses up the key as it enters the hallway. A pawn
-  without the key does another lap. A pawn always does a full lap before its
-  hallway, even if it starts at its entry.
+- **The gate**: a pawn needs two things to enter its hallway, and no ability
+  changes that: it has done a full lap, and it carries a key that its team built.
+  It uses up the key as it enters. Any other pawn does another lap.
 
 ### Abilities
 
@@ -151,8 +157,9 @@ The tags are in `src/rules/tags.txt`, one line per ability in the order of
 `abilities.txt`, and `src/rules/tags.rs` lists them all and does the search for
 both apps.
 
-There are 1,009, in 25 groups. Their texts are in `src/rules/abilities.txt`,
-one per line as `group|name|effect|nerf`, and the nerf also says how often each
+There are 998, in 25 groups. Their texts are in `src/rules/abilities.txt`,
+one per line as `group|name|effect|nerf` (a deleted one leaves its line empty,
+so that the others keep their number), and the nerf also says how often each
 can be used ("Once per turn", "Once per key"...). During the match:
 
 - An ability that a player chooses to use is a button, or another square a pawn
@@ -167,7 +174,8 @@ Where the texts leave room, this is how it plays:
 - "Move N with any of your pawns" is used at once. The 20 for a capture and the
   10 for a goal stay bonus moves, to use on any pawn.
 - Extra squares only add to rolls, unless the ability speaks of bonus moves.
-- Moving back past the start goes on to the end of the lap.
+- Moving back past the start goes on to the end of the lap, but does not count as
+  a lap, neither to build the key nor to enter the hallway.
 - An ability never has to be used, unless its text says it always happens.
 
 The rules are in Rust (`src/rules/`), shared by both apps, and `src/game.rs`

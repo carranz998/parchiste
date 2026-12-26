@@ -50,8 +50,24 @@ impl Match {
         (who != carrier).then_some((clerk, 703, 10))
     }
 
-    /// The most points a pawn can hold where it is.
+    /// The most points a pawn can hold where it is. Before its first lap is
+    /// done they cannot be enough for the key.
     fn room(&self, who: Who) -> u32 {
+        let most = self.room_after_lap(who);
+        if self.waits_for_lap(who) {
+            most.min(self.key_cost(who) - 1)
+        } else {
+            most
+        }
+    }
+
+    /// true for a pawn on the track that cannot build the key until it has done
+    /// a full lap.
+    pub fn waits_for_lap(&self, who: Who) -> bool {
+        self.cell(who).is_some() && !self.has_lapped(who) && !self.has(who, 395)
+    }
+
+    fn room_after_lap(&self, who: Who) -> u32 {
         if self.own(who, 60) || self.own(who, 349) {
             return 0;
         }
@@ -353,7 +369,7 @@ impl Match {
     }
 
     /// Adds points to a pawn, up to the most it can hold, and builds the key if
-    /// they are enough. `roll` is the one that was banked, if any.
+    /// they are enough and it has done a full lap. `roll` is the one that was banked, if any.
     pub(super) fn deposit(&mut self, who: Who, n: u32, roll: Option<u32>) -> Res {
         let room = self.room(who);
         let before = self.points(who);
@@ -560,7 +576,8 @@ impl Match {
     /// A pawn that gets the key at its gate can go in at once.
     fn key_at_gate(&mut self, who: Who) -> Res {
         let at_gate = self.pawn(who).progress == Some(self.board.entry_steps());
-        if at_gate && self.has_key(who) && self.has(who, 638) && self.can_hop(who, 1) {
+        let ready = at_gate && self.has_lapped(who) && self.has_key(who);
+        if ready && self.has(who, 638) && self.can_hop(who, 1) {
             self.fire(who, 638);
             self.hop((who, 638), who, 1, false)?;
         }
@@ -715,6 +732,8 @@ impl Match {
             && !self.own(to, 60)
             && !self.own(to, 349)
             && self.points(to) < KEY_POINTS
+            // They would be lost.
+            && !(self.waits_for_lap(to) && self.points(to) + 1 >= self.key_cost(to))
             && !(self.at_home(to) && self.points(to) >= 14)
     }
 
@@ -997,11 +1016,6 @@ impl Match {
             let end = self.next_turn(team);
             self.affect(Kind::Rally, w, w, 498, end);
             self.affect(Kind::Rally, w, w, 498, End::Now);
-        }
-        for w in self.any(507) {
-            if w.0 == team {
-                self.set(w, 507, i64::from(self.turns[team]) + 1);
-            }
         }
         for w in self.any(508) {
             if w.0 == team && self.is_last(team) {

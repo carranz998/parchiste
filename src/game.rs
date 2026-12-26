@@ -227,8 +227,8 @@ pub struct GameView {
 
 /// The format of [`Game::save`], and the rules it is about. A match saved with
 /// another number cannot be resumed: add one when a field of the state changes
-/// what it means, or an ability changes its number.
-const SAVE_VERSION: u32 = 2;
+/// what it means, or an ability changes its number or is deleted.
+const SAVE_VERSION: u32 = 3;
 
 /// Only the version of a saved match, to check it before reading the rest.
 #[derive(Deserialize)]
@@ -624,7 +624,7 @@ fn squares_of(state: &Match) -> Vec<SquareView> {
 
 /// The ability to pick, in the draft or because one lets a player do it.
 fn draft_of(state: &Match) -> Option<DraftView> {
-    let all = 1..=catalog::COUNT as u16;
+    let all = catalog::numbers();
     if let Some(ask) = state.asking() {
         let offered: std::collections::BTreeSet<u16> =
             ask.choices.iter().filter_map(|c| c.ability).collect();
@@ -678,15 +678,18 @@ fn draft_of(state: &Match) -> Option<DraftView> {
 /// Every ability there is, in order.
 #[uniffi::export]
 pub fn all_abilities() -> Vec<AbilityInfo> {
-    let info = |(number, ability): (u32, &catalog::Ability)| AbilityInfo {
-        number,
-        name: ability.name.into(),
-        group: catalog::GROUPS[ability.group - 1].into(),
-        effect: ability.effect.into(),
-        nerf: ability.nerf.into(),
-        tags: ability.tags.iter().map(|&t| t.into()).collect(),
+    let info = |number: u16| {
+        let ability = catalog::get(number);
+        AbilityInfo {
+            number: number.into(),
+            name: ability.name.into(),
+            group: catalog::GROUPS[ability.group - 1].into(),
+            effect: ability.effect.into(),
+            nerf: ability.nerf.into(),
+            tags: ability.tags.iter().map(|&t| t.into()).collect(),
+        }
     };
-    (1..).zip(catalog::all()).map(info).collect()
+    catalog::numbers().map(info).collect()
 }
 
 /// Every tag an ability can have, by what it is about.
@@ -751,9 +754,15 @@ fn label_of(state: &Match, action: Action) -> String {
     match action {
         Action::Move(_) => format!("Move {worth}"),
         Action::Bank(pawn) => {
+            let who = (state.turn, pawn);
             let points = state.team()[pawn].points.saturating_add(worth);
-            let cost = state.key_cost((state.turn, pawn));
-            if points >= cost {
+            let cost = state.key_cost(who);
+            if points >= cost && state.waits_for_lap(who) {
+                format!(
+                    "Bank {worth} ({}/{cost}: the key needs a full lap)",
+                    cost - 1
+                )
+            } else if points >= cost {
                 format!("Bank {worth}: build the key")
             } else {
                 format!("Bank {worth} ({points}/{cost})")
@@ -1280,6 +1289,18 @@ mod tests {
         let g = game();
         set(&g, [[Some(1), Some(3), Some(36), None], HOME]);
         g.state.lock().unwrap().pawns[0][1].points = 12;
+        g.play(4);
+        // Before a full lap it cannot build the key.
+        assert_eq!(
+            labels(&g.click_pawn(1)),
+            ["Move 4", "Bank 4 (14/15: the key needs a full lap)"]
+        );
+        set(&g, [[Some(1), Some(3), Some(36), None], HOME]);
+        {
+            let mut state = g.state.lock().unwrap();
+            state.pawns[0][1].points = 12;
+            state.pawns[0][1].lapped = true;
+        }
         let v = g.play(4);
         assert_eq!(movable(&v), [0, 1, 2]);
         assert!(v.actions.is_empty());
@@ -1420,7 +1441,8 @@ mod tests {
     #[test]
     fn there_are_as_many_abilities_as_in_the_rules() {
         let all = all_abilities();
-        assert_eq!(all.len(), catalog::COUNT);
+        // 11 of them were deleted.
+        assert_eq!(all.len(), catalog::COUNT - 11);
         assert_eq!((all[0].number, &all[0].name[..]), (1, "Early Riser"));
         assert!(all
             .iter()
@@ -1648,10 +1670,12 @@ mod tests {
         for text in ["", "{}", &saved[..saved.len() / 2]] {
             assert_eq!(error(text), "The saved match is damaged.");
         }
-        let old = saved.replacen("\"version\":2", "\"version\":1", 1);
+        let version = |n: u32| format!("\"version\":{n}");
+        let old = saved.replacen(&version(SAVE_VERSION), &version(SAVE_VERSION - 1), 1);
         assert!(error(&old).contains("another version"));
         // Even if nothing else in it can be read.
-        assert!(error("{\"version\":3}").contains("another version"));
+        let new = format!("{{{}}}", version(SAVE_VERSION + 1));
+        assert!(error(&new).contains("another version"));
     }
 
     #[test]

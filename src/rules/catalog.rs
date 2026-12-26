@@ -2,11 +2,12 @@
 //!
 //! The list is a text file, one ability per line, numbered from 1 by its place:
 //! its group, its name, its effect and its limits. How often an ability works
-//! is read from its limits, so that the text and the game never disagree.
+//! is read from its limits, so that the text and the game never disagree. The
+//! line of a deleted ability is left empty, so that the others keep their number.
 
 use std::sync::OnceLock;
 
-/// How many there are.
+/// The highest number of an ability. Some below it were deleted: see [`numbers`].
 pub const COUNT: usize = 1009;
 
 /// The groups they are sorted in, numbered from 1.
@@ -40,7 +41,7 @@ pub const GROUPS: [&str; 25] = [
 
 /// Abilities used before a roll: with one of them, the dice waits for the
 /// player.
-pub const BEFORE_ROLL: [u16; 8] = [128, 129, 136, 142, 143, 595, 676, 873];
+pub const BEFORE_ROLL: [u16; 7] = [128, 129, 136, 142, 143, 595, 873];
 
 /// When an ability that was used works again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -88,7 +89,7 @@ fn limit_of(nerf: &str) -> Option<Limit> {
     }
 }
 
-/// Every ability; number n is at n - 1.
+/// Every ability; number n is at n - 1. The deleted ones have no name.
 pub fn all() -> &'static [Ability] {
     static ALL: OnceLock<Vec<Ability>> = OnceLock::new();
     ALL.get_or_init(|| {
@@ -112,6 +113,19 @@ pub fn all() -> &'static [Ability] {
             .map(parse)
             .collect()
     })
+}
+
+/// The numbers of the abilities there are, in order.
+pub fn numbers() -> impl Iterator<Item = u16> {
+    (1..)
+        .zip(all())
+        .filter(|(_, ability)| !ability.name.is_empty())
+        .map(|(number, _)| number)
+}
+
+/// true if there is an ability with this number.
+pub fn exists(number: u16) -> bool {
+    (1..=COUNT).contains(&usize::from(number)) && !get(number).name.is_empty()
 }
 
 /// An ability by its number, from 1 to [`COUNT`].

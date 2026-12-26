@@ -5,14 +5,27 @@ const HOME: Pawn = Pawn {
     progress: None,
     points: 0,
     has_key: false,
+    lapped: false,
+    behind: 0,
 };
 /// Steps to the goal on the test board.
 const GOAL: usize = 44;
+/// Steps of a full lap on it, which ends on the entry.
+const LAP: usize = 34;
 
 fn at(progress: usize) -> Pawn {
     Pawn {
         progress: Some(progress),
+        lapped: progress >= LAP,
         ..HOME
+    }
+}
+
+/// A pawn that is in its second lap or a later one.
+fn lapped(pawn: Pawn) -> Pawn {
+    Pawn {
+        lapped: true,
+        ..pawn
     }
 }
 
@@ -196,7 +209,7 @@ fn a_bonus_can_capture_and_earn_another() {
     act(&mut g, Action::Move(0));
     assert_eq!(g.pawns[1], [HOME; 4]);
     // 3 + 20 + 20, past the entry without a key: another lap.
-    assert_eq!(g.pawns[0][0], at(9));
+    assert_eq!(g.pawns[0][0], lapped(at(9)));
 }
 
 #[test]
@@ -317,14 +330,165 @@ fn a_carrier_forms_no_barrier_and_is_the_only_one_captured() {
 
 #[test]
 fn banking_builds_one_key_and_loses_the_rest() {
-    let mut g = game([with(1, 12), with(5, 3), HOME, HOME], [HOME; 4]);
+    let mut g = game([lapped(with(1, 12)), with(5, 3), HOME, HOME], [HOME; 4]);
     roll(&mut g, 4);
     act(&mut g, Action::Bank(0));
-    assert_eq!(g.pawns[0], [carrier(1), with(5, 3), HOME, HOME]);
+    assert_eq!(g.pawns[0], [lapped(carrier(1)), with(5, 3), HOME, HOME]);
     roll(&mut g, 1);
     // While there is a key, nobody banks.
     roll(&mut g, 1);
     assert_eq!(g.options(), [Action::Move(0), Action::Move(1)]);
+}
+
+#[test]
+fn only_a_full_lap_lets_a_pawn_build_the_key() {
+    // Just out of home, on the square where its hallway starts.
+    let mut g = game([with(0, 12), HOME, HOME, HOME], [HOME; 4]);
+    roll(&mut g, 4);
+    act(&mut g, Action::Bank(0));
+    assert_eq!(g.pawns[0][0], with(0, 14));
+    roll(&mut g, 1);
+    // No more points fit, so the roll can only move it.
+    roll(&mut g, 4);
+    assert_eq!(g.pawns[0][0], with(4, 14));
+    let mut g = game([with(1, 14), with(1, 3), HOME, HOME], [HOME; 4]);
+    assert_eq!(g.gifts(), [Action::Give { from: 0, to: 1 }]);
+    act(&mut g, Action::Give { from: 0, to: 1 });
+    assert_eq!(g.pawns[0][1], with(1, 14));
+
+    // One step short of the lap, and then on the same square after it.
+    let mut g = game([with(33, 14), HOME, HOME, HOME], [HOME; 4]);
+    roll(&mut g, 1);
+    assert_eq!(g.pawns[0][0], with(34, 14));
+    roll(&mut g, 1);
+    roll(&mut g, 1);
+    act(&mut g, Action::Bank(0));
+    assert_eq!(g.pawns[0][0], carrier(34));
+}
+
+#[test]
+fn a_lap_counts_until_the_pawn_goes_home() {
+    let mut g = game([with(33, 12), HOME, HOME, HOME], [HOME; 4]);
+    roll(&mut g, 3);
+    act(&mut g, Action::Move(0));
+    assert_eq!(g.pawns[0][0], lapped(with(2, 12)));
+    roll(&mut g, 1);
+    roll(&mut g, 3);
+    act(&mut g, Action::Bank(0));
+    assert_eq!(g.pawns[0][0], lapped(carrier(2)));
+    // At home it starts again.
+    g.send_home((0, 0));
+    assert_eq!(g.pawns[0][0], HOME);
+}
+
+#[test]
+fn going_back_past_the_start_is_not_a_lap() {
+    let who = (0, 0);
+    let hop = |g: &mut Match, steps: i64| {
+        g.hop((who, 0), who, steps, false).ok();
+    };
+    let mut g = game([with(1, 12), HOME, HOME, HOME], [HOME; 4]);
+    hop(&mut g, -3);
+    assert_eq!(g.pawn(who).progress, Some(32));
+    assert!(!g.has_lapped(who));
+    // On its start again, and past it.
+    hop(&mut g, 2);
+    assert_eq!(g.pawn(who).progress, Some(34));
+    assert!(!g.has_lapped(who) && g.waits_for_lap(who));
+    hop(&mut g, 1);
+    assert_eq!(g.pawn(who), with(1, 12));
+    // Now a whole lap.
+    hop(&mut g, 32);
+    assert!(!g.has_lapped(who));
+    hop(&mut g, 1);
+    assert!(g.has_lapped(who));
+    // Once done, going back does not undo it.
+    hop(&mut g, -3);
+    assert!(g.has_lapped(who));
+}
+
+#[test]
+fn going_back_past_the_start_does_not_open_the_hallway() {
+    let who = (0, 0);
+    let mut g = game([carrier(1), at(5), HOME, HOME], [HOME; 4]);
+    g.hop((who, 0), who, -3, false).ok();
+    assert_eq!(g.pawn(who).progress, Some(32));
+    // Past its entry with the key, it starts its lap.
+    roll(&mut g, 4);
+    assert_eq!(g.destination(0), Some(2));
+    act(&mut g, Action::Move(0));
+    assert_eq!(g.pawn(who), carrier(2));
+    // After the lap it goes in.
+    let mut g = game([carrier(32), at(5), HOME, HOME], [HOME; 4]);
+    roll(&mut g, 4);
+    assert_eq!(g.destination(0), Some(36));
+    // And one that has done it can go back and in again.
+    let mut g = game([lapped(carrier(1)), at(5), HOME, HOME], [HOME; 4]);
+    g.hop((who, 0), who, -3, false).ok();
+    roll(&mut g, 4);
+    assert_eq!(g.destination(0), Some(36));
+}
+
+#[test]
+fn abilities_that_enter_the_hallway_need_the_lap_too() {
+    // Swing Gate and Side Gate, one square past the entry.
+    for id in [661, 656] {
+        for (pawn, enters) in [(carrier(1), false), (lapped(carrier(1)), true)] {
+            let mut g = game([pawn, at(5), HOME, HOME], [HOME; 4]);
+            g.set_kit((0, 0), vec![id]);
+            let inside = g.plans((0, 0), 3, false).iter().any(|p| p.to > LAP);
+            assert_eq!(inside, enters, "ability {id}");
+        }
+    }
+    // Side Gate needs all of it, even on the last square before the entry.
+    for (pawn, enters) in [(carrier(33), false), (lapped(carrier(33)), true)] {
+        let mut g = game([pawn, at(5), HOME, HOME], [HOME; 4]);
+        g.set_kit((0, 0), vec![656]);
+        // A 1 takes it to the entry, or straight in.
+        let inside = g.plans((0, 0), 1, false).iter().any(|p| p.to > LAP);
+        assert_eq!(inside, enters);
+    }
+    // Doorstep Entry: just out of home, on the entry.
+    let mut g = game([at(0), carrier(0), HOME, HOME], [HOME; 4]);
+    g.set_kit((0, 0), vec![638]);
+    act(&mut g, Action::Give { from: 1, to: 0 });
+    assert_eq!(g.pawns[0][0], carrier(0));
+}
+
+#[test]
+fn a_jump_or_swap_back_past_the_start_is_not_a_lap() {
+    let who = (0, 0);
+    let mut g = game([at(2), at(31), HOME, HOME], [HOME; 4]);
+    g.swap_places(who, 0, who, (0, 1)).ok();
+    assert_eq!(g.pawn(who).progress, Some(31));
+    g.hop((who, 0), who, 3, false).ok();
+    assert_eq!(g.pawn(who).progress, Some(34));
+    assert!(!g.has_lapped(who));
+    // Back to where it was before.
+    let mut g = game([at(2), HOME, HOME, HOME], [HOME; 4]);
+    g.hop((who, 0), who, -4, false).ok();
+    assert_eq!(g.pawn(who).behind, 1);
+    g.jump_to(who, 2, false).ok();
+    assert_eq!(g.pawn(who), at(2));
+    // Sent to its start, it has one lap to do and not two.
+    g.hop((who, 0), who, -4, false).ok();
+    g.jump_to(who, 0, false).ok();
+    assert_eq!(g.pawn(who), at(0));
+}
+
+#[test]
+fn deleted_abilities_cannot_be_picked() {
+    let config = BoardConfig {
+        player_count: 2,
+        ..BoardConfig::default()
+    };
+    let mut g = Match::with_draft(Board::build(&config).unwrap());
+    for id in [479, 507, 636, 637, 644, 673, 674, 676, 678, 679, 692] {
+        assert!(!catalog::exists(id));
+        assert!(!g.unpicked().contains(&id));
+        g.pick_ability(0, id, &mut no_duel);
+        assert!(g.kit((0, 0)).is_empty());
+    }
 }
 
 #[test]
@@ -362,9 +526,9 @@ fn donating_is_free_and_any_time_in_the_turn() {
 #[test]
 fn donated_points_make_a_key_but_never_a_second_one() {
     let give = Action::Give { from: 0, to: 1 };
-    let mut g = game([with(1, 9), with(1, 9), HOME, HOME], [HOME; 4]);
+    let mut g = game([with(1, 9), lapped(with(1, 9)), HOME, HOME], [HOME; 4]);
     act(&mut g, give);
-    assert_eq!(g.pawns[0], [at(1), carrier(1), HOME, HOME]);
+    assert_eq!(g.pawns[0], [at(1), lapped(carrier(1)), HOME, HOME]);
 
     let mut g = game([with(1, 9), with(1, 9), carrier(5), HOME], [HOME; 4]);
     assert_eq!(g.gifts(), []);

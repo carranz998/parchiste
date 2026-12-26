@@ -476,7 +476,7 @@
 14|Blink|As the carrier, it may jump to an ally's cell within 12 cells instead of moving.|Once per key.
 14|Avenger|When your carrier is captured by a foe within 6 cells of it, it captures that foe at once.|
 14|Burdened|While it is the carrier, only a roll of 5 or 6 can capture it.|It moves 1 cell less while it is the carrier.
-14|Thief|When a foe carrier shares its safe square, it can steal the key: your team now holds it, and it is the carrier.|Once per game; it costs a 6, and only while your team has no key.
+
 14|Crown|While it is the carrier, its captures give a move of 30.|
 14|Key Shuffle|Swap places with your carrier, wherever both are on the main track. The key stays with the carrier.|Once per game.
 14|Breakaway|While it is the carrier and no foe is within 6 cells behind it, it moves 2 extra cells.|A boosted move can't capture.
@@ -504,7 +504,7 @@
 15|Blast|When the key it carries is destroyed, lone foes within 3 cells of it move 3 cells back.|
 15|Lucky Key|When the key it carries would be destroyed, roll a die: on a 6, the key jumps to an ally of your choice instead.|
 15|Sturdy Key|If your carrier is sent home by three 6s, the key isn't destroyed: it jumps to an ally of your choice.|
-15|Grace Period|If your key is destroyed, it may still enter the hallway until the end of your next turn.|
+
 15|Bright Side|When your key is destroyed while your team has fewer pawns home than every foe team, you get an extra roll on your next turn.|
 15|Clutch Save|When your key would be destroyed, you may pay 5 points from any of your pawns to save it.|Once per game.
 16|Free Toss|As the carrier, it may pass the key 1 cell without spending a roll.|Once per turn.
@@ -633,15 +633,15 @@
 19|Body Block|Instead of dueling a pass, it may go home to stop it: the key goes back to the thrower.|
 19|Backup|When an ally within 3 cells duels a pass, it may duel it too.|
 19|Smoke|Foes can't pass the key from within 3 cells of it.|
-20|Tailgate|When your carrier enters the hallway, it may follow it in if it is on the carrier's cell or up to 2 cells behind it.|
-20|Skeleton Key|It may enter your hallway without the key by giving up 10 of its points.|
+
+
 20|Doorstep Entry|When it becomes the carrier on your hallway entrance, it enters the hallway at once.|
 20|Gatecrasher|While it stands on a foe's hallway entrance, that team's carrier can't enter. Safe squares don't protect it there.|
 20|Gate Warden|When a foe carrier enters its hallway within 6 cells ahead of it, you duel that foe. If you roll higher, the key is destroyed and the pawn stays outside.|Once against each foe team.
 20|Lap Runner|When it passes your hallway entrance without the key, it gets 2 points.|Only while your team has no key.
 20|Doorstep Bounce|When it reaches your hallway entrance without the key, it may move backward for the rest of its move.|It can't capture this way.
 20|Catcher|While it is on your hallway entrance, your carrier may hand it the key from up to 6 cells away.|
-20|Spare Key|When it enters the hallway with the key, roll a die. On a 5 or 6, the key isn't spent and goes to an ally within 6 cells.|
+
 20|Change Purse|When your carrier enters the hallway, it gets 3 points.|
 20|Fast Track|When it enters the hallway, it moves up to 3 cells inside at once.|Not into home.
 20|Rebate|When it enters the hallway with the key, your team's next key needs only 12 points.|
@@ -653,7 +653,7 @@
 20|Guard Change|When your carrier enters the hallway, one of your pawns at home comes out.|
 20|Encore Entry|When your carrier enters the hallway, you roll again.|
 20|Threshold|Your carrier can't be captured on your hallway entrance.|
-20|Side Gate|As the carrier, it may enter your hallway from either cell next to your hallway entrance.|
+20|Side Gate|As the carrier, it may enter your hallway from either cell next to your hallway entrance.|It must have done a full lap.
 20|First in Line|When your team forms a key while it stands within 2 cells of your hallway entrance, it may take the key at once.|
 20|Doorman Swap|While it stands on your hallway entrance, your carrier within 6 cells may swap places with it.|Once per key.
 20|Clear the Door|It can capture a foe pawn standing on your hallway entrance, even on a safe square.|
@@ -670,13 +670,13 @@
 20|Detour Sign|A foe carrier that moves past it can't enter its hallway on that move.|
 20|Beeline|A 1 used to move it takes it to your hallway entrance, if that is within 6 cells ahead.|Not past a barrier.
 20|Last Will|When it enters the hallway, its partial points go to an ally of your choice instead of being lost.|
-20|Pathfinder|When it reaches home, the next ally to reach your hallway entrance may enter even with the gate closed.|Only until the end of your next turn.
-20|Lockpick|It can enter your hallway while the gate is closed.|Only with a 6.
+
+
 20|Door Jam|When a foe team builds a key, that team's gate stays closed until the end of its next turn.|
-20|Master Key|Your gate opens until the end of your turn, without a key.|Once per game.
+
 20|Doorman|When it enters your hallway, another of your pawns may move 3 cells.|That move can't capture.
-20|Keyless Entry|It can enter your hallway with the gate closed once two of your pawns are in the hallway or home.|It must first stop exactly on your hallway entrance.
-20|Security|While it is within 6 cells of a foe's hallway entrance, foe abilities can't let that foe's pawns enter without a key.|
+
+
 20|Lockout|Close a foe's gate until the end of that team's next turn.|Once per game.
 20|Victory March|When it enters your hallway, each foe pawn holding partial points loses 1.|
 20|Express Lane|When it enters your hallway, it may go straight home.|Only if it enters with a 6.
@@ -689,7 +689,7 @@
 21|Last Step|When it ends your turn on the last hallway cell, it reaches home at the start of your next turn.|
 21|Pull Up|When it reaches home, one ally in your hallway may move up to 3 cells.|Not into home.
 21|Hallway Split|A roll used in your hallway may be split between it and another of your pawns in the hallway.|
-21|Turnaround|It may step out onto your hallway entrance, hand a new key to an ally on that cell, then go back to its hallway cell.|Once per game; only while your team has no key.
+
 21|Slow Walk|In your hallway, it may move fewer cells than the roll.|
 21|Lead Out|When it reaches home, the next ally to enter your hallway moves up to 3 cells inside at once.|Not into home.
 21|Final Stretch|In your hallway, a 1 or 2 used to move it counts as 3.|

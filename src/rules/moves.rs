@@ -39,8 +39,6 @@ pub(super) struct Way {
     pub main: bool,
     /// Barriers do not stop it.
     pub through: bool,
-    /// The gate is open for it.
-    pub open: bool,
     /// It stops before a barrier, or at the goal, with steps left.
     pub short: bool,
     pub used: Vec<(Who, u16)>,
@@ -56,7 +54,6 @@ impl Way {
             capture,
             main: false,
             through: false,
-            open: false,
             short: false,
             used: Vec::new(),
         }
@@ -389,7 +386,7 @@ impl Match {
                 .on(639)
                 .iter()
                 .any(|&w| w.0 != who.0 && self.cell(w) == Some(self.gate(who.0)));
-        self.under(Kind::Open, who) || (self.has_key(who) && (!shut || self.is_proof(who)))
+        self.has_key(who) && (!shut || self.is_proof(who))
     }
 
     fn step_back(&self, progress: usize) -> usize {
@@ -401,7 +398,7 @@ impl Match {
     pub(super) fn route(&self, who: Who, steps: i64, way: Way) -> Option<Plan> {
         let from = self.pawn(who).progress?;
         let (entry, trip) = (self.board.entry_steps(), self.board.trip_length());
-        let mut open = way.open || self.gate_open(who);
+        let mut open = self.gate_open(who);
         let glide = self.has(who, 66) || self.is_proof(who);
         let mut left = steps;
         // More laps find the same squares again.
@@ -437,6 +434,8 @@ impl Match {
             let next = if way.back || turned {
                 Some(self.step_back(at))
             } else {
+                // Nor does it go in before a full lap.
+                let open = open && (at != entry || self.laps_after(who, None, &plan.path).0);
                 if at == entry && !open && !plan.path.is_empty() {
                     let mut gatebound = self.on(235);
                     gatebound.retain(|w| w.0 == who.0);
@@ -658,7 +657,6 @@ impl Match {
             capture,
             main: true,
             through: false,
-            open: false,
             short: false,
             used,
         };
@@ -957,7 +955,7 @@ impl Match {
             (plan.to <= trip).then_some(plan)
         };
         if key && self.gate_open(who) {
-            if has(661) {
+            if has(661) && self.has_lapped(who) {
                 let back = self.dist(gate, cell);
                 let steps = steps as usize;
                 if back > 0 && steps > back {
@@ -973,41 +971,11 @@ impl Match {
                     add(plan, 661, who);
                 }
             }
-            if has(656) && self.gap(cell, gate) == 1 {
+            if has(656) && self.gap(cell, gate) == 1 && self.has_lapped(who) {
                 add(inside(steps as usize, 0), 656, who);
             }
         }
         if !self.gate_open(who) {
-            let deep = self
-                .of(who.0)
-                .filter(|&p| self.inside(p) || self.at_goal(p))
-                .count();
-            // Foes near their gate keep it shut to those without a key.
-            let guarded = self
-                .on(679)
-                .iter()
-                .any(|&w| w.0 != who.0 && self.near_cell(w, gate, 6));
-            let shut = guarded || self.under(Kind::Shut, who);
-            let enter = Way {
-                open: true,
-                ..way.clone()
-            };
-            let mut keys = vec![
-                (637, who, self.points(who) >= 10),
-                (674, who, value == AGAIN_ROLL),
-                (678, who, deep >= 2 && from == entry),
-                (507, who, self.var(who, 507) >= i64::from(self.turns[who.0])),
-            ];
-            for w in team(673) {
-                let open = self.var(w, 673) >= i64::from(self.turns[who.0]);
-                keys.push((673, w, open));
-            }
-            for (id, w, when) in keys {
-                if when && !shut && self.own(w, id) {
-                    let plan = self.route(who, steps, enter.clone());
-                    add(plan.filter(|p| p.to > entry), id, w);
-                }
-            }
             // It turns round at the gate.
             let to_gate = entry.saturating_sub(from);
             if has(642) && to_gate > 0 && (to_gate as i64) < steps {
@@ -1074,7 +1042,6 @@ impl Match {
             capture: !quiet,
             main: true,
             through: false,
-            open: false,
             short: false,
             used: by,
         };
@@ -1105,7 +1072,6 @@ impl Match {
             .flatten();
         // What it costs.
         match plan.by {
-            637 => self.pay(who, 10),
             766 => self.pay(who, 3),
             320 => {
                 self.pay(who, 2);

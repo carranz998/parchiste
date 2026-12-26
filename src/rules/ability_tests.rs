@@ -55,6 +55,8 @@ fn scatter(g: &mut Match, luck: &mut Luck) {
             continue;
         }
         g.pawns[who.0][who.1].progress = Some(place);
+        // So that they can build the key; those that come out later cannot.
+        g.pawns[who.0][who.1].lapped = true;
     }
     for team in 0..g.pawns.len() {
         let on = g.team_on(team);
@@ -80,6 +82,10 @@ fn check(g: &Match, what: &str) {
     for who in g.all_pawns() {
         let p = g.pawn(who);
         let kits = || format!("{what}: {who:?} {:?}", g.kits);
+        assert!(
+            p.behind == 0 || p.progress.is_some_and(|at| at <= g.board.entry_steps()),
+            "{what}: {who:?} is in its hallway without a lap"
+        );
         assert!(
             !(p.has_key || p.points > 0)
                 || g.cell(who).is_some()
@@ -189,7 +195,7 @@ fn play(shard: u64, games: usize, actions: usize) -> BTreeSet<u16> {
         let mut g = Match::new(boards[players - 2].clone());
         for who in g.all_pawns().collect::<Vec<_>>() {
             if deck.is_empty() {
-                deck = (1..=catalog::COUNT as u16).collect();
+                deck = catalog::numbers().collect();
                 for i in (1..deck.len()).rev() {
                     deck.swap(i, luck.below(i + 1));
                 }
@@ -286,6 +292,10 @@ fn crowd(g: &mut Match, luck: &mut Luck) {
             let place = (g.pawns[team][a].progress, g.pawns[team][b].progress);
             (g.pawns[team][a].progress, g.pawns[team][b].progress) = (place.1, place.0);
         }
+    }
+    // So that they can build the key; those that come out later cannot.
+    for pawn in g.pawns.iter_mut().flatten() {
+        pawn.lapped = pawn.progress.is_some();
     }
 }
 
@@ -438,6 +448,8 @@ fn set(teams: [Setup; 2]) -> Match {
                 progress: (at != HOME).then_some(at),
                 points,
                 has_key,
+                lapped: at != HOME,
+                behind: 0,
             };
             g.set_kit((team, i), kit.to_vec());
         }
@@ -852,6 +864,8 @@ fn rich_escort_protects_the_carrier_on_its_square() {
             progress: Some(across(to)),
             points: 0,
             has_key: true,
+            lapped: true,
+            behind: 0,
         };
         g.pawns[1][1].progress = Some(across(to));
         g.pawns[1][1].points = points;
@@ -931,11 +945,15 @@ fn ransom_saves_the_carrier_for_four_points() {
         progress: Some(across(to)),
         points: 0,
         has_key: true,
+        lapped: true,
+        behind: 0,
     };
     g.pawns[1][1] = Pawn {
         progress: Some(across(to)),
         points: 6,
         has_key: false,
+        lapped: true,
+        behind: 0,
     };
     g.roll(3, &mut never);
     g.act(Action::Move(0), &mut never);
@@ -976,27 +994,6 @@ fn passes_far_from_home_and_after_a_goal() {
     assert_eq!(g.stage, Stage::Roll);
     g.roll(4, &mut never);
     assert!(passes(&mut g, &[]));
-}
-
-#[test]
-fn security_shuts_the_gate_to_those_without_a_key() {
-    let (entry, gate) = (board(2).entry_steps(), Match::new(board(2)).gate(0));
-    for guard in [false, true] {
-        let kit: &[u16] = if guard { &[679] } else { &[] };
-        let g = Match::new(board(2));
-        let near = g.dist(g.start(1), g.shift(gate, 3));
-        let mut g = set([
-            [(entry - 1, 12, false, &[637]), NOBODY, NOBODY, NOBODY],
-            [(near, 0, false, kit), NOBODY, NOBODY, NOBODY],
-        ]);
-        g.roll(3, &mut never);
-        let enter = Action::Step {
-            pawn: 0,
-            ability: 637,
-            to: entry + 2,
-        };
-        assert_eq!(g.options().contains(&enter), !guard);
-    }
 }
 
 // The draft.
@@ -1124,8 +1121,8 @@ fn the_comparison_sees_no_difference_where_there_is_none() {
 
 /// Those with a test of their own, as few games get to them.
 const RARE: &[u16] = &[
-    335, 387, 620, 679, 717, 755, 768, 815, 821, 833, 888, 930, 1001, 286, 586, 594, 605, 618, 723,
-    733, 246, 258, 275, 317, 819, 828, 915, 917, 998, 721, 750,
+    335, 387, 620, 717, 755, 768, 815, 821, 833, 888, 930, 1001, 286, 586, 594, 605, 618, 723, 733,
+    246, 258, 275, 317, 819, 828, 915, 917, 998, 721, 750,
 ];
 
 /// A game where each ability that seldom matters does, so as not to look for it.
@@ -1135,7 +1132,7 @@ const FOUND: &[(u16, usize)] = &include!("found.in");
 const TRIALS: usize = 200;
 
 fn all_matter(shard: usize, shards: usize) {
-    let ids = (1..=catalog::COUNT as u16).filter(|&id| usize::from(id) % shards == shard);
+    let ids = catalog::numbers().filter(|&id| usize::from(id) % shards == shard);
     let mut dead = Vec::new();
     for id in ids.filter(|id| !ELSEWHERE.contains(id) && !RARE.contains(id)) {
         let found = FOUND.iter().filter(|f| f.0 == id).map(|f| f.1);
@@ -1159,7 +1156,7 @@ fn find_games() {
                 if usize::from(id) > catalog::COUNT {
                     break;
                 }
-                if ELSEWHERE.contains(&id) || RARE.contains(&id) {
+                if !catalog::exists(id) || ELSEWHERE.contains(&id) || RARE.contains(&id) {
                     continue;
                 }
                 match matters_in(id, 0..4_000) {

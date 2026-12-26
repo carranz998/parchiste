@@ -69,10 +69,9 @@ impl Match {
     /// Picks an ability for a pawn of the player whose pick it is, or bans it.
     /// Does nothing if it is taken or the pawn already has one.
     pub fn pick_ability(&mut self, pawn: usize, ability: u16, die: Die) {
-        let known = (1..=catalog::COUNT).contains(&usize::from(ability));
         let spare = self.is_spare_pick();
         if self.stage != Stage::Draft
-            || !known
+            || !catalog::exists(ability)
             || self.draft.is_taken(ability)
             || pawn >= self.pawn_count()
         {
@@ -190,7 +189,7 @@ impl Match {
 
     /// Every ability nobody picked, banned or has.
     pub(super) fn unpicked(&self) -> Vec<u16> {
-        (1..=catalog::COUNT as u16)
+        catalog::numbers()
             .filter(|id| !self.draft.is_taken(*id))
             .collect()
     }

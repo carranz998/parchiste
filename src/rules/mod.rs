@@ -3,7 +3,8 @@
 //!
 //! A pawn enters its hallway only while it carries its team's key, and each key
 //! opens it once. A team builds a key by banking [`KEY_POINTS`] points of dice
-//! on a pawn. So a roll buys one action: a move, a bank or a pass of the key.
+//! on a pawn that has done a full lap. So a roll buys one action: a move, a bank
+//! or a pass of the key.
 //!
 //! Every pawn can also have an ability, drafted before the first turn. Each
 //! changes one rule, so their code is where that rule is: [`moves`] for the
@@ -77,6 +78,12 @@ pub struct Pawn {
     pub points: u32,
     /// true for the carrier. A team has at most one, but for one ability.
     pub has_key: bool,
+    /// true once it has done a full lap since it came out: see
+    /// [`Match::has_lapped`].
+    pub lapped: bool,
+    /// Times it went back past its start before its first lap: the squares up to
+    /// its start again are not a lap.
+    pub behind: u32,
 }
 
 /// Every pawn, by player. All have the same number, [`Match::pawn_count`].
@@ -186,8 +193,6 @@ enum Kind {
     Prey,
     /// Its team's gate is shut.
     Shut,
-    /// Its team's gate is open.
-    Open,
     /// It cannot use its ability.
     Mute,
     /// It goes through barriers.
@@ -785,9 +790,14 @@ impl Match {
     /// Changes a pawn's place and records it. Going home, it loses all it has.
     fn put(&mut self, who: Who, to: Option<usize>, path: &[usize]) {
         let before = self.pawns.clone();
+        let (lapped, behind) = self.laps_after(who, to, path);
         let moved = &mut self.pawns[who.0][who.1];
         match to {
-            Some(_) => moved.progress = to,
+            Some(_) => {
+                moved.progress = to;
+                moved.lapped = lapped;
+                moved.behind = behind;
+            }
             None => *moved = Pawn::default(),
         }
         if before[who.0][who.1].progress == to {

@@ -476,7 +476,7 @@ send-home on-captured main-track carrier foe unlimited aggressive defensive
 move jump activated main-track carrier self ally nearby once-per-key mobility
 capture on-captured main-track foe nearby unlimited aggressive support
 protect passive main-track carrier self unlimited defensive
-transfer-key activated safe-square no-key foe-carrier same-cell once-per-game costs-roll aggressive disruption
+
 bonus-move on-capture main-track carrier self unlimited aggressive
 swap-places activated main-track self own-carrier anywhere once-per-game defensive support
 move passive main-track carrier self unlimited cannot-capture mobility
@@ -504,7 +504,7 @@ transfer-key save-key on-key-lost main-track self anywhere once-per-game defensi
 push-pull on-key-lost main-track carrier foe nearby unlimited defensive control
 transfer-key save-key on-key-lost main-track carrier ally anywhere unlimited defensive gamble
 transfer-key save-key on-roll on-key-lost main-track ally anywhere unlimited defensive support
-enter-hallway save-key on-key-lost main-track self unlimited comeback
+
 extra-roll on-key-lost main-track behind whole-team unlimited comeback
 save-key on-key-lost main-track ally whole-team once-per-game costs-points defensive support
 pass-boost on-pass main-track carrier self ally adjacent once-per-turn support
@@ -633,15 +633,15 @@ restrict-foe on-pass on-duel main-track foe nearby unlimited disruption
 restrict-foe cancel on-pass main-track self foe unlimited disruption
 force-duel on-pass on-duel main-track ally nearby unlimited support disruption
 restrict-foe passive on-pass main-track foe-carrier nearby unlimited control disruption
-enter-hallway on-enter-hallway main-track self nearby unlimited mobility
-enter-hallway activated hallway-entrance loaded self unlimited costs-points economy mobility
+
+
 enter-hallway on-key-forged hallway-entrance carrier self unlimited mobility
 block restrict-foe passive hallway-entrance foe-carrier unlimited control disruption
 destroy-key force-duel restrict-foe on-foe-move main-track foe-carrier nearby once-per-game disruption
 gain-points on-move hallway-entrance no-key self unlimited economy
 move move-backward on-move hallway-entrance self unlimited cannot-capture mobility
 transfer-key on-hand-over hallway-entrance self own-carrier nearby unlimited support
-transfer-key save-key on-enter-hallway main-track carrier ally nearby unlimited support gamble
+
 gain-points on-enter-hallway main-track self unlimited economy
 move on-enter-hallway main-track carrier self unlimited mobility
 key-cost on-enter-hallway main-track carrier whole-team unlimited economy
@@ -670,13 +670,13 @@ move jump on-enter-hallway main-track self anywhere unlimited cannot-capture mob
 block restrict-foe on-foe-move main-track foe-carrier unlimited control disruption
 move jump on-roll on-move main-track self nearby unlimited mobility
 keep-points transfer-points on-enter-hallway main-track loaded ally anywhere unlimited support economy
-enter-hallway on-reach-home finished ally unlimited support mobility
-enter-hallway on-roll main-track self unlimited mobility
+
+
 block restrict-foe on-key-forged main-track foe-carrier unlimited control disruption
-enter-hallway activated main-track whole-team anywhere once-per-game support mobility
+
 move on-enter-hallway main-track ally unlimited cannot-capture support mobility
-enter-hallway passive hallway-entrance self unlimited mobility
-restrict-foe cancel passive on-foe-ability main-track foe nearby unlimited control disruption
+
+
 block restrict-foe activated main-track foe anywhere once-per-game control disruption
 drain-points on-enter-hallway main-track foe anywhere unlimited disruption
 reach-home on-roll on-enter-hallway main-track self unlimited mobility
@@ -689,7 +689,7 @@ reach-home on-roll on-move hallway self unlimited mobility
 reach-home turn-start turn-end hallway self unlimited mobility
 move on-reach-home finished ally unlimited support mobility
 move modify-roll on-move hallway self ally unlimited support mobility
-transfer-key activated hallway no-key ally same-cell once-per-game support economy
+
 move on-move hallway self unlimited mobility
 move on-reach-home finished ally unlimited support mobility
 move modify-roll on-move hallway self unlimited mobility

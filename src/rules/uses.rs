@@ -7,9 +7,9 @@ use super::*;
 /// Abilities that take the roll, or change it.
 const WITH_ROLL: &[u16] = &[
     0, 25, 26, 42, 47, 48, 51, 55, 81, 91, 92, 99, 100, 101, 102, 103, 104, 105, 108, 116, 132,
-    137, 164, 184, 202, 203, 205, 209, 210, 216, 236, 305, 315, 362, 365, 414, 421, 476, 479, 512,
-    520, 521, 534, 536, 691, 706, 764, 802, 846, 854, 893, 899, 931, 932, 933, 934, 935, 936, 937,
-    938, 939, 940, 941, 942, 945, 946, 947, 948, 949, 950, 951,
+    137, 164, 184, 202, 203, 205, 209, 210, 216, 236, 305, 315, 362, 365, 414, 421, 476, 512, 520,
+    521, 534, 536, 691, 706, 764, 802, 846, 854, 893, 899, 931, 932, 933, 934, 935, 936, 937, 938,
+    939, 940, 941, 942, 945, 946, 947, 948, 949, 950, 951,
 ];
 /// The one more that does not fit above, by its number.
 const CATAPULT: u16 = 952;
@@ -21,8 +21,8 @@ const WITH_BONUS: &[u16] = &[202, 203, 205, 209, 210, 216, 236];
 const FREE: &[u16] = &[
     62, 68, 78, 83, 128, 129, 136, 139, 142, 143, 144, 145, 147, 197, 198, 199, 292, 293, 297, 301,
     311, 323, 334, 339, 380, 397, 400, 402, 430, 441, 445, 450, 451, 463, 481, 510, 511, 519, 527,
-    438, 658, 595, 676, 680, 692, 722, 765, 767, 769, 771, 772, 773, 774, 775, 776, 777, 779, 780,
-    784, 785, 786, 788, 823, 824, 873, 876, 921, 925, 928, 943, 944, 975, 978, 979,
+    438, 658, 595, 680, 722, 765, 767, 769, 771, 772, 773, 774, 775, 776, 777, 779, 780, 784, 785,
+    786, 788, 823, 824, 873, 876, 921, 925, 928, 943, 944, 975, 978, 979,
 ];
 const FREE_META: &[u16] = &[982, 983, 984, 985, 988, 992, 994, 1000, 1003, 1007, 216];
 /// Kept rolls, used later for free.
@@ -113,7 +113,7 @@ impl Match {
             83 | 198 | 769 => lone(foes(3)),
             103 | 197 | 205 | 784 | 893 | 899 | 81 | 776 | 184 | 846 => lone_or_mate(self, who, id),
             102 | 802 => foes(6),
-            479 | 985 => foes(0),
+            985 => foes(0),
             47 | 305 | 421 => self.allies(who),
             116 | 451 | 430 | 984 | 979 | 992 => self.allies(who),
             463 => allies(3),
@@ -159,7 +159,6 @@ impl Match {
                     421 => ahead > 0 && self.gap_of(who, p) <= v && self.can_donate(who, p),
                     451 => !self.has_key(p) && !self.team_key(p.0),
                     476 => !self.with(p, who) && self.is_lone(p),
-                    479 => self.has_key(p),
                     511 => self.points(p) >= 3,
                     774 => !self.with(p, who),
                     775 => self.in_barrier(p) && !self.is_fortified(p),
@@ -212,14 +211,6 @@ impl Match {
             691 => {
                 let inside = self.of(team).filter(|&p| self.inside(p)).count();
                 return self.inside(who) && inside >= 2 && value >= 2;
-            }
-            692 => {
-                let gate = self.gate(team);
-                let ally = self
-                    .team_on(team)
-                    .iter()
-                    .any(|&p| self.cell(p) == Some(gate));
-                return self.inside(who) && ally && !self.team_key(team);
             }
             706 => return self.inside(who) && self.var(who, 706) != i64::from(self.turns[team]),
             722 => {
@@ -280,10 +271,9 @@ impl Match {
                 when && !self.targets(who, id, value).is_empty()
             }
             81 | 305 => value == 1 && !key && !self.targets(who, id, value).is_empty(),
-            116 | 184 | 479 => {
+            116 | 184 => {
                 value == AGAIN_ROLL
                     && !(id != 184 && key)
-                    && !(id == 479 && self.team_key(team))
                     && !self.targets(who, id, value).is_empty()
             }
             202 => {
@@ -413,7 +403,6 @@ impl Match {
                     && carrier.is_some_and(|c| self.throw_from(c, who, 3).is_some())
             }
             527 => key && !self.allies(who).is_empty(),
-            676 => !key && !self.under(Kind::Open, who),
             765 => matches!(self.stage, Stage::Spend { .. } | Stage::End),
             767 => !self.under(Kind::Shield, who),
             772 => self
@@ -1015,26 +1004,6 @@ impl Match {
                     self.move_key(c, who)?;
                 }
             }
-            479 => {
-                if let Some(f) = self.pick(who, id, "steal whose key?", &targets, false)? {
-                    if self.hit(who, id, f)? {
-                        self.pawn_mut(f).has_key = false;
-                        self.key_gone(f.0);
-                        self.pawn_mut(who).points = 0;
-                        self.take_key(who)?;
-                    }
-                }
-            }
-            692 => {
-                let gate = self.gate(team);
-                let mut allies = self.team_on(team);
-                allies.retain(|&p| self.cell(p) == Some(gate));
-                if let Some(a) = self.pick(who, id, "who gets the key?", &allies, false)? {
-                    self.pawn_mut(a).points = 0;
-                    self.take_key(a)?;
-                }
-            }
-            676 => self.affect(Kind::Open, (team, TEAM), who, id, End::Now),
             510 => {
                 self.offer_throw(who, 1, id, None)?;
             }

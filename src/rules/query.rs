@@ -82,6 +82,42 @@ impl Match {
         self.pawn(who).progress == Some(self.board.trip_length())
     }
 
+    /// true if a pawn has done a full lap since it came out: only then can it
+    /// build the key.
+    pub fn has_lapped(&self, who: Who) -> bool {
+        let pawn = self.pawn(who);
+        pawn.lapped || (pawn.behind == 0 && pawn.progress.is_some_and(|p| p >= self.ring()))
+    }
+
+    /// What [`Pawn::lapped`] and [`Pawn::behind`] are after a pawn changes place.
+    /// It can go past the end of the lap and into the next one. A jump or a swap
+    /// goes the shortest way.
+    pub(super) fn laps_after(&self, who: Who, to: Option<usize>, path: &[usize]) -> (bool, u32) {
+        let (ring, entry) = (self.ring(), self.board.entry_steps());
+        let mut lapped = self.has_lapped(who);
+        let mut behind = self.pawn(who).behind;
+        let mut at = self.pawn(who).progress;
+        for next in path.iter().copied().chain(to) {
+            if let Some(from) = at.filter(|&from| from.max(next) <= entry) {
+                let walked = next.abs_diff(from);
+                if ring.abs_diff(walked) < walked {
+                    behind = if next > from {
+                        behind + 1
+                    } else {
+                        behind.saturating_sub(1)
+                    };
+                }
+                // Sent back to its start, not walking.
+                if next == 0 && from > 1 {
+                    behind = 0;
+                }
+            }
+            lapped |= behind == 0 && next >= ring;
+            at = Some(next);
+        }
+        (lapped, if lapped { 0 } else { behind })
+    }
+
     pub(super) fn inside(&self, who: Who) -> bool {
         let entry = self.board.entry_steps();
         self.pawn(who).progress.is_some_and(|p| p > entry) && !self.at_goal(who)
