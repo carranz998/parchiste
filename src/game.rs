@@ -115,6 +115,8 @@ pub struct DraftView {
     /// true if the picked ability can replace the one of a pawn, or be left
     /// with [`Game::skip_pick`].
     pub can_skip: bool,
+    /// true if [`Game::undo_pick`] can take back the last pick.
+    pub can_undo: bool,
     /// true once the match has started: the pick answers a question.
     pub in_match: bool,
 }
@@ -342,6 +344,15 @@ impl Game {
     pub fn skip_pick(&self) -> GameView {
         let mut state = self.state.lock().unwrap();
         state.skip_pick(&mut || roll_dice(self.dice_sides));
+        self.view_of(&mut state)
+    }
+
+    /// Takes back the last pick of the draft that a person made, and those of the
+    /// automatic players after it: see [`DraftView::can_undo`]. It can be done
+    /// again, up to the first pick, but not once the match has started.
+    pub fn undo_pick(&self) -> GameView {
+        let mut state = self.state.lock().unwrap();
+        state.undo_pick();
         self.view_of(&mut state)
     }
 
@@ -627,6 +638,7 @@ fn draft_of(state: &Match) -> Option<DraftView> {
                 .map(u32::from)
                 .collect(),
             can_skip: false,
+            can_undo: false,
             in_match: true,
         });
     }
@@ -658,6 +670,7 @@ fn draft_of(state: &Match) -> Option<DraftView> {
         },
         taken: state.draft.taken().map(u32::from).collect(),
         can_skip,
+        can_undo: state.can_undo_pick(),
         in_match: false,
     })
 }
@@ -1513,6 +1526,69 @@ mod tests {
     /// The same match, saved and resumed.
     fn reopened(game: &Game) -> Arc<Game> {
         Game::resume(game.save().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn picks_are_taken_back_one_by_one() {
+        // With an extra turn, a ban and a last pick among them.
+        let game = Game::with_abilities(two_players(), 6, vec![]).unwrap();
+        let mut views = vec![game.view()];
+        assert!(!views[0].draft.as_ref().unwrap().can_undo);
+        assert_eq!(game.undo_pick(), views[0]);
+        for id in [957, 40, 958, 41, 969, 43] {
+            let draft = game.view().draft.unwrap();
+            let empty = draft.pawns.iter().find(|p| p.ability.is_none());
+            views.push(game.pick_ability(empty.map_or(0, |p| p.index), id));
+        }
+        // Also in a resumed match.
+        let game = reopened(&game);
+        assert_eq!(Some(game.view()), views.pop());
+        while let Some(view) = views.pop() {
+            assert_eq!(game.undo_pick(), view);
+        }
+        assert!(!game.view().draft.unwrap().can_undo);
+    }
+
+    #[test]
+    fn an_extra_pick_and_leaving_it_are_taken_back() {
+        let ids = [973, 40, 41, 43, 44, 45, 46, 49];
+        let config = BoardConfig {
+            player_count: 2,
+            ..BoardConfig::default()
+        };
+        let game = Game::with_abilities(config, 6, vec![]).unwrap();
+        for id in ids {
+            let draft = game.view().draft.unwrap();
+            let pawn = draft.pawns.iter().find(|p| p.ability.is_none()).unwrap();
+            game.pick_ability(pawn.index, id);
+        }
+        assert!(game.view().draft.unwrap().can_skip);
+        let draft = game.undo_pick().draft.unwrap();
+        assert_eq!((draft.player, draft.can_skip), (2, false));
+        assert!(!draft.taken.contains(&49));
+        // The match starts with the last pick, which stays.
+        game.pick_ability(3, 49);
+        let started = game.skip_pick();
+        assert_eq!(started.draft, None);
+        assert_eq!(game.undo_pick(), started);
+    }
+
+    #[test]
+    fn taking_a_pick_back_skips_the_automatic_players() {
+        let config = BoardConfig {
+            player_count: 3,
+            ..BoardConfig::default()
+        };
+        let game = Game::with_abilities(config, 6, vec![1, 3]).unwrap();
+        let before = game.view();
+        // Player 1 has picked, but there is no pick of a person to take back.
+        assert!(!before.draft.as_ref().unwrap().can_undo);
+        let after = game.pick_ability(0, 40).draft;
+        // The automatic ones could have picked it, and then nothing happens.
+        if after != before.draft {
+            assert!(after.unwrap().can_undo);
+        }
+        assert_eq!(game.undo_pick(), before);
     }
 
     #[test]

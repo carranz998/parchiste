@@ -135,13 +135,18 @@ team after another, one ability at a time, until every pawn has one. An ability
 that someone picked is gone for everybody. On Android this is a screen of its
 own (`AbilityActivity`), with a search box and a button to pick at random; it
 opens again when an ability lets a player pick another during the match.
+"Undo last pick" takes back the last pick, ban or skip that a person made, with
+those of the automatic teams after it, and can be repeated up to the first one.
+The last pick of all starts the match, so it cannot be taken back. The desktop
+app has no such button.
 
 The search box looks for words in the texts and the tags, and "Tags" opens the
-list of tags to choose from, in ten groups: effect, trigger, location, pawn
-state, team state, target, range, limit, drawback and playstyle. An ability is
-shown if it fits the chosen tags of every group with any chosen. Each group says
-how its tags are combined: "Any" wants at least one of them (the default), "All"
-wants every one, and "None" leaves out the abilities with any of them.
+list of tags to choose from (on Android, over the whole screen), in ten groups:
+effect, trigger, location, pawn state, team state, target, range, limit,
+drawback and playstyle. An ability is shown if it fits the chosen tags of every
+group with any chosen. Each group says how its tags are combined: "Any" wants at
+least one of them (the default), "All" wants every one, and "None" leaves out
+the abilities with any of them.
 The tags are in `src/rules/tags.txt`, one line per ability in the order of
 `abilities.txt`, and `src/rules/tags.rs` lists them all and does the search for
 both apps.

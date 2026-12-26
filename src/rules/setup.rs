@@ -15,6 +15,10 @@ pub struct Draft {
     banning: bool,
     /// Players who picked an extra one, to keep the best four.
     spare: Vec<usize>,
+    /// The draft and the abilities of every pawn before each pick that a person
+    /// made, to go back to. Matches saved before there was one do not have it.
+    #[serde(default)]
+    history: Vec<(Draft, Vec<Vec<Vec<u16>>>)>,
 }
 
 impl Draft {
@@ -76,6 +80,7 @@ impl Match {
         }
         let player = self.draft.player();
         if self.draft.banning {
+            self.keep_draft();
             self.draft.taken.insert(ability);
             self.draft.banning = false;
             return self.end_draft(die);
@@ -83,6 +88,7 @@ impl Match {
         if !self.kits[player][pawn].is_empty() && !spare {
             return;
         }
+        self.keep_draft();
         self.draft.taken.insert(ability);
         self.set_kit((player, pawn), vec![ability]);
         self.draft.queue.remove(0);
@@ -112,8 +118,39 @@ impl Match {
     /// Leaves an extra pick.
     pub fn skip_pick(&mut self, die: Die) {
         if self.is_spare_pick() {
+            self.keep_draft();
             self.draft.queue.remove(0);
             self.end_draft(die);
+        }
+    }
+
+    /// Keeps the draft as it is, if a person is about to pick.
+    fn keep_draft(&mut self) {
+        if !self.is_automatic(self.draft.player()) {
+            let history = std::mem::take(&mut self.draft.history);
+            let before = (self.draft.clone(), self.kits.clone());
+            self.draft.history = history;
+            self.draft.history.push(before);
+        }
+    }
+
+    /// true if there is a pick to take back. The one that ends the draft cannot
+    /// be: the match has started.
+    pub fn can_undo_pick(&self) -> bool {
+        self.stage == Stage::Draft && !self.draft.history.is_empty()
+    }
+
+    /// Takes back the last pick, ban or skip that a person made, and what the
+    /// automatic players picked after it. It is that person's pick again.
+    pub fn undo_pick(&mut self) {
+        if !self.can_undo_pick() {
+            return;
+        }
+        let mut history = std::mem::take(&mut self.draft.history);
+        if let Some((draft, kits)) = history.pop() {
+            self.draft = Draft { history, ..draft };
+            self.kits = kits;
+            self.learn();
         }
     }
 
@@ -145,6 +182,7 @@ impl Match {
             }
         }
         if self.draft.queue.is_empty() {
+            self.draft.history.clear();
             self.stage = Stage::Roll;
             self.go(Todo::Start, die);
         }

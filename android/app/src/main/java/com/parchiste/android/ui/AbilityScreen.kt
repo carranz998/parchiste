@@ -1,5 +1,6 @@
 package com.parchiste.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -61,6 +61,7 @@ import uniffi.parchiste.searchAbilities
 /**
  * The team that picks, its pawns, and the abilities that nobody has: pick a
  * pawn, an ability from the list, and confirm. Then it is the next team's turn.
+ * Undo takes back the last pick, whoever made it.
  */
 @Composable
 fun AbilityScreen(game: Game, onDone: () -> Unit) {
@@ -99,7 +100,7 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
         tags = if (tag in tags) tags - tag else tags + tag
     }
     if (showTags) {
-        TagDialog(
+        TagScreen(
             groups = groups,
             chosen = tags,
             matching = matching,
@@ -112,6 +113,7 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
             },
             onClose = { showTags = false },
         )
+        return
     }
 
     Surface(Modifier.fillMaxSize()) {
@@ -156,6 +158,14 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
                         onClick = { next(game.skipPick()) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Keep these") }
+                }
+                // Nothing to take back in the picks during the match.
+                if (!current.inMatch) {
+                    OutlinedButton(
+                        onClick = { next(game.undoPick()) },
+                        enabled = current.canUndo,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Undo last pick") }
                 }
             }
             Column(Modifier.weight(1f)) {
@@ -219,10 +229,13 @@ private val TagMatch.label: String
         TagMatch.NONE -> "None"
     }
 
-/** Every tag, by group, and how the chosen ones of each group are combined. */
+/**
+ * Every tag, by group, and how the chosen ones of each group are combined. It
+ * takes the whole screen, in place of the abilities, until it is closed.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagDialog(
+private fun TagScreen(
     groups: List<TagGroup>,
     chosen: Set<String>,
     matching: Map<String, TagMatch>,
@@ -232,11 +245,18 @@ private fun TagDialog(
     onClear: () -> Unit,
     onClose: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Tags") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+    BackHandler(onBack = onClose)
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.safeDrawingPadding().padding(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Tags", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onClear, enabled = chosen.isNotEmpty()) { Text("Clear") }
+                Button(onClick = onClose) { Text("Show $found") }
+            }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 groups.forEach { group ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -253,12 +273,8 @@ private fun TagDialog(
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Show $found") } },
-        dismissButton = {
-            TextButton(onClick = onClear, enabled = chosen.isNotEmpty()) { Text("Clear") }
-        },
-    )
+        }
+    }
 }
 
 /** Whether an ability needs any, all or none of the chosen tags of a group. */
