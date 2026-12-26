@@ -18,7 +18,8 @@ use crate::config::{BoardConfig, MAX_PAWN_COUNT};
 use crate::dice::roll_dice;
 use crate::error::describe_build_errors;
 use crate::ffi::ParchisteError;
-use crate::rules::{catalog, tags, Action, Match, Pawns, Stage, SPAWN_ROLL};
+use crate::rules::tags::{self, TagFilter};
+use crate::rules::{catalog, Action, Match, Pawns, Stage, SPAWN_ROLL};
 
 /// Time a pawn takes to hop to the next square, in milliseconds.
 const HOP_MS: usize = 180;
@@ -686,10 +687,11 @@ pub fn all_tags() -> Vec<TagGroup> {
 }
 
 /// The abilities, by [`AbilityInfo::number`], with every word of `text` in
-/// their texts or tags, and with one of the `tags` of each group that has any.
+/// their texts or tags, that every one of the `filters` accepts. The apps make
+/// one filter for each group of [`all_tags`] with any tag chosen.
 #[uniffi::export]
-pub fn search_abilities(text: String, tags: Vec<String>) -> Vec<u32> {
-    let found = tags::search(&text, &tags);
+pub fn search_abilities(text: String, filters: Vec<TagFilter>) -> Vec<u32> {
+    let found = tags::search(&text, &filters);
     found.into_iter().map(u32::from).collect()
 }
 

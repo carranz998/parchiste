@@ -31,6 +31,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +52,9 @@ import uniffi.parchiste.DraftPawn
 import uniffi.parchiste.DraftView
 import uniffi.parchiste.Game
 import uniffi.parchiste.GameView
+import uniffi.parchiste.TagFilter
+import uniffi.parchiste.TagGroup
+import uniffi.parchiste.TagMatch
 import uniffi.parchiste.allTags
 import uniffi.parchiste.searchAbilities
 
@@ -64,8 +70,10 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
     var ability by remember(draft) { mutableStateOf<UInt?>(null) }
     var search by remember(draft) { mutableStateOf("") }
     var tags by remember(draft) { mutableStateOf(emptySet<String>()) }
+    // How the tags of a group are combined, by its name, if not by ANY.
+    var matching by remember(draft) { mutableStateOf(emptyMap<String, TagMatch>()) }
     var showTags by remember { mutableStateOf(false) }
-    val list = remember(draft, search, tags) { LazyListState() }
+    val list = remember(draft, search, tags, matching) { LazyListState() }
 
     val current = draft
     if (current == null) {
@@ -77,14 +85,33 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
     }
 
     val taken = remember(current) { current.taken.toSet() }
-    val shown = remember(taken, search, tags) {
-        searchAbilities(search, tags.toList()).filterNot { it in taken }.map(abilities::getValue)
+    val groups = remember { allTags() }
+    // The chosen tags of each group that has any, by its name.
+    val filters = remember(tags, matching) {
+        groups.associate { group ->
+            group.name to TagFilter(group.tags.filter { it in tags }, matching[group.name] ?: TagMatch.ANY)
+        }.filterValues { it.tags.isNotEmpty() }
+    }
+    val shown = remember(taken, search, filters) {
+        searchAbilities(search, filters.values.toList()).filterNot { it in taken }.map(abilities::getValue)
     }
     fun toggle(tag: String) {
         tags = if (tag in tags) tags - tag else tags + tag
     }
     if (showTags) {
-        TagDialog(tags, shown.size, ::toggle, onClear = { tags = emptySet() }) { showTags = false }
+        TagDialog(
+            groups = groups,
+            chosen = tags,
+            matching = matching,
+            found = shown.size,
+            onToggle = ::toggle,
+            onMatching = { group, how -> matching = matching + (group to how) },
+            onClear = {
+                tags = emptySet()
+                matching = emptyMap()
+            },
+            onClose = { showTags = false },
+        )
     }
 
     Surface(Modifier.fillMaxSize()) {
@@ -153,7 +180,13 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text("${shown.size} found")
-                        tags.forEach { TagChip(it, selected = true) { toggle(it) } }
+                        filters.forEach { (group, filter) ->
+                            Text(
+                                "$group, ${filter.matching.label.lowercase()} of:",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            filter.tags.forEach { TagChip(it, selected = true) { toggle(it) } }
+                        }
                     }
                 }
                 LazyColumn(Modifier.fillMaxSize(), state = list) {
@@ -179,24 +212,42 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
 private fun firstFree(draft: DraftView?): UInt =
     draft?.pawns?.firstOrNull { it.ability == null }?.index ?: 0u
 
-/** Every tag, by group: an ability needs one of the chosen tags of each group. */
+private val TagMatch.label: String
+    get() = when (this) {
+        TagMatch.ANY -> "Any"
+        TagMatch.ALL -> "All"
+        TagMatch.NONE -> "None"
+    }
+
+/** Every tag, by group, and how the chosen ones of each group are combined. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagDialog(
+    groups: List<TagGroup>,
     chosen: Set<String>,
+    matching: Map<String, TagMatch>,
     found: Int,
     onToggle: (String) -> Unit,
+    onMatching: (String, TagMatch) -> Unit,
     onClear: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val groups = remember { allTags() }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Tags") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 groups.forEach { group ->
-                    Text(group.name, style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            group.name,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        MatchButtons(matching[group.name] ?: TagMatch.ANY) {
+                            onMatching(group.name, it)
+                        }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         group.tags.forEach { TagChip(it, it in chosen) { onToggle(it) } }
                     }
@@ -208,6 +259,21 @@ private fun TagDialog(
             TextButton(onClick = onClear, enabled = chosen.isNotEmpty()) { Text("Clear") }
         },
     )
+}
+
+/** Whether an ability needs any, all or none of the chosen tags of a group. */
+@Composable
+private fun MatchButtons(selected: TagMatch, onSelect: (TagMatch) -> Unit) {
+    SingleChoiceSegmentedButtonRow {
+        TagMatch.entries.forEachIndexed { i, how ->
+            SegmentedButton(
+                selected = how == selected,
+                onClick = { onSelect(how) },
+                shape = SegmentedButtonDefaults.itemShape(i, TagMatch.entries.size),
+                icon = {},
+            ) { Text(how.label) }
+        }
+    }
 }
 
 @Composable

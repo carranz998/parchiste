@@ -33,3 +33,4 @@ pub use game::{
     all_abilities, all_tags, search_abilities, AbilityInfo, ActionView, DraftPawn, DraftView, Game,
     GameView, PathPoint, PawnMove, PawnView, SquareView, TagGroup, TargetView, TokenView,
 };
+pub use rules::tags::{TagFilter, TagMatch};

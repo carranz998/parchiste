@@ -35,6 +35,8 @@ from gi.repository import Gdk, GLib, Gtk, Rsvg  # noqa: E402
 
 from parchiste import (  # noqa: E402
     Game,
+    TagFilter,
+    TagMatch,
     all_abilities,
     all_tags,
     default_board_config,
@@ -50,6 +52,8 @@ MAX_CELL_SIZE = 120.0
 DOUBLE_CLICK_ZOOM = 4.0
 # Zoom factor of one scroll-wheel notch.
 SCROLL_ZOOM = 1.2
+# How the chosen tags of a group can be combined; the first is the default.
+TAG_MATCHES = [("Any", TagMatch.ANY), ("All", TagMatch.ALL), ("None", TagMatch.NONE)]
 # How far the pointer can move during a click before it is a drag, in pixels.
 CLICK_SLOP = 6.0
 # How far from its centre a pawn can be clicked, however small it is drawn.
@@ -743,8 +747,9 @@ class AbilityScreen(Gtk.Box):
         self.pawn = 0
         # The numbers of the abilities that the search finds.
         self.found = set()
-        # The buttons of the tags to search by.
-        self.tags = []
+        # For each group of tags to search by, the buttons of its tags and the
+        # ones that say how to combine them, in the order of TAG_MATCHES.
+        self.tag_groups = []
 
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         side.set_size_request(280, -1)
@@ -795,18 +800,29 @@ class AbilityScreen(Gtk.Box):
         self.show_all()
 
     def _tag_popover(self):
-        """Every tag, by group: an ability needs one of the chosen tags of each."""
+        """Every tag, by group, and how the chosen ones of each are combined."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=12)
         for group in all_tags():
-            box.add(Gtk.Label(label=group.name, xalign=0))
+            header = Gtk.Box(spacing=8)
+            header.pack_start(Gtk.Label(label=group.name, xalign=0), True, True, 0)
+            matches = []
+            for name, _match in TAG_MATCHES:
+                first = matches[0] if matches else None
+                radio = Gtk.RadioButton.new_with_label_from_widget(first, name)
+                radio.connect("toggled", lambda b: b.get_active() and self._filter())
+                matches.append(radio)
+                header.pack_start(radio, False, False, 0)
+            box.add(header)
             flow = Gtk.FlowBox(
                 selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=6, homogeneous=False
             )
+            tags = []
             for tag in group.tags:
                 button = Gtk.ToggleButton(label=tag)
                 button.connect("toggled", lambda _b: self._filter())
-                self.tags.append(button)
+                tags.append(button)
                 flow.add(button)
+            self.tag_groups.append((tags, matches))
             box.add(flow)
         scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         scroller.set_size_request(640, 420)
@@ -817,8 +833,10 @@ class AbilityScreen(Gtk.Box):
         return popover
 
     def _clear_tags(self):
-        for button in self.tags:
-            button.set_active(False)
+        for tags, matches in self.tag_groups:
+            for button in tags:
+                button.set_active(False)
+            matches[0].set_active(True)
 
     def show_draft(self, draft):
         """Starts a new pick, with nothing chosen."""
@@ -855,10 +873,16 @@ class AbilityScreen(Gtk.Box):
             self.pawn = index
 
     def _filter(self):
-        tags = [b.get_label() for b in self.tags if b.get_active()]
-        self.found = set(search_abilities(self.search.get_text(), tags))
-        self.tag_button.set_label(f"Tags ({len(tags)})" if tags else "Tags")
-        self.clear.set_sensitive(bool(tags))
+        filters = []
+        for tags, matches in self.tag_groups:
+            chosen = [b.get_label() for b in tags if b.get_active()]
+            how = next(m for b, (_name, m) in zip(matches, TAG_MATCHES) if b.get_active())
+            if chosen:
+                filters.append(TagFilter(tags=chosen, matching=how))
+        self.found = set(search_abilities(self.search.get_text(), filters))
+        count = sum(len(f.tags) for f in filters)
+        self.tag_button.set_label(f"Tags ({count})" if count else "Tags")
+        self.clear.set_sensitive(count > 0)
         self.list.invalidate_filter()
 
     def _is_shown(self, ability):

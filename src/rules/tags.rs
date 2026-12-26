@@ -155,25 +155,43 @@ pub const DIMENSIONS: [(&str, &[&str]); 10] = [
     ),
 ];
 
+/// How many of the chosen tags of a group an ability must have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum TagMatch {
+    /// At least one of them.
+    Any,
+    /// Every one of them.
+    All,
+    /// Not a single one of them.
+    None,
+}
+
+/// The tags chosen in one group, and how to combine them.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct TagFilter {
+    pub tags: Vec<String>,
+    pub matching: TagMatch,
+}
+
+impl TagFilter {
+    /// Without any tags, it lets every ability through.
+    fn accepts(&self, ability: &Ability) -> bool {
+        let mut has = self.tags.iter().map(|t| ability.tags.contains(&t.as_str()));
+        match self.matching {
+            TagMatch::Any => self.tags.is_empty() || has.any(|h| h),
+            TagMatch::All => has.all(|h| h),
+            TagMatch::None => !has.any(|h| h),
+        }
+    }
+}
+
 /// The numbers of the abilities that have every word of `text`, in their texts
-/// or their tags, and at least one of the `tags` of each dimension that has
-/// any.
-pub fn search(text: &str, tags: &[String]) -> Vec<u16> {
+/// or their tags, and that every one of the `filters` accepts.
+pub fn search(text: &str, filters: &[TagFilter]) -> Vec<u16> {
     let text = text.to_lowercase();
     let words: Vec<&str> = text.split_whitespace().collect();
-    let wanted: Vec<Vec<&str>> = DIMENSIONS
-        .iter()
-        .map(|(_, all)| {
-            let chosen = |tag: &&str| tags.iter().any(|t| t == tag);
-            all.iter().copied().filter(chosen).collect()
-        })
-        .filter(|chosen: &Vec<&str>| !chosen.is_empty())
-        .collect();
     let matches = |ability: &Ability| {
-        wanted
-            .iter()
-            .all(|any| any.iter().any(|tag| ability.tags.contains(tag)))
-            && has_words(ability, &words)
+        filters.iter().all(|filter| filter.accepts(ability)) && has_words(ability, &words)
     };
     (1..)
         .zip(catalog::all())
@@ -204,9 +222,15 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
+    fn filter(matching: TagMatch, tags: &[&str]) -> TagFilter {
+        let tags = tags.iter().map(|t| t.to_string()).collect();
+        TagFilter { tags, matching }
+    }
+
+    /// Searches with each of the tags as a filter of its own.
     fn found(text: &str, tags: &[&str]) -> Vec<u16> {
-        let tags: Vec<String> = tags.iter().map(|t| t.to_string()).collect();
-        search(text, &tags)
+        let filters: Vec<_> = tags.iter().map(|&t| filter(TagMatch::Any, &[t])).collect();
+        search(text, &filters)
     }
 
     fn dimension(name: &str) -> &'static [&'static str] {
@@ -254,18 +278,45 @@ mod tests {
     #[test]
     fn searches_by_tags_and_words() {
         assert_eq!(found("", &[]).len(), COUNT);
-        // Any tag of a dimension, but all the dimensions.
-        let turn = found("", &["once-per-turn"]).len();
-        let key = found("", &["once-per-key"]).len();
-        assert_eq!(
-            found("", &["once-per-turn", "once-per-key"]).len(),
-            turn + key
-        );
+        // Every filter has to accept it.
         let both = found("", &["on-capture", "gain-points"]);
         assert!(both.contains(&171) && !both.contains(&170));
         // Typed tags and words, in any case.
         assert!(found("ON-CAPTURE points", &[]).contains(&171));
         assert_eq!(found("doorstep ambush", &["on-exit"]), [5]);
         assert!(found("doorstep ambush", &["on-bank"]).is_empty());
+    }
+
+    #[test]
+    fn combines_the_tags_of_a_filter() {
+        let has = |number: u16, tag: &str| found("", &[tag]).contains(&number);
+        let pair = ["move", "exit-home"];
+        let by = |matching| search("", &[filter(matching, &pair)]);
+        let expect = |test: fn(bool, bool) -> bool| -> Vec<u16> {
+            let numbers = 1..=COUNT as u16;
+            numbers
+                .filter(|&n| test(has(n, pair[0]), has(n, pair[1])))
+                .collect()
+        };
+        assert_eq!(by(TagMatch::Any), expect(|a, b| a || b));
+        assert_eq!(by(TagMatch::All), expect(|a, b| a && b));
+        assert_eq!(by(TagMatch::None), expect(|a, b| !a && !b));
+        // Ability 1 has both, and 2 has neither.
+        assert!(by(TagMatch::All).contains(&1) && by(TagMatch::None).contains(&2));
+
+        // Each filter is combined in its own way.
+        let mixed = search(
+            "",
+            &[
+                filter(TagMatch::All, &pair),
+                filter(TagMatch::None, &["on-roll", "on-exit"]),
+            ],
+        );
+        assert!(!mixed.contains(&1));
+        assert!(mixed.iter().all(|n| by(TagMatch::All).contains(n)));
+
+        for matching in [TagMatch::Any, TagMatch::All, TagMatch::None] {
+            assert_eq!(search("", &[filter(matching, &[])]).len(), COUNT);
+        }
     }
 }
