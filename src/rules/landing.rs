@@ -44,40 +44,22 @@ impl Match {
             let ours = by.0 == who.0;
             let mut gone = true;
             match marker {
-                Marker::Points if ours => {
-                    if !self.team_key(who.0) || token.n + self.points(who) < KEY_POINTS {
-                        self.fire(by, id);
-                        self.take_points(who, token.n)?;
-                    } else {
-                        gone = false;
-                    }
-                }
-                Marker::Points => {}
                 Marker::Key if ours => {
                     if self.team_key(who.0) {
                         gone = false;
                     } else {
                         self.fire(by, id);
                         self.news.push("picked the key up".into());
-                        self.take_key(who)?;
+                        self.take_key(who);
                     }
                 }
                 Marker::Key => {
                     self.news.push("destroyed the key left there".into());
-                    self.key_gone(by.0);
+                    self.key_destroyed(by.0);
                 }
                 Marker::Snare if !ours && self.is_lone(who) => {
                     self.fire(by, id);
                     self.strike(who)?;
-                }
-                Marker::Pit if !ours => {
-                    self.fire(by, id);
-                    self.strike(who)?;
-                }
-                Marker::Thief if !ours => {
-                    self.fire(by, id);
-                    let n = self.points(who);
-                    self.pay(who, n);
                 }
                 Marker::Net if !ours => self.stun(by, id, who),
                 Marker::Treasure { points, reach } if who == by && !self.team_key(who.0) => {
@@ -119,14 +101,6 @@ impl Match {
                         }
                     }
                 }
-                Marker::Boost(steps) if ours => {
-                    self.fire(by, id);
-                    self.hop((by, id), who, steps, false)?;
-                }
-                Marker::Slip(steps) if !ours => {
-                    self.fire(by, id);
-                    self.hop((by, id), who, steps, false)?;
-                }
                 Marker::Fire if self.points(who) > 0 => {
                     self.fire(by, id);
                     let n = self.points(who);
@@ -146,15 +120,6 @@ impl Match {
         Ok(())
     }
 
-    /// Points a pawn finds. With a key in the team they cannot make another.
-    fn take_points(&mut self, who: Who, n: u32) -> Res {
-        if self.team_key(who.0) {
-            self.pawn_mut(who).points += n;
-            return Ok(());
-        }
-        self.deposit(who, n)
-    }
-
     /// The abilities of the pawn that has moved.
     fn own_landing(&mut self, who: Who) -> Res {
         let Some(cell) = self.cell(who) else {
@@ -168,18 +133,16 @@ impl Match {
             self.fire(who, s.id);
             self.extra.push(false);
         }
-        if let Some(s) = self.has(who, Rule::MoveAllyOnSafe).filter(|_| safe) {
-            let mut others = self.allies(who);
-            others.retain(|&a| self.can_hop(a, s.n));
-            let text = format!("who moves {}?", s.n);
-            if let Some(a) = self.pick(who, s.id, &text, &others, true)? {
-                self.fire(who, s.id);
-                self.hop(s.by(), a, s.n, false)?;
-            }
-        }
-        if let Some(s) = self.has(who, Rule::StepToSafe).filter(|_| !safe) {
-            if self.is_safe(self.shift(cell, s.n)) {
-                self.offer(s.by(), who, s.n)?;
+        if let Some(s) = self.has(who, Rule::Portal).filter(|_| self.is_start(cell)) {
+            let starts = (0..self.pawns.len()).map(|p| self.start(p));
+            let next = starts
+                .filter(|&c| c != cell)
+                .min_by_key(|&c| self.dist(cell, c));
+            if let Some(next) = next.filter(|&c| self.has_room(who, c)) {
+                if self.may(who, s.id, "jump to the next start square?")? {
+                    self.fire(who, s.id);
+                    self.jump(who, next, false)?;
+                }
             }
         }
         if let Some(s) = self.has(who, Rule::AttractAlly) {
@@ -223,12 +186,7 @@ impl Match {
                 .iter()
                 .find(|e| e.kind == Kind::Prey && e.who == foe && e.by.0 == who.0)
                 .map(|e| (e.by, e.ability));
-            let spotter = self
-                .ours_on(who.0, Rule::Spotter)
-                .find(|s| s.who != who && self.next_to(s.who, foe))
-                .map(Source::by)
-                .filter(|_| step == 1);
-            if let (Some((w, id)), false) = (prey.or(spotter), safe) {
+            if let (Some((w, id)), false) = (prey, safe) {
                 self.fire(w, id);
                 self.strike(foe)?;
                 self.memory.captors.insert(who.1);
@@ -243,32 +201,6 @@ impl Match {
             for s in self.ours(who.0, Rule::RollOnMeeting) {
                 self.fire(s.who, s.id);
                 self.extra.push(false);
-            }
-        }
-        for s in self.ours_on(who.0, Rule::SlideHere) {
-            let w = s.who;
-            if w != who && !self.with(w, who) && self.near(w, who, s.reach) {
-                if let Some(cell) = self.cell(w).filter(|&c| self.has_room(who, c)) {
-                    if self.may(w, s.id, "slide it onto this pawn's square?")? {
-                        self.fire(w, s.id);
-                        self.jump(who, cell, false)?;
-                    }
-                }
-            }
-        }
-        // A foe between two pawns.
-        for s in self.ours_on(who.0, Rule::Squeeze) {
-            let w = s.who;
-            for step in [1, -1] {
-                let Some(at) = self.cell(w) else { continue };
-                let foes = self.on_cell(self.shift(at, step));
-                let ally = self.on_cell(self.shift(at, 2 * step));
-                if let [foe] = foes[..] {
-                    if foe.0 != w.0 && ally.iter().any(|p| p.0 == w.0 && *p != w) {
-                        self.fire(w, s.id);
-                        self.hop(s.by(), foe, -s.n, false)?;
-                    }
-                }
             }
         }
         Ok(())
@@ -300,15 +232,6 @@ impl Match {
             if self.next_to(s.who, who) && self.is_loaded(who) {
                 self.fire(s.who, s.id);
                 self.strike(who)?;
-            }
-        }
-        for s in self.theirs_on(who.0, Rule::StepWhenChased) {
-            if self
-                .ahead(who, s.who)
-                .is_some_and(|d| d > 0 && d <= s.reach)
-            {
-                // At the end of the turn.
-                self.set(s.who, s.id, 1);
             }
         }
         Ok(())
@@ -364,20 +287,25 @@ impl Match {
             self.pawn_mut(who).has_key = false;
             self.news.push("used the key".into());
             self.key_gone(team);
-            // The pawn itself is no longer on the track.
-            for s in self.ours_on(team, Rule::PointsOnEntry) {
-                self.fire(s.who, s.id);
-                self.gain(s.who, s.count())?;
-            }
             for s in self.ours(team, Rule::RollOnEntry) {
                 if team == self.turn {
                     self.fire(s.who, s.id);
                     self.extra.push(false);
                 }
             }
-            for s in self.ours_on(team, Rule::MoveOnEntry) {
-                self.offer(s.by(), s.who, s.n)?;
-                self.offer_all(s.by(), s.n)?;
+            for s in self.ours_on(team, Rule::GateOnEntry) {
+                let gate = self.gate(team);
+                if self.cell(s.who) != Some(gate)
+                    && self.has_room(s.who, gate)
+                    && self.may(s.who, s.id, "move to the hallway entrance?")?
+                {
+                    self.fire(s.who, s.id);
+                    self.jump(s.who, gate, false)?;
+                }
+            }
+            if let Some(s) = self.own(who, Rule::MoveOnOwnEntry) {
+                self.fire(who, s.id);
+                self.offer_any(s.by(), s.n, true)?;
             }
         }
         Ok(())
@@ -396,25 +324,45 @@ impl Match {
                 self.gain(a, s.count())?;
             }
         }
-        if let Some(s) = self.own(who, Rule::KeyCostAtGoal) {
-            self.fire(who, s.id);
-            self.lower_cost(team, s.count());
-        }
         let turn = team == self.turn;
         if let Some(s) = self.own(who, Rule::RollAtGoal).filter(|_| turn) {
             self.fire(who, s.id);
             self.extra.push(false);
         }
-        // The other teams.
-        for s in self.any(Rule::MoveOnFoeGoal) {
-            if s.who.0 != team {
-                self.fire(s.who, s.id);
-                self.offer_any(s.by(), s.n, true)?;
+        if let Some(s) = self.own(who, Rule::ShieldAtGoal) {
+            self.fire(who, s.id);
+            for p in self.team_on(team) {
+                self.shield(p, s.id);
+            }
+        }
+        if let Some(s) = self.own(who, Rule::PushAtGoal) {
+            let mut foes = self.foes(team);
+            foes.retain(|&f| self.can_target(who, f));
+            let text = format!("who moves {} back?", s.n);
+            if let Some(f) = self.pick(who, s.id, &text, &foes, false)? {
+                self.fire(who, s.id);
+                self.hop(s.by(), f, -s.n, false)?;
+            }
+        }
+        if let Some(s) = self.own(who, Rule::Bequest) {
+            let mut heirs: Vec<Who> = self.of(team).collect();
+            heirs.retain(|&p| !self.at_goal(p));
+            if let Some(heir) = self.pick(who, s.id, "who gets another ability?", &heirs, false)? {
+                if let Some(id) = self.pick_unpicked(who, s.id)? {
+                    self.fire(who, s.id);
+                    let mut kit = self.kit(heir).to_vec();
+                    kit.push(id);
+                    self.set_kit(heir, kit);
+                }
             }
         }
         // The bonus.
+        let more = self.own(who, Rule::GoalBonus);
+        if let Some(s) = more {
+            self.fire(who, s.id);
+        }
         let bonus = Bonus {
-            n: GOAL_BONUS,
+            n: more.map_or(GOAL_BONUS, Source::count),
             earner: who.1,
             capture: false,
             own: false,

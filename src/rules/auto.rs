@@ -26,6 +26,8 @@ const HALLWAY: f64 = 70.0;
 const GOAL: f64 = 30.0;
 /// How much of what a foe has counts.
 const FOE: f64 = 0.35;
+/// Another turn.
+const AGAIN: f64 = 8.0;
 const WIN: f64 = 1e6;
 
 impl Match {
@@ -186,7 +188,7 @@ impl Match {
             .sum();
         for effect in self.effects.iter().filter(|e| self.is_active(e)) {
             let good = match effect.kind {
-                Kind::Shield | Kind::AnyExit | Kind::Wall => 3.0,
+                Kind::Shield | Kind::Wall => 3.0,
                 _ => -3.0,
             };
             worth += share(effect.who.0) * good;
@@ -196,6 +198,9 @@ impl Match {
         let mut left = f64::from(self.bonuses.iter().map(|b| b.n).sum::<u32>());
         left += self.rests.iter().map(|r| f64::from(r.0)).sum::<f64>();
         left += 4.0 * (self.extra.len() + usize::from(self.encore)) as f64;
+        if self.memory.again {
+            left += AGAIN;
+        }
         left += match self.stage {
             Stage::Spend { value, .. } => f64::from(value),
             Stage::Roll if self.memory.rolls > 0 => 4.0,

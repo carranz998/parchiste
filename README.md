@@ -156,7 +156,8 @@ The tags are in `src/rules/tags.txt`, one line per ability in the order of
 `abilities.txt`, and `src/rules/tags.rs` lists them all and does the search for
 both apps.
 
-There are 308, in 25 groups. Their texts are in `src/rules/abilities.txt`,
+There are 250, in 25 groups of different sizes: of those that did almost the same,
+only the strongest one stays. Their texts are in `src/rules/abilities.txt`,
 one per line as `group|name|effect|nerf` (a deleted one leaves its line empty,
 so that the others keep their number), and the nerf also says how often each
 can be used ("Once per turn", "Once per key"...). During the match:

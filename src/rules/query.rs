@@ -120,11 +120,6 @@ impl Match {
         (lapped, if lapped { 0 } else { behind })
     }
 
-    pub(super) fn inside(&self, who: Who) -> bool {
-        let entry = self.board.entry_steps();
-        self.pawn(who).progress.is_some_and(|p| p > entry) && !self.at_goal(who)
-    }
-
     /// Pawns of a player at the goal.
     pub(super) fn homes(&self, player: usize) -> usize {
         self.of(player).filter(|&p| self.at_goal(p)).count()
@@ -160,11 +155,6 @@ impl Match {
     pub(super) fn is_last(&self, player: usize) -> bool {
         self.others(player)
             .all(|p| self.homes(p) > self.homes(player))
-    }
-
-    /// true once a team has all its pawns but one at the goal, or all.
-    pub(super) fn is_finishing(&self, player: usize) -> bool {
-        self.homes(player) + 1 >= self.pawn_count()
     }
 
     // The squares.
@@ -282,7 +272,10 @@ impl Match {
     /// unless an ability says so.
     pub(super) fn is_barrier(&self, pawns: &[Who]) -> bool {
         match *pawns {
-            [a, b] => a.0 == b.0 && [a, b].iter().all(|&p| !self.has_key(p)),
+            [a, b] => {
+                let blocks = |p| !self.has_key(p) || self.has(p, Rule::CarrierWall).is_some();
+                a.0 == b.0 && blocks(a) && blocks(b)
+            }
             _ => false,
         }
     }
@@ -329,21 +322,10 @@ impl Match {
             .find(|&c| self.is_safe(c))
     }
 
-    /// The pawn of a team farthest along on the track, or the one behind all.
-    pub(super) fn is_first(&self, who: Who) -> bool {
-        let at = self.pawn(who).progress;
-        !self.allies(who).is_empty() && self.allies(who).iter().all(|&a| self.pawn(a).progress < at)
-    }
-
+    /// The pawn of a team behind all the others on the track.
     pub(super) fn is_rear(&self, who: Who) -> bool {
         let at = self.pawn(who).progress;
         !self.allies(who).is_empty() && self.allies(who).iter().all(|&a| self.pawn(a).progress > at)
-    }
-
-    /// true if no other pawn is within some steps.
-    pub(super) fn is_alone(&self, who: Who, reach: usize) -> bool {
-        self.all_pawns()
-            .all(|p| p == who || !self.near(who, p, reach))
     }
 
     /// true if it and two allies are on three squares in a row.
@@ -480,14 +462,6 @@ impl Match {
         self.any_if(rule, |p| self.cell(p).is_some())
     }
 
-    pub(super) fn hall(&self, rule: Rule) -> Vec<Source> {
-        self.any_if(rule, |p| self.inside(p))
-    }
-
-    pub(super) fn den(&self, rule: Rule) -> Vec<Source> {
-        self.any_if(rule, |p| self.at_home(p))
-    }
-
     pub(super) fn goal(&self, rule: Rule) -> Vec<Source> {
         self.any_if(rule, |p| self.at_goal(p))
     }
@@ -512,44 +486,20 @@ impl Match {
     /// true if a pawn is in some circumstance.
     pub(super) fn is_when(&self, when: When, who: Who) -> bool {
         let team = who.0;
-        let on = |test: &dyn Fn(usize) -> bool| self.cell(who).is_some_and(test);
-        let steps_to =
-            |a: Who, b: Who, reach: usize| self.ahead(a, b).is_some_and(|d| d > 0 && d <= reach);
         match when {
             When::Carrier => self.has_key(who),
             When::NotCarrier => !self.has_key(who),
-            When::HasPoints => self.points(who) > 0,
             When::Unloaded => !self.is_loaded(who),
             When::PointsBetween(least, most) => (least..=most).contains(&self.points(who)),
             When::Unshielded => !self.under(Kind::Shield, who),
             When::OnSafe => self.on_safe(who),
-            When::OnStart => on(&|c| c == self.start(team)),
-            When::OnFirstRow => {
-                on(&|c| self.dist(self.start(team), c) < self.ring() / self.pawns.len())
-            }
-            When::NearGate(reach) => on(&|c| self.dist(c, self.gate(team)) <= reach),
-            When::Alone(reach) => self.is_alone(who, reach),
-            When::NoFoeBehind(reach) => !self.foes(team).iter().any(|&f| steps_to(f, who, reach)),
-            When::FoeBeside => self.foes(team).iter().any(|&f| self.next_to(f, who)),
-            When::AllyBeside => self.allies(who).iter().any(|&a| self.next_to(a, who)),
-            When::Flanked(reach) => {
-                let allies = self.allies(who);
-                allies.iter().any(|&a| steps_to(who, a, reach))
-                    && allies.iter().any(|&a| steps_to(a, who, reach))
-            }
-            When::BehindBarrier => on(&|c| {
-                self.barrier_on(self.shift(c, 1))
-                    .is_some_and(|b| b[0].0 == team)
-            }),
             When::InLine => self.in_line(who),
             When::Rear => self.is_rear(who),
+            When::OnlyOne => self.team_on(team) == [who],
             When::TeamKeyless => !self.team_key(team),
             When::AllyCarrier => self
                 .carrier_of(team)
                 .is_some_and(|c| c != who && self.cell(c).is_some()),
-            When::AllOut => self.homebodies(team).is_empty(),
-            When::AtHome(n) => self.homebodies(team).len() >= n,
-            When::AtGoal(n) => self.homes(team) >= n,
             When::OneLeft => self.homes(team) + 1 == self.pawn_count(),
             When::LastTeam => self.is_last(team),
             When::TurnStart => self.is_turn_start(),
@@ -594,11 +544,6 @@ impl Match {
     /// A pawn as a number an ability can remember. Never 0.
     pub(super) fn code(&self, who: Who) -> i64 {
         (who.0 * self.pawn_count() + who.1 + 1) as i64
-    }
-
-    pub(super) fn decode(&self, code: i64) -> Option<Who> {
-        let id = usize::try_from(code - 1).ok()?;
-        Some((id / self.pawn_count(), id % self.pawn_count()))
     }
 
     /// Notes that an ability did something: it is told, and counts for its

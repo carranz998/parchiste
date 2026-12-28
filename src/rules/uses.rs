@@ -10,8 +10,6 @@ impl Match {
     pub(super) fn is_free(&self, id: u16) -> bool {
         match catalog::power(id).map(|p| p.cost) {
             Some(Cost::Free | Cost::BeforeRoll) => true,
-            // Once it has kept one.
-            Some(Cost::KeepsRoll) => self.of(self.turn).any(|w| self.var(w, id) > 0),
             Some(Cost::Roll | Cost::ChangesRoll | Cost::Bonus) => false,
             None => id != 0,
         }
@@ -33,8 +31,7 @@ impl Match {
                 bonus: false,
             } = self.stage
             {
-                let five = value == SPAWN_ROLL && self.can_exit(who);
-                if self.bind.is_none() && (five || self.exit_by(who, value).is_some()) {
+                if self.bind.is_none() && value == SPAWN_ROLL && self.can_exit(who) {
                     add(0);
                 }
             }
@@ -64,6 +61,18 @@ impl Match {
         uses
     }
 
+    /// true unless a pawn is out of the reach of the abilities of a foe.
+    pub(super) fn can_target(&self, who: Who, target: Who) -> bool {
+        who.0 == target.0 || self.own(target, Rule::Immune).is_none()
+    }
+
+    /// The foes of a pawn that its abilities can be used on.
+    fn preys(&self, who: Who) -> Vec<Who> {
+        let mut foes = self.foes(who.0);
+        foes.retain(|&f| self.can_target(who, f));
+        foes
+    }
+
     /// The pawns a power can be used on, if it has a target.
     fn targets(&self, who: Who, power: &Power, value: u32) -> Vec<Who> {
         let mut pawns = match power.on {
@@ -76,9 +85,10 @@ impl Match {
                 near
             }
             Some(Side::Team) => self.of(who.0).filter(|&p| p != who).collect(),
-            Some(Side::AtHome) => self.homebodies(who.0),
         };
-        pawns.retain(|&p| power.fits.iter().all(|&fit| self.fits(who, p, fit, value)));
+        pawns.retain(|&p| {
+            self.can_target(who, p) && power.fits.iter().all(|&fit| self.fits(who, p, fit, value))
+        });
         pawns
     }
 
@@ -91,22 +101,13 @@ impl Match {
             Fit::Unloaded => !self.is_loaded(target),
             Fit::NotCarrier => !self.has_key(target),
             Fit::Unshielded => !self.under(Kind::Shield, target),
-            Fit::Unmarked => !self.under(Kind::Marked, target),
-            Fit::InRoll => self.gap_of(who, target) <= roll,
             Fit::AtRoll => self.gap_of(who, target) == roll,
-            Fit::Apart => !self.with(target, who),
-            Fit::NotBeside => self.gap_of(who, target) > 1,
             Fit::Ahead(most) => self.ahead(who, target).is_some_and(|d| d > 0 && d <= most),
-            Fit::JustBehind => self.ahead(target, who) == Some(1),
-            Fit::OnSafe => self.on_safe(target),
             Fit::OffSafe => !self.on_safe(target),
-            Fit::FromOffSafe => !self.on_safe(who),
             Fit::OffStart => self.cell(target) != Some(self.start(target.0)),
-            Fit::CanMove(steps) => self.can_hop(target, steps),
-            Fit::CanComeOut => self.can_exit(target),
-            Fit::CanTakePoints => self.can_donate(who, target),
             Fit::HasAbility => !self.kit(target).is_empty(),
             Fit::HasLendable => self.lent_by(target, false).is_some(),
+            Fit::Spent => !self.used_up(target).is_empty(),
         }
     }
 
@@ -118,6 +119,17 @@ impl Match {
             !matches!(deed, Some(Deed::Borrow { .. }))
                 && (once_per_game || catalog::get(id).limit != Some(Limit::Game))
         })
+    }
+
+    /// The abilities for once per game that a pawn has used. Recharging is not
+    /// recharged.
+    fn used_up(&self, who: Who) -> Vec<u16> {
+        let mut kit = self.kit(who).to_vec();
+        kit.retain(|&id| {
+            let deed = catalog::power(id).map(|p| p.deed);
+            self.spent.get(&(who, id)) == Some(&Limit::Game) && deed != Some(Deed::Recharge)
+        });
+        kit
     }
 
     fn gap_of(&self, a: Who, b: Who) -> usize {
@@ -132,7 +144,6 @@ impl Match {
     fn can_use(&self, who: Who, id: u16, power: &Power, value: u32) -> bool {
         let there = match power.place {
             Place::Track => self.cell(who).is_some(),
-            Place::Hallway => self.inside(who),
             Place::Anywhere => true,
         };
         there
@@ -148,27 +159,17 @@ impl Match {
         let team = who.0;
         let allies = || self.allies(who);
         match deed {
-            Deed::Store | Deed::UseTwice => self.var(who, id) == 0,
-            Deed::StoreBank if value > 0 => self.team_key(team) && self.var(who, id) == 0,
-            Deed::StoreBank => {
-                !self.team_key(team) && self.team_on(team).iter().any(|&p| self.can_bank(p))
-            }
-            Deed::StorePass if value > 0 => self.var(who, id) == 0,
-            Deed::StorePass => {
-                let kept = self.var(who, id) as u32;
-                self.has_key(who)
-                    && allies()
-                        .iter()
-                        .any(|&a| self.throw_from(who, a, kept).is_some())
-            }
-            Deed::PassWith(n) => allies()
+            Deed::UseTwice => self.var(who, id) == 0,
+            Deed::BankInstead(_) => self.can_bank(who),
+            Deed::ExtraTurn => !self.memory.again,
+            Deed::CallPass(n) => self
+                .carrier_of(team)
+                .is_some_and(|c| self.throw_from(c, who, n).is_some()),
+            Deed::PassBonus => allies()
                 .iter()
-                .any(|&a| self.throw_from(who, a, n).is_some()),
+                .any(|&a| self.throw_from(who, a, value).is_some()),
             Deed::PassToSquare => !self.drop_cells(who, value).is_empty(),
             Deed::PassBlind | Deed::Split(Rest::Ally) => !allies().is_empty(),
-            Deed::Split(Rest::InHallway) => self.of(team).any(|p| p != who && self.inside(p)),
-            Deed::RerollEachTurn => self.var(who, id) != i64::from(self.turns[team]),
-            Deed::AddToNext => self.roll == Some(AGAIN_ROLL) && self.encore && self.held.is_none(),
             Deed::AddRolls(_) => self.bonus.is_some_and(|b| b.capture),
             Deed::BuyRoll => matches!(self.stage, Stage::Spend { .. } | Stage::End),
             Deed::BackAndBank => {
@@ -178,26 +179,22 @@ impl Match {
                         .route(who, i64::from(value), back)
                         .is_some_and(|p| self.can_end(&p))
             }
-            Deed::Retreat => self
-                .cell(who)
-                .and_then(|c| self.next_safe(c, -1))
-                .is_some_and(|c| self.has_room(who, c)),
+            Deed::JumpAcross => self.across(who).is_some(),
             Deed::BuySteps(_) => self.can_hop(who, 1),
-            Deed::MoveCarrier(n) => self.carrier_of(team).is_some_and(|c| self.can_hop(c, n)),
             Deed::MoveAllies(n) => allies().iter().any(|&a| self.can_hop(a, n)),
             Deed::MoveBarrier => {
                 self.in_barrier(who)
                     && (self.can_shift_barrier(who, 1) || self.can_shift_barrier(who, -1))
             }
-            Deed::PushAll(_) => !self.foes(team).is_empty(),
-            Deed::SwapFoes => self.foes(team).len() >= 2,
+            Deed::PushAll(_) => !self.preys(who).is_empty(),
+            Deed::SwapFoes => self.preys(who).len() >= 2,
+            Deed::LowerCost(n) => self.next_cost[team].is_none_or(|cost| cost > n),
             Deed::ChoosePenPal => self.var(who, id) == 0,
-            Deed::DropPoints | Deed::MarkBeside => !self.empty_beside(who).is_empty(),
             Deed::MarkPlain(_) => !self.spots().is_empty(),
             Deed::MarkSafeForTurn(reach) => !self.safe_near(who, reach).is_empty(),
             Deed::MarkSafeOnce(_) => !self.tokens.iter().any(|t| t.ability == id && t.by == who),
-            Deed::MarkEmpty(_) | Deed::MarkUnsafe => !self.token_cells(who, id, deed).is_empty(),
-            Deed::RemoveMarker => !self.tokens.is_empty(),
+            Deed::MarkEmpty(many) => !self.token_cells(who, id, many).is_empty(),
+            Deed::Shift => !self.unpicked().is_empty(),
             // The rest only need what their power says.
             _ => true,
         }
@@ -210,19 +207,19 @@ impl Match {
             _ => 0,
         };
         let Some(power) = catalog::power(id) else {
-            self.exit_with(who, value)?;
+            self.come_out(who)?;
             return Ok(true);
         };
         let targets = self.targets(who, &power, value);
         // Those with something else to choose are noted once it is chosen.
-        if !matches!(power.cost, Cost::KeepsRoll | Cost::BeforeRoll) {
+        if power.cost != Cost::BeforeRoll {
             self.fire(who, id);
         }
         if power.unlimited {
             self.spent.remove(&(who, id));
         }
         self.pay(who, power.price);
-        if matches!(power.cost, Cost::Roll | Cost::KeepsRoll) {
+        if power.cost == Cost::Roll {
             self.last_used = Some(who.1);
         }
         self.do_deed(who, id, &power, value, &targets)?;
@@ -237,21 +234,12 @@ impl Match {
         };
         match power.deed {
             // Rolls that become something else.
-            Deed::MakeSix => {
-                self.change_roll(AGAIN_ROLL, true)?;
-                self.bind = Some(own);
-            }
             Deed::Reroll { own: only } => {
                 let new = self.die()?;
                 self.change_roll(new, true)?;
                 if only {
                     self.bind = Some(own);
                 }
-            }
-            Deed::RerollEachTurn => {
-                let new = self.die()?;
-                self.change_roll(new, true)?;
-                self.set(who, id, i64::from(self.turns[team]));
             }
             Deed::Flip => {
                 self.change_roll(7 - value.min(6), false)?;
@@ -273,34 +261,6 @@ impl Match {
             Deed::Split(rest) => self.split_roll(who, id, rest, value)?,
             Deed::UseTwice => self.set(who, id, 1),
             // Rolls kept for later.
-            Deed::AddToNext => {
-                let step = Bind {
-                    what: Only::Move,
-                    ..own
-                };
-                self.held = Some((value, step));
-            }
-            Deed::Store => self.set(who, id, i64::from(value)),
-            Deed::StoreBank | Deed::StorePass if !self.is_free(id) => {
-                self.set(who, id, i64::from(value));
-            }
-            Deed::StoreBank => {
-                let kept = self.var(who, id) as u32;
-                let mut pawns = self.team_on(team);
-                pawns.retain(|&p| self.can_bank(p));
-                if let Some(p) = self.pick(who, id, "bank it on whom?", &pawns, true)? {
-                    self.fire(who, id);
-                    self.set(who, id, 0);
-                    self.bank(p, kept)?;
-                }
-            }
-            Deed::StorePass => {
-                let kept = self.var(who, id) as u32;
-                if self.offer_throw(who, kept, id, None)? {
-                    self.fire(who, id);
-                    self.set(who, id, 0);
-                }
-            }
             Deed::PassBlind => self.pass_blind(who, id)?,
             Deed::AddRolls(n) => self.extra.extend(vec![false; n]),
             Deed::BuyRoll => {
@@ -310,26 +270,6 @@ impl Match {
                 }
             }
             // Pawns that change places.
-            Deed::BringOut => {
-                if let Some(p) = self.pick(who, id, "who comes out?", targets, false)? {
-                    self.come_out(p, false)?;
-                }
-            }
-            Deed::TakePlace => {
-                let cell = self.cell(who);
-                self.send_home(who);
-                let mut others = self.homebodies(team);
-                others.retain(|&p| p != who);
-                if let (Some(p), Some(cell)) = (
-                    self.pick(who, id, "who takes its place?", &others, false)?,
-                    cell,
-                ) {
-                    self.news.push("brought a pawn out".into());
-                    let to = self.progress_after_exit(p, cell);
-                    self.put(p, Some(to), &[]);
-                    self.after_exit(p, false)?;
-                }
-            }
             Deed::Swap => {
                 if let Some(p) = self.pick(who, id, "swap places with whom?", targets, false)? {
                     self.swap_places(who, p);
@@ -348,19 +288,6 @@ impl Match {
                     self.jump(who, cell, false)?;
                 }
             }
-            Deed::Summon => {
-                if let (Some(p), Some(cell)) = (
-                    self.pick(who, id, "who comes?", targets, false)?,
-                    self.cell(who),
-                ) {
-                    self.jump(p, cell, false)?;
-                }
-            }
-            Deed::Retreat => {
-                if let Some(safe) = self.cell(who).and_then(|c| self.next_safe(c, -1)) {
-                    self.jump(who, safe, false)?;
-                }
-            }
             Deed::BuySteps(most) => {
                 // The first one is paid.
                 let paid = (self.points(who) + power.price) / power.price.max(1);
@@ -375,50 +302,13 @@ impl Match {
                 self.hop((who, id), who, -i64::from(value), false)?;
                 self.bank(who, value)?;
             }
-            Deed::MoveTarget(n) => {
-                let text = format!("who moves {n}?");
-                if let Some(p) = self.pick(who, id, &text, targets, false)? {
-                    self.hop((who, id), p, n, false)?;
-                }
-            }
-            Deed::MoveCarrier(n) => {
-                if let Some(c) = self.carrier_of(team) {
-                    self.hop((who, id), c, n, false)?;
-                }
-            }
             Deed::MoveAllies(n) => self.offer_all((who, id), n)?,
             Deed::MoveBarrier => self.move_barrier(who, id)?,
             // Shields.
             Deed::ShieldSelf => self.shield(who, id),
-            Deed::ShieldTarget => {
-                if let Some(p) = self.pick(who, id, "protect whom?", targets, false)? {
-                    self.shield(p, id);
-                }
-            }
             // Foes that move.
             Deed::PushByRoll => self.push_foe(who, id, targets, -i64::from(value))?,
             Deed::Push(n) => self.push_foe(who, id, targets, -n)?,
-            Deed::PushAll(n) => {
-                for f in self.foes(team) {
-                    self.hop((who, id), f, -n, false)?;
-                }
-            }
-            Deed::Lure => {
-                if let Some(f) = self.pick(who, id, "lure whom?", targets, false)? {
-                    let step = self.toward(f, who);
-                    let steps = self.gap_of(f, who) as i64 - 1;
-                    self.hop((who, id), f, step * steps, false)?;
-                }
-            }
-            Deed::SwapFoes => {
-                let mut foes = self.foes(team);
-                if let Some(a) = self.pick(who, id, "swap which foe?", &foes, false)? {
-                    foes.retain(|&f| f != a);
-                    if let Some(b) = self.pick(who, id, "with which one?", &foes, false)? {
-                        self.swap_places(a, b);
-                    }
-                }
-            }
             Deed::SendToStart => {
                 if let Some(f) = self.pick(who, id, "send back whom?", targets, false)? {
                     if self.start_is_free(f) {
@@ -437,11 +327,6 @@ impl Match {
                     self.stun(who, id, f);
                 }
             }
-            Deed::Mark => {
-                if let Some(f) = self.pick(who, id, "mark whom?", targets, false)? {
-                    self.affect(Kind::Marked, f, who, id, End::Never);
-                }
-            }
             Deed::Hex => {
                 if let Some(foe) = self.pick_team(who, id)? {
                     self.set(who, id, foe as i64 + 1);
@@ -452,43 +337,12 @@ impl Match {
                     self.surcharge[foe] += n;
                 }
             }
-            Deed::ShutGate => {
-                if let Some(foe) = self.pick_team(who, id)? {
-                    let end = self.next_turn(foe);
-                    self.affect(Kind::Shut, (foe, TEAM), who, id, end);
-                }
-            }
             Deed::BanBanks => {
                 for foe in self.others(team).collect::<Vec<_>>() {
                     self.affect(Kind::NoBank, (foe, TEAM), who, id, End::Start(team));
                 }
             }
             // Points and the key.
-            Deed::TakePoints(n) => {
-                if let Some(f) = self.pick(who, id, "take points from whom?", targets, false)? {
-                    self.pay(f, n);
-                }
-            }
-            Deed::CollectPoints(most) => {
-                if let Some(a) = self.pick(who, id, "whose points?", targets, false)? {
-                    let most = self.points(a).min(most);
-                    let numbers: Vec<u32> = (1..=most).rev().collect();
-                    let n = self.pick_number(who, id, "how many?", &numbers)?;
-                    self.donate(a, who, Some(n))?;
-                }
-            }
-            Deed::SendPoints => {
-                if let Some(a) = self.pick(who, id, "send its points to whom?", targets, false)? {
-                    let (Some(from), Some(to)) = (self.cell(who), self.cell(a)) else {
-                        return Ok(());
-                    };
-                    if self.gauntlet(who, from, to, value)? {
-                        self.donate(who, a, None)?;
-                    } else {
-                        self.pawn_mut(who).points = 0;
-                    }
-                }
-            }
             Deed::ChoosePenPal => {
                 if let Some(a) = self.pick(who, id, "mark which ally?", targets, false)? {
                     self.set(who, id, self.code(a));
@@ -502,11 +356,8 @@ impl Match {
             }
             Deed::CallKey => {
                 if let Some(c) = self.carrier_of(team) {
-                    self.move_key(c, who)?;
+                    self.move_key(c, who);
                 }
-            }
-            Deed::PassWith(n) => {
-                self.offer_throw(who, n, id, None)?;
             }
             Deed::PassToSquare => {
                 let cells = self.drop_cells(who, value);
@@ -516,30 +367,17 @@ impl Match {
                 ) {
                     if self.gauntlet(who, from, to, value)? {
                         self.pawn_mut(who).has_key = false;
-                        self.mark(who, id, to, 0, None);
+                        self.mark(who, id, to, None);
                     } else {
                         self.lose_key(who)?;
                     }
                 }
             }
             // Markers.
-            Deed::DropPoints => {
-                let cells = self.empty_beside(who);
-                if let Some(c) = self.pick_cell(who, id, "where?", &cells)? {
-                    let n = std::mem::take(&mut self.pawn_mut(who).points);
-                    self.mark(who, id, c, n, None);
-                }
-            }
             Deed::DropKey => {
                 if let Some(cell) = self.cell(who) {
                     self.pawn_mut(who).has_key = false;
-                    self.mark(who, id, cell, 0, None);
-                }
-            }
-            Deed::MarkBeside => {
-                let cells = self.empty_beside(who);
-                if let Some(c) = self.pick_cell(who, id, "block which square?", &cells)? {
-                    self.mark(who, id, c, 0, Some(team));
+                    self.mark(who, id, cell, None);
                 }
             }
             Deed::MarkPlain(most) => {
@@ -551,44 +389,19 @@ impl Match {
                     if old.len() >= most {
                         self.tokens.remove(old[0]);
                     }
-                    self.mark(who, id, c, 0, None);
+                    self.mark(who, id, c, None);
                 }
             }
             Deed::MarkSafeForTurn(reach) => {
                 let cells = self.safe_near(who, reach);
                 if let Some(c) = self.pick_cell(who, id, "which square protects no one?", &cells)? {
-                    self.mark(who, id, c, 0, Some(team));
+                    self.mark(who, id, c, Some(team));
                 }
             }
             Deed::MarkSafe(reach) | Deed::MarkSafeOnce(reach) => {
                 let cells = self.safe_near(who, reach);
                 if let Some(c) = self.pick_cell(who, id, "mark which safe square?", &cells)? {
-                    self.mark(who, id, c, 0, None);
-                }
-            }
-            Deed::MarkEmpty(_) | Deed::MarkUnsafe => {
-                self.tokens.retain(|t| t.ability != id || t.by != who);
-                let many = match power.deed {
-                    Deed::MarkEmpty(many) => many,
-                    _ => 1,
-                };
-                for _ in 0..many {
-                    let cells = self.token_cells(who, id, power.deed);
-                    let text = "where does the marker go?";
-                    if let Some(c) = self.pick_cell(who, id, text, &cells)? {
-                        self.mark(who, id, c, 0, None);
-                    }
-                }
-            }
-            Deed::RemoveMarker => {
-                let labels: Vec<String> = self
-                    .tokens
-                    .iter()
-                    .map(|t| format!("{}: {}", t.name(), self.cell_name(t.cell)))
-                    .collect();
-                let i = self.pick_label(who, id, "which marker?", &labels)?;
-                if i < self.tokens.len() {
-                    self.tokens.remove(i);
+                    self.mark(who, id, c, None);
                 }
             }
             // Abilities.
@@ -608,16 +421,122 @@ impl Match {
                     }
                 }
             }
-            Deed::SwapKits => {
-                if let Some(p) = self.pick(who, id, "swap abilities with whom?", targets, false)? {
-                    self.swap_kits(who, p);
-                }
-            }
             Deed::Disarm => {
                 if let Some(f) = self.pick(who, id, "disarm whom?", targets, false)? {
                     let end = self.next_turn(f.0);
                     self.affect(Kind::Mute, f, who, id, end);
                     self.affect(Kind::Mute, f, who, id, End::Now);
+                }
+            }
+            Deed::PushAll(n) => {
+                for f in self.preys(who) {
+                    self.hop((who, id), f, -n, false)?;
+                }
+            }
+            Deed::SwapFoes => {
+                let mut foes = self.preys(who);
+                if let Some(a) = self.pick(who, id, "swap which foe?", &foes, false)? {
+                    foes.retain(|&f| f != a);
+                    if let Some(b) = self.pick(who, id, "with which one?", &foes, false)? {
+                        self.swap_places(a, b);
+                    }
+                }
+            }
+            Deed::GambleShot(least) => {
+                if let Some(f) = self.pick(who, id, "shoot whom?", targets, false)? {
+                    let hit = self.die()? >= least;
+                    self.strike(if hit { f } else { who })?;
+                }
+            }
+            Deed::Confuse => {
+                if let Some(f) = self.pick(who, id, "confuse whom?", targets, false)? {
+                    self.affect(Kind::Confused, f, who, id, End::Never);
+                }
+            }
+            Deed::Bench => {
+                if let Some(foe) = self.pick_team(who, id)? {
+                    let end = self.next_turn(foe);
+                    self.affect(Kind::Skip, (foe, TEAM), who, id, end);
+                }
+            }
+            Deed::TakePoints(most) => {
+                if let Some(f) = self.pick(who, id, "take points from whom?", targets, false)? {
+                    let n = self.points(f).min(most);
+                    self.pay(f, n);
+                    self.gain(who, n)?;
+                }
+            }
+            Deed::GivePoints(n) => {
+                if let Some(a) = self.pick(who, id, "who gets the points?", targets, false)? {
+                    self.gain(a, n)?;
+                }
+            }
+            Deed::LowerCost(n) => self.lower_cost(team, n),
+            // Turns.
+            Deed::ChooseRoll => {
+                let sides: Vec<u32> = (1..=6).collect();
+                let n = self.pick_number(who, id, "what do you roll?", &sides)?;
+                self.fire(who, id);
+                self.rolled(n)?;
+            }
+            Deed::BankInstead(n) => {
+                self.fire(who, id);
+                self.bank(who, n)?;
+                self.after_action()?;
+            }
+            Deed::ExtraTurn => self.memory.again = true,
+            Deed::TimeOut => {
+                self.fire(who, id);
+                for p in self.team_on(team) {
+                    self.shield(p, id);
+                }
+                self.after_action()?;
+            }
+            // Its own place.
+            Deed::JumpAcross => {
+                if let Some(cell) = self.across(who) {
+                    self.jump(who, cell, false)?;
+                }
+            }
+            Deed::Wall => self.affect(Kind::Wall, who, who, id, End::Start(team)),
+            // Passes.
+            Deed::CallPass(n) => {
+                if let Some(c) = self.carrier_of(team) {
+                    if let Some(throw) = self.throw_from(c, who, n) {
+                        self.throw_key(throw)?;
+                    }
+                }
+            }
+            Deed::PassBonus => {
+                let mut allies = self.allies(who);
+                allies.retain(|&a| self.throw_from(who, a, value).is_some());
+                if let Some(a) = self.pick(who, id, "pass the key to whom?", &allies, false)? {
+                    if let Some(throw) = self.throw_from(who, a, value) {
+                        self.throw_key(throw)?;
+                    }
+                }
+            }
+            Deed::MarkEmpty(many) => {
+                self.tokens.retain(|t| t.ability != id || t.by != who);
+                for _ in 0..many {
+                    let cells = self.token_cells(who, id, many);
+                    let text = "where does the marker go?";
+                    if let Some(c) = self.pick_cell(who, id, text, &cells)? {
+                        self.mark(who, id, c, None);
+                    }
+                }
+            }
+            // Abilities.
+            Deed::Shift => {
+                if let Some(new) = self.pick_unpicked(who, id)? {
+                    self.set_kit(who, vec![new]);
+                }
+            }
+            Deed::Recharge => {
+                if let Some(a) = self.pick(who, id, "recharge whom?", targets, false)? {
+                    for spent in self.used_up(a) {
+                        self.spent.remove(&(a, spent));
+                    }
                 }
             }
         }
@@ -631,7 +550,6 @@ impl Match {
         let mut others: Vec<Who> = self.of(who.0).filter(|&p| p != who).collect();
         others.retain(|&p| match rest {
             Rest::Ally => self.cell(p).is_some(),
-            Rest::InHallway => self.inside(p),
             Rest::Itself => false,
         });
         let (other, what) = if rest == Rest::Itself {
@@ -665,7 +583,7 @@ impl Match {
         self.memory.rolls += 1;
         self.roll = Some(n);
         if n == AGAIN_ROLL {
-            self.sixth()?;
+            self.sixth();
         }
         self.set(who, id, self.code(to));
         match self.throw_from(who, to, n) {
@@ -694,22 +612,6 @@ impl Match {
         Ok(())
     }
 
-    /// Brings a pawn out with a roll that is not a forced 5.
-    fn exit_with(&mut self, who: Who, value: u32) -> Res {
-        let by = if value == SPAWN_ROLL {
-            None
-        } else {
-            self.exit_by(who, value)
-        };
-        self.come_out(who, false)?;
-        let Some((w, id)) = by else { return Ok(()) };
-        self.fire(w, id);
-        if catalog::change(id, Rule::HalfFirstMove).is_some() {
-            self.set(who, id, 1);
-        }
-        Ok(())
-    }
-
     /// Replaces the roll in hand. Whether it was a 6, and is one now, counts.
     fn change_roll(&mut self, value: u32, counts: bool) -> Res {
         let six = self.roll == Some(AGAIN_ROLL) && !self.quiet && self.again > 0;
@@ -723,7 +625,7 @@ impl Match {
             bonus: false,
         };
         if value == AGAIN_ROLL && counts && !self.quiet {
-            self.sixth()?;
+            self.sixth();
         } else if value == AGAIN_ROLL {
             self.quiet = true;
         }
@@ -782,14 +684,10 @@ impl Match {
         Ok(true)
     }
 
-    /// The empty squares next to a pawn.
-    fn empty_beside(&self, who: Who) -> Vec<usize> {
-        let Some(cell) = self.cell(who) else {
-            return Vec::new();
-        };
-        let mut cells = vec![self.shift(cell, 1), self.shift(cell, -1)];
-        cells.retain(|&c| self.on_cell(c).is_empty());
-        cells
+    /// The square straight across the board, if there is room for a pawn.
+    fn across(&self, who: Who) -> Option<usize> {
+        let cell = self.shift(self.cell(who)?, self.ring() as i64 / 2);
+        self.has_room(who, cell).then_some(cell)
     }
 
     /// Empty safe squares a pass reaches.
@@ -816,19 +714,14 @@ impl Match {
 
     /// Where a marker can go. One that is alone replaces the last one, so it
     /// can also go there.
-    fn token_cells(&self, who: Who, id: u16, deed: Deed) -> Vec<usize> {
-        let alone = !matches!(deed, Deed::MarkEmpty(2..));
+    fn token_cells(&self, who: Who, id: u16, many: usize) -> Vec<usize> {
         let taken = |c: usize| {
             self.tokens
                 .iter()
-                .any(|t| t.cell == c && !(alone && (t.ability, t.by) == (id, who)))
+                .any(|t| t.cell == c && !(many == 1 && (t.ability, t.by) == (id, who)))
         };
         (0..self.ring())
-            .filter(|&c| {
-                !taken(c)
-                    && self.on_cell(c).is_empty()
-                    && !(deed == Deed::MarkUnsafe && self.is_safe(c))
-            })
+            .filter(|&c| !taken(c) && self.on_cell(c).is_empty())
             .collect()
     }
 

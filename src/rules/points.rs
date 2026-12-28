@@ -9,21 +9,23 @@ impl Match {
         let cheapest = self
             .has(who, Rule::KeyCost)
             .into_iter()
-            .chain(
-                self.ours_on(team, Rule::KeyCostHere)
-                    .filter(|s| self.with(s.who, who)),
-            )
             .chain(self.ours(team, Rule::TeamKeyCost))
             .map(Source::count)
+            .chain(self.altar(who).map(|(_, cost)| cost))
             .chain(self.next_cost[team])
             .min()
             .unwrap_or(KEY_POINTS);
-        let stalls = self.any(Rule::FoeLastKeyCost).into_iter();
-        let stall = stalls
-            .filter(|s| s.who.0 != team && self.is_finishing(team))
-            .map(Source::count)
-            .max();
-        cheapest + self.surcharge[team] + stall.unwrap_or(0)
+        cheapest + self.surcharge[team]
+    }
+
+    /// The marker of its team a pawn is on that makes the key cheaper, and how
+    /// much it costs there.
+    fn altar(&self, who: Who) -> Option<(Token, u32)> {
+        let cell = self.cell(who)?;
+        self.tokens.iter().find_map(|t| match t.marker() {
+            Some(Marker::KeyCost(cost)) if t.cell == cell && t.by.0 == who.0 => Some((*t, cost)),
+            _ => None,
+        })
     }
 
     /// What lets a pawn hold points while its team has a key.
@@ -52,22 +54,21 @@ impl Match {
     }
 
     fn room_after_lap(&self, who: Who) -> u32 {
-        if self.at_home(who) {
-            let most = [Rule::BankAtHome, Rule::HomeVault].map(|rule| self.own(who, rule));
-            return most
-                .into_iter()
-                .flatten()
-                .map(Source::count)
-                .max()
-                .unwrap_or(0);
-        }
         if self.cell(who).is_none() {
             return 0;
         }
-        if self.team_key(who.0) {
-            return self.side_savings(who).map_or(0, Source::count);
-        }
-        KEY_POINTS + 6
+        let most = if self.team_key(who.0) {
+            self.side_savings(who).map_or(0, Source::count)
+        } else {
+            KEY_POINTS + 6
+        };
+        most.min(self.cap(who))
+    }
+
+    /// The most points an ability lets a pawn hold.
+    fn cap(&self, who: Who) -> u32 {
+        self.has(who, Rule::PointsCap)
+            .map_or(u32::MAX, Source::count)
     }
 
     /// true if a foe's ability keeps a pawn from banking.
@@ -75,11 +76,8 @@ impl Match {
         if self.under(Kind::NoBank, who) {
             return true;
         }
-        self.theirs_on(who.0, Rule::BanBankOnSafe)
-            .any(|s| self.with(s.who, who) && self.on_safe(who))
-            || self
-                .theirs_on(who.0, Rule::BanBankNear)
-                .any(|s| self.near(s.who, who, s.reach))
+        self.theirs_on(who.0, Rule::BanBankNear)
+            .any(|s| self.near(s.who, who, s.reach))
     }
 
     /// true if a roll can be banked on a pawn.
@@ -87,12 +85,7 @@ impl Match {
         if self.is_bound(who, Only::Any) || self.has_key(who) {
             return false;
         }
-        let home = self.at_home(who) && self.own(who, Rule::BankAtHome).is_some();
-        let there = self.cell(who).is_some() || home;
-        there
-            && self.points(who) < self.room(who)
-            && !(self.team_key(who.0) && self.cell(who).is_none())
-            && !self.bank_blocked(who)
+        self.cell(who).is_some() && self.points(who) < self.room(who) && !self.bank_blocked(who)
     }
 
     /// Spends a roll on points for a pawn.
@@ -101,41 +94,22 @@ impl Match {
         self.news
             .push(format!("banked {worth} on pawn {}", self.name(who)));
         let mut n = i64::from(worth);
-        if let Some(s) = self.own(who, Rule::BankFlat) {
-            self.fire(who, s.id);
-            n = s.n;
-        }
         if let Some(s) = self.side_savings(who).filter(|_| self.team_key(who.0)) {
             // A twin key is noted once it is built.
             if s.who != who {
                 self.fire(s.who, s.id);
             }
         }
-        if self.cell(who).is_some() {
-            for s in self.all_own(who, Rule::BankMore) {
-                n += s.n;
-                self.fire(who, s.id);
-            }
+        if let Some(s) = self.has(who, Rule::BankSix).filter(|_| value == AGAIN_ROLL) {
+            self.fire(who, s.id);
+            n = s.n;
         }
-        for s in self.ours(who.0, Rule::BankAfterLoss) {
-            if self.var(s.who, s.id) == 1 {
-                self.set(s.who, s.id, 0);
-                self.fire(s.who, s.id);
-                n += s.n;
-            }
+        for s in self.all_own(who, Rule::BankTimes) {
+            self.fire(who, s.id);
+            n *= s.n;
         }
-        for t in self.tokens.clone() {
-            let here = t.by.0 == who.0 && self.cell(who) == Some(t.cell);
-            if let (Some(Marker::Bank(more)), true) = (t.marker(), here) {
-                self.fire(t.by, t.ability);
-                n += more;
-            }
-        }
-        for s in self.theirs_on(who.0, Rule::TaxBank) {
-            if self.near(s.who, who, s.reach) {
-                self.fire(s.who, s.id);
-                n -= s.n;
-            }
+        if let Some(s) = self.has(who, Rule::LoseOnOne) {
+            self.set(who, s.id, 1);
         }
         for s in self.theirs_on(who.0, Rule::TitheBank) {
             if self.near(s.who, who, s.reach) && n >= s.n {
@@ -172,24 +146,20 @@ impl Match {
                 n = if more <= s.count() { 0 } else { n + more };
             }
         }
-        let before = self.points(who);
         self.deposit(who, n)?;
-        self.after_bank(who, before)
+        self.after_bank(who)
     }
 
     /// What follows a bank.
-    fn after_bank(&mut self, who: Who, before: u32) -> Res {
-        let points = self.points(who);
-        if let Some(s) = self.has(who, Rule::MoveAfterBank) {
-            self.offer(s.by(), who, s.n)?;
-        }
+    fn after_bank(&mut self, who: Who) -> Res {
         if let Some(s) = self.has(who, Rule::ShieldAfterBank) {
             self.fire(who, s.id);
             self.shield(who, s.id);
         }
-        if let Some(s) = self.has(who, Rule::MoveAtPoints) {
-            if points as usize >= s.reach && (before as usize) < s.reach {
-                self.offer(s.by(), who, s.n)?;
+        for s in self.ours_on(who.0, Rule::BankElsewhere) {
+            if s.who != who && !self.team_key(who.0) {
+                self.fire(s.who, s.id);
+                self.gain(s.who, s.count())?;
             }
         }
         Ok(())
@@ -217,11 +187,25 @@ impl Match {
         let second = self.team_key(who.0) && self.has(who, Rule::TwinKey).is_none();
         let builds = self.cell(who).is_some() && !second && room >= cost;
         if total >= cost && builds {
-            return self.forge(who);
+            let more = self.own(who, Rule::MoveOverflow);
+            if let Some((token, _)) = self.altar(who) {
+                self.fire(token.by, token.ability);
+            }
+            self.forge(who)?;
+            if let Some(s) = more.filter(|_| total > cost) {
+                self.offer(s.by(), who, i64::from(total - cost))?;
+            }
+            return Ok(());
         }
         let most = room.min(cost - 1);
         let points = total.min(most).max(before);
         self.pawn_mut(who).points = points;
+        if let Some(s) = self.has(who, Rule::RollAtPoints) {
+            if points == s.count() && before != points && who.0 == self.turn {
+                self.fire(who, s.id);
+                self.extra.push(false);
+            }
+        }
         Ok(())
     }
 
@@ -250,9 +234,6 @@ impl Match {
             self.affect(Kind::Shut, (team, TEAM), s.who, s.id, end);
             self.affect(Kind::Shut, (team, TEAM), s.who, s.id, End::Now);
         }
-        for s in self.ours_on(team, Rule::MoveOnKey) {
-            self.offer(s.by(), s.who, s.n)?;
-        }
         let pass = self.has(who, Rule::PassOnKey);
         if let Some(s) = pass.filter(|_| turn && self.has_key(who)) {
             let value = self.logged_choice(who, s.id, "pass the key at once with a new roll?")?;
@@ -260,7 +241,27 @@ impl Match {
                 self.offer_throw(who, value, s.id, None)?;
             }
         }
-        self.key_at_gate(who)
+        if let Some(s) = self.has(who, Rule::GiveOnKey) {
+            let near = self.allies_near(who, s.reach);
+            if let Some(a) = self.pick(who, s.id, "who takes the key?", &near, true)? {
+                self.fire(who, s.id);
+                self.hand_over(who, a);
+            }
+        }
+        if let Some(s) = self.has(who, Rule::SafeOnKey) {
+            let at = self.cell(who);
+            let safe = at.and_then(|at| {
+                let safe = self.next_safe(at, 1)?;
+                (self.dist(at, safe) <= s.reach && self.has_room(who, safe)).then_some(safe)
+            });
+            if let Some(safe) = safe {
+                if self.may(who, s.id, "move to the next safe square?")? {
+                    self.fire(who, s.id);
+                    self.jump(who, safe, false)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Offers a new roll, and rolls it.
@@ -272,29 +273,15 @@ impl Match {
         self.die().map(Some)
     }
 
-    /// A pawn that gets the key at its gate can go in at once.
-    fn key_at_gate(&mut self, who: Who) -> Res {
-        let at_gate = self.pawn(who).progress == Some(self.board.entry_steps());
-        let ready = at_gate && self.has_lapped(who) && self.has_key(who);
-        if let Some(s) = self.has(who, Rule::EnterOnKey).filter(|_| ready) {
-            if self.can_hop(who, 1) {
-                self.fire(who, s.id);
-                self.hop(s.by(), who, 1, false)?;
-            }
-        }
-        Ok(())
-    }
-
     /// Changes the carrier, without anything else.
-    pub(super) fn move_key(&mut self, from: Who, to: Who) -> Res {
+    pub(super) fn move_key(&mut self, from: Who, to: Who) {
         self.pawn_mut(from).has_key = false;
-        self.take_key(to)
+        self.take_key(to);
     }
 
     /// Gives a pawn a key that nobody has.
-    pub(super) fn take_key(&mut self, who: Who) -> Res {
+    pub(super) fn take_key(&mut self, who: Who) {
         self.pawn_mut(who).has_key = true;
-        self.key_at_gate(who)
     }
 
     // Giving.
@@ -313,11 +300,6 @@ impl Match {
         }
         if key {
             return None;
-        }
-        if self.at_home(to) && self.cell(from).is_some() {
-            if let Some(s) = self.own(to, Rule::HomeVault) {
-                return Some(s.by());
-            }
         }
         if self.cell(from).is_none() || self.cell(to).is_none() {
             return None;
@@ -378,7 +360,7 @@ impl Match {
             && self.points(to) < KEY_POINTS
             // They would be lost.
             && !(self.waits_for_lap(to) && self.points(to) + 1 >= self.key_cost(to))
-            && !(self.at_home(to) && self.points(to) >= self.room(to))
+            && self.points(to) < self.cap(to)
     }
 
     /// Gives the key, or else the points.
@@ -388,37 +370,11 @@ impl Match {
             self.fire(w, id);
         }
         if key {
-            self.hand_over(from, to)
+            self.hand_over(from, to);
+            Ok(())
         } else {
             self.donate(from, to, None)
         }
-    }
-
-    /// Offers two pawns to give each other their points.
-    pub(super) fn swap_points(&mut self, by: Who, id: u16, a: Who, b: Who) -> Res {
-        let mut ways = vec![(a, b), (b, a)];
-        ways.retain(|&(from, to)| self.can_donate(from, to));
-        if ways.is_empty() {
-            return Ok(());
-        }
-        let mut labels: Vec<String> = ways
-            .iter()
-            .map(|&(from, to)| {
-                format!(
-                    "{} → {}: {} points",
-                    self.name(from),
-                    self.name(to),
-                    self.points(from)
-                )
-            })
-            .collect();
-        labels.push("No".into());
-        let i = self.pick_label(by, id, "give points?", &labels)?;
-        if let Some(&(from, to)) = ways.get(i) {
-            self.fire(by, id);
-            self.donate(from, to, None)?;
-        }
-        Ok(())
     }
 
     /// Moves the points of a pawn, or some of them, to another one.
@@ -434,29 +390,46 @@ impl Match {
             self.name(from),
             self.name(to)
         ));
-        if self.team_key(to.0) || self.cell(to).is_none() {
-            // It can hold them, though it could not bank them.
-            let most = if self.at_home(to) {
-                self.room(to)
-            } else {
-                KEY_POINTS - 1
-            };
-            let pawn = self.pawn_mut(to);
-            pawn.points = (pawn.points + given).min(most).max(pawn.points);
-        } else {
-            self.deposit(to, given)?;
+        let double = self.has(from, Rule::DoubleGift);
+        self.receive(to, given)?;
+        // The rest only as much as does not build the key.
+        let spare = (KEY_POINTS - 1).saturating_sub(self.points(to));
+        if let Some(s) = double.filter(|_| spare > 0 && !self.has_key(to)) {
+            self.fire(from, s.id);
+            self.receive(to, given.min(spare))?;
         }
         Ok(())
     }
 
+    /// Adds points another pawn gave. It can hold them with a key in its team,
+    /// though it could not bank them.
+    fn receive(&mut self, who: Who, n: u32) -> Res {
+        if !self.team_key(who.0) {
+            return self.deposit(who, n);
+        }
+        let most = (KEY_POINTS - 1).min(self.cap(who));
+        let pawn = self.pawn_mut(who);
+        pawn.points = (pawn.points + n).min(most).max(pawn.points);
+        Ok(())
+    }
+
     /// Gives the key to an ally by hand.
-    pub(super) fn hand_over(&mut self, from: Who, to: Who) -> Res {
+    pub(super) fn hand_over(&mut self, from: Who, to: Who) {
         self.news.push(format!(
             "gave the key from pawn {} to pawn {}",
             self.name(from),
             self.name(to)
         ));
-        self.move_key(from, to)
+        self.move_key(from, to);
+        if let Some(s) = self.has(from, Rule::ShieldOnHandOver) {
+            self.fire(from, s.id);
+            self.shield(to, s.id);
+        }
+        let turn = from.0 == self.turn;
+        if let Some(s) = self.has(from, Rule::RollOnHandOver).filter(|_| turn) {
+            self.fire(from, s.id);
+            self.extra.push(false);
+        }
     }
 
     // Losing the key.
@@ -467,11 +440,12 @@ impl Match {
         for s in self.ours_on(team, Rule::BackupKey) {
             if s.who != who {
                 self.fire(s.who, s.id);
-                return self.move_key(who, s.who);
+                self.move_key(who, s.who);
+                return Ok(());
             }
         }
         self.pawn_mut(who).has_key = false;
-        self.key_gone(team);
+        self.key_destroyed(team);
         if self.cell(who).is_none() {
             return Ok(());
         }
@@ -484,17 +458,12 @@ impl Match {
         Ok(())
     }
 
-    /// One step from a pawn towards another one, forward or back.
-    pub(super) fn toward(&self, from: Who, to: Who) -> i64 {
-        match (self.ahead(from, to), self.ahead(to, from)) {
-            (Some(0), _) | (None, _) | (_, None) => 0,
-            (Some(ahead), Some(back)) => {
-                if ahead <= back {
-                    1
-                } else {
-                    -1
-                }
-            }
+    /// What comes of a team's key being destroyed.
+    pub(super) fn key_destroyed(&mut self, team: usize) {
+        self.key_gone(team);
+        for s in self.ours(team, Rule::KeyCostAfterLoss) {
+            self.fire(s.who, s.id);
+            self.lower_cost(team, s.count());
         }
     }
 

@@ -430,30 +430,6 @@ fn going_back_past_the_start_does_not_open_the_hallway() {
 }
 
 #[test]
-fn abilities_that_enter_the_hallway_need_the_lap_too() {
-    // Side Gate, one square past the entry.
-    for (pawn, enters) in [(carrier(1), false), (lapped(carrier(1)), true)] {
-        let mut g = game([pawn, at(5), HOME, HOME], [HOME; 4]);
-        g.set_kit((0, 0), vec![656]);
-        let inside = g.plans((0, 0), 3, false).iter().any(|p| p.to > LAP);
-        assert_eq!(inside, enters);
-    }
-    // It needs all of it, even on the last square before the entry.
-    for (pawn, enters) in [(carrier(33), false), (lapped(carrier(33)), true)] {
-        let mut g = game([pawn, at(5), HOME, HOME], [HOME; 4]);
-        g.set_kit((0, 0), vec![656]);
-        // A 1 takes it to the entry, or straight in.
-        let inside = g.plans((0, 0), 1, false).iter().any(|p| p.to > LAP);
-        assert_eq!(inside, enters);
-    }
-    // Doorstep Entry: just out of home, on the entry.
-    let mut g = game([at(0), carrier(0), HOME, HOME], [HOME; 4]);
-    g.set_kit((0, 0), vec![638]);
-    act(&mut g, Action::Give { from: 1, to: 0 });
-    assert_eq!(g.pawns[0][0], carrier(0));
-}
-
-#[test]
 fn a_jump_or_swap_back_past_the_start_is_not_a_lap() {
     let who = (0, 0);
     let mut g = game([at(2), at(31), HOME, HOME], [HOME; 4]);
@@ -481,7 +457,7 @@ fn deleted_abilities_cannot_be_picked() {
         ..BoardConfig::default()
     };
     let mut g = Match::with_draft(Board::build(&config).unwrap());
-    for id in [1, 43, 479, 636, 959, catalog::COUNT as u16 + 1] {
+    for id in [1, 43, 479, 636, 971, catalog::COUNT as u16 + 1] {
         assert!(!catalog::exists(id));
         assert!(!g.unpicked().contains(&id));
         g.pick_ability(0, id, &mut no_duel);

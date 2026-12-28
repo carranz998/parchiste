@@ -1,7 +1,7 @@
 
-extra-roll on-roll at-home self unlimited mobility
+
 jump exit-home on-exit main-track self nearby unlimited cannot-capture mobility
-exit-home on-exit main-track ally unlimited support mobility
+
 jump capture on-exit main-track foe nearby unlimited aggressive
 
 gain-points on-exit main-track no-key self unlimited economy
@@ -10,12 +10,15 @@ swap-places on-exit main-track any-pawn anywhere unlimited cannot-capture mobili
 
 move on-exit main-track self unlimited cannot-capture mobility
 exit-home turn-start main-track ally unlimited support mobility
+extra-roll on-exit main-track self unlimited mobility
+
+
+move on-exit main-track ally unlimited cannot-capture support mobility
 
 
 
 
 
-transfer-points on-donate at-home self ally anywhere unlimited points-capped economy
 
 
 
@@ -23,84 +26,81 @@ transfer-points on-donate at-home self ally anywhere unlimited points-capped eco
 
 
 
-swap-places exit-home activated main-track self ally once-per-game costs-roll mobility
 
 
 
 
-exit-home on-roll at-home self unlimited mobility
-
-exit-home on-roll on-captured main-track ally unlimited support comeback
 
 
 
 
-exit-home extra-roll on-roll at-home self once-per-turn mobility gamble
 
-modify-roll on-move main-track self unlimited cannot-capture mobility
+
+
+
 move move-backward on-move main-track self unlimited cannot-capture mobility
 move modify-roll on-move main-track self ally once-per-turn support mobility
 
 move on-move main-track self ally same-cell once-per-turn cannot-capture support mobility
 
 move jump on-move main-track self unlimited defensive mobility
-swap-places activated main-track self ally nearby unlimited costs-roll mobility
+
 push-pull activated main-track foe nearby once-per-turn costs-roll control
 
+move on-move main-track self unlimited defensive mobility
 
-move modify-roll on-roll on-move main-track self once-per-turn mobility
 
 move push-pull on-move main-track ally nearby once-per-turn support
+move on-move main-track ally same-cell once-per-turn cannot-capture support mobility
 
-move modify-roll place-marker on-roll main-track self unlimited mobility
-move passive main-track ally same-cell once-per-turn support mobility
+
 move on-move main-track self unlimited mobility
+move jump on-move start-cell self once-per-turn cannot-capture not-as-carrier mobility
 
-
-
+move modify-roll passive main-track self unlimited cannot-capture mobility
 
 swap-places activated main-track self foe anywhere once-per-game mobility control
 
+move activated main-track self once-per-game cannot-capture costs-roll mobility
+protect passive main-track empty self unlimited defensive
 
 
 
-move on-move main-track self unlimited mobility
-push-pull activated main-track foe anywhere once-per-game control disruption
 
 
-move on-move main-track self unlimited mobility
 
 
-move passive hallway-entrance self nearby unlimited mobility
+
+
 
 move on-move main-track self unlimited mobility gamble
 
-
+push-pull restrict-foe activated main-track foe anywhere once-per-game control disruption
 
 block restrict-foe on-foe-move main-track foe adjacent unlimited control
 
 
-push-pull activated main-track foe nearby once-per-game aggressive control
 
 
+move passive main-track ally unlimited cannot-capture support mobility
 
-extra-roll on-roll safe-square self unlimited mobility
+
 move modify-roll on-roll main-track self unlimited mobility
 
 
 
-extra-roll modify-roll on-roll main-track self once-per-key mobility
 
 
 
 
+modify-roll gain-points on-roll on-bank main-track self unlimited economy
 
 
 modify-roll activated on-roll main-track self once-per-turn economy mobility
 reroll on-roll main-track self once-per-turn mobility gamble
 
-drain-points activated main-track foe nearby once-per-turn costs-roll disruption
-swap-places activated main-track foe nearby unlimited costs-roll mobility control
+
+
 reroll modify-roll on-roll main-track self once-per-turn mobility gamble
 
 
@@ -109,25 +109,25 @@ modify-roll on-roll main-track self once-per-turn mobility
 
 
 
-protect cancel on-roll main-track self ally once-per-game defensive support
 
+move protect on-roll main-track self unlimited defensive mobility gamble
 
 
 swap-places on-roll main-track self ally anywhere unlimited not-as-carrier costs-roll mobility
-gain-points on-roll main-track no-key self unlimited economy
 
 
 
 
+protect on-roll on-move main-track self unlimited not-as-carrier defensive
+
+
+gain-points on-roll on-move main-track no-key self unlimited economy
 
 
 
+modify-roll on-roll main-track whole-team once-per-game support mobility
+gain-points turn-start main-track no-key self unlimited costs-roll economy
 
-modify-roll on-roll on-move main-track self unlimited mobility
-
-
-
-modify-roll on-roll main-track self unlimited mobility
 
 modify-roll activated on-roll main-track whole-team once-per-game mobility
 
@@ -136,36 +136,36 @@ modify-roll activated on-roll main-track whole-team once-per-game mobility
 
 
 
+extra-roll turn-end main-track whole-team once-per-game mobility
 
 
-move turn-end main-track self unlimited cannot-capture mobility
 
 
-
+restrict-foe activated main-track foe anywhere once-per-game control disruption
 
 
 modify-roll restrict-foe activated on-roll main-track foe once-per-game disruption
-modify-roll place-marker turn-end main-track self unlimited mobility comeback
-extra-roll turn-start main-track whole-team unlimited mobility comeback
+
+
 
 
 
 move modify-roll foe-turn main-track self once-per-turn cannot-capture mobility
 gain-points drain-points on-bank main-track no-key self foe nearby once-per-turn economy disruption
-
-
+protect transfer-key on-captured on-pass main-track carrier self ally once-per-key defensive
+reroll restrict-foe foe-turn on-captured main-track foe once-per-turn defensive disruption
 move protect on-captured main-track self ally nearby once-per-turn defensive support
 
+swap-places protect on-captured main-track own-carrier nearby once-per-key defensive support
+restrict-foe cancel foe-turn main-track foe once-per-game recharges control disruption
 
-
-modify-roll restrict-foe foe-turn main-track foe once-per-game disruption
 
 move foe-turn main-track self unlimited cannot-capture mobility gamble
-modify-roll foe-turn on-roll main-track whole-team once-per-game defensive mobility
 
+move jump protect foe-turn main-track self once-per-game defensive
 restrict-foe foe-turn main-track foe once-per-game control disruption
 
-swap-places foe-turn main-track self ally anywhere once-per-game not-as-carrier defensive mobility
+
 move-backward capture on-move main-track self foe once-per-turn aggressive
 capture on-foe-move main-track foe adjacent once-per-turn aggressive
 gain-points drain-points transfer-points on-capture main-track self foe unlimited aggressive economy
@@ -173,43 +173,43 @@ gain-points drain-points transfer-points on-capture main-track self foe unlimite
 capture send-home place-marker turn-end main-track foe cell adjacent unlimited no-capture-bonus aggressive control
 
 
-
-
+capture send-home on-capture main-track foe adjacent unlimited no-capture-bonus aggressive
+capture on-move main-track foe-carrier nearby once-per-turn aggressive
 capture send-home on-move main-track with-allies foe adjacent unlimited no-capture-bonus aggressive
 
 capture place-marker turn-start main-track foe anywhere unlimited no-capture-bonus aggressive support
-
+drain-points on-capture main-track foe nearby unlimited aggressive disruption
 
 capture on-move main-track foe once-per-game aggressive
 
 
+restrict-foe on-capture main-track foe unlimited aggressive disruption
+protect on-capture main-track self unlimited not-as-carrier aggressive defensive
 
-
-move capture on-move main-track self foe unlimited no-capture-bonus aggressive
 
 
 
 
 move on-capture main-track self unlimited cannot-capture support mobility
 
-
+push-pull on-capture main-track foe anywhere unlimited aggressive control
 
 send-home activated main-track foe anywhere once-per-game aggressive disruption
+capture send-home activated main-track self foe nearby once-per-turn no-capture-bonus aggressive gamble
+
+bonus-move on-capture on-bonus main-track self ally unlimited support mobility
+bonus-move gain-points on-capture on-bonus main-track no-key self unlimited aggressive economy
+transfer-key pass-boost on-bonus on-pass main-track self own-carrier unlimited support mobility
+
+
+push-pull bonus-move on-capture on-bonus main-track foe anywhere unlimited aggressive control
+
+block restrict-foe on-foe-move on-bonus main-track foe unlimited defensive control
+bonus-move on-reach-home finished whole-team unlimited mobility
 
 
 
 
-
-
-
-
-
-
-
-
-
-
-key-cost on-reach-home finished whole-team unlimited economy
 
 bonus-move game-start on-capture main-track foe unlimited aggressive
 
@@ -218,50 +218,41 @@ bonus-move game-start on-capture main-track foe unlimited aggressive
 
 
 
-
+pass-barrier bonus-move on-bonus main-track whole-team unlimited support mobility
 bonus-move on-bonus main-track whole-team unlimited mobility gamble
-protect on-bonus main-track self ally unlimited not-as-carrier defensive support
 
 
+move bonus-move restrict-foe on-bonus main-track self foe nearby unlimited cannot-capture mobility disruption
 restrict-foe on-bonus main-track foe nearby unlimited control disruption
+bonus-move on-bonus main-track whole-team once-per-game mobility
 
-move bonus-move on-bonus main-track self unlimited mobility
-
+extra-roll on-bonus main-track self once-per-turn mobility
 restrict-foe on-captured on-bonus main-track foe unlimited control disruption
-modify-roll bonus-move on-bonus main-track whole-team unlimited cannot-capture mobility
 
-gain-points on-bonus main-track no-key self unlimited economy
+
+
 
 
 extra-roll bonus-move on-bonus main-track whole-team once-per-turn mobility
-move on-foe-move main-track self ally unlimited mobility comeback
+
+bonus-move on-capture main-track whole-team unlimited aggressive gamble
 
 
-protect force-duel on-captured main-track self unlimited not-as-carrier defensive
 protect on-captured main-track self unlimited defensive
 
-
+transfer-points on-captured main-track ally nearby unlimited defensive support
 
 send-home on-captured main-track foe unlimited aggressive defensive
-capture place-marker on-captured main-track foe unlimited aggressive comeback
-restrict-foe on-captured main-track foe unlimited defensive disruption
+
+
+exit-home place-marker on-exit on-captured main-track self unlimited mobility comeback
+drain-points on-captured main-track foe unlimited defensive disruption
+move on-captured main-track self ally unlimited mobility comeback
+push-pull on-captured main-track foe unlimited defensive control
 
 
 
-
-
-
-
-
-bonus-move restrict-foe on-captured at-home foe unlimited defensive disruption
-move protect on-captured main-track self once-per-game defensive
-
-
-
-
-
-
-
+send-home protect force-duel on-captured main-track self foe unlimited not-as-carrier aggressive defensive gamble
 
 
 
@@ -271,59 +262,68 @@ move protect on-captured main-track self once-per-game defensive
 
 
 
+protect on-captured main-track self once-per-game defensive
 
+
+
+
+
+jump protect on-captured main-track ally anywhere once-per-game defensive support
+
+
+protect passive main-track leading self unlimited defensive comeback
 
 
 
 
 
 protect turn-end main-track empty self unlimited defensive
-
+protect cancel on-captured main-track self ally once-per-game defensive control
 
 block restrict-foe passive safe-square foe same-cell unlimited control
+protect change-safety passive main-track self adjacent unlimited not-as-carrier defensive
+protect passive safe-square ally adjacent unlimited not-as-carrier defensive support
 
 
 
 
 
 
-
-gain-points on-bank safe-square self once-per-turn economy
 protect change-safety place-marker activated main-track cell anywhere recharges defensive support
 change-safety activated main-track cell nearby once-per-turn aggressive disruption
 
-restrict-foe passive safe-square foe same-cell unlimited control disruption
+
 capture on-move safe-square foe unlimited no-capture-bonus aggressive
-capture change-safety place-marker activated main-track foe anywhere once-per-game aggressive
-move on-move main-track self unlimited cannot-capture defensive mobility
+
+
 
 
 drain-points place-marker activated main-track foe cell anywhere once-per-game control disruption
 
-move on-move safe-square ally unlimited cannot-capture support mobility
 
-swap-places on-roll main-track self ally anywhere unlimited not-as-carrier costs-roll defensive mobility
+
+
 
 extra-roll on-move safe-square self once-per-turn mobility
 block restrict-foe passive safe-square foe same-cell unlimited control
 
-change-safety passive main-track foe adjacent unlimited no-capture-bonus aggressive
-change-safety place-marker activated main-track cell anywhere once-per-game control disruption
+
+
 
 
 push-pull turn-start main-track foe nearby once-per-turn control disruption
+block activated main-track self foe unlimited not-as-carrier costs-roll control
 
-
-
+capture on-move main-track foe unlimited no-capture-bonus aggressive
 block passive main-track with-allies self ally adjacent unlimited control
 
 drain-points on-foe-move main-track in-barrier foe unlimited economy control
-push-pull on-move main-track foe adjacent unlimited control
-block on-move main-track in-barrier ally foe unlimited control
+
+
 move move-backward activated main-track in-barrier self ally once-per-turn cannot-capture mobility control
 
-block restrict-foe on-foe-move main-track foe unlimited control
-pass-barrier passive main-track ally adjacent unlimited support mobility
+
+
 
 
 pass-barrier on-move main-track self unlimited mobility
@@ -331,7 +331,7 @@ pass-barrier on-move main-track self unlimited mobility
 
 
 
-block place-marker activated main-track cell adjacent once-per-game control
+
 
 
 
@@ -343,36 +343,36 @@ gain-points on-bank main-track self ally unlimited support economy
 
 
 
+protect on-captured main-track loaded self unlimited not-as-carrier costs-points defensive
+gain-points on-capture main-track loaded self unlimited points-capped aggressive economy
+gain-points transfer-points on-captured main-track self ally nearby unlimited economy
 
 
 
 
+modify-roll gain-points on-bank main-track self unlimited points-capped economy
 
 
 
 
-gain-points on-bank at-home self unlimited points-capped economy
-
-
-move on-bank main-track self unlimited cannot-capture mobility
 protect on-bank main-track self unlimited not-as-carrier defensive
-modify-roll gain-points on-bank main-track self unlimited economy
+
 
 
 move move-backward gain-points on-move on-bank main-track no-key self unlimited cannot-capture economy
 
+gain-points on-bank main-track no-key self unlimited economy
 
-transfer-points activated main-track self ally anywhere unlimited costs-roll economy
 
-restrict-foe on-bank main-track foe nearby unlimited disruption
 
-gain-points on-captured on-bank main-track whole-team unlimited economy comeback
 
+
+gain-points on-bank main-track no-key self unlimited economy gamble
 extra-roll gain-points on-bank main-track self unlimited economy gamble
 
 
-
-
+move on-bank main-track self unlimited cannot-capture mobility
+transfer-key on-key-forged main-track ally nearby unlimited support
 
 key-cost on-key-forged main-track self unlimited economy
 
@@ -380,28 +380,28 @@ key-cost on-key-forged main-track self unlimited economy
 
 
 
-
+move jump on-key-forged main-track carrier self nearby unlimited cannot-capture defensive mobility
 extra-roll on-key-forged main-track carrier whole-team unlimited mobility
-key-cost passive main-track ally same-cell unlimited support economy
+
+
+
+
+
+gain-points on-capture main-track loaded no-key self unlimited aggressive economy
 
 
 
 
 
 
-key-cost passive main-track behind whole-team unlimited economy comeback
-
-
-
-move on-key-forged main-track self unlimited cannot-capture mobility
 key-cost restrict-foe activated main-track foe anywhere once-per-game disruption
 key-cost passive main-track leading whole-team unlimited economy
-key-cost restrict-foe passive main-track leading foe unlimited disruption comeback
+
 
 
 gain-points destroy-key turn-start main-track carrier has-key self unlimited economy
-restrict-foe passive main-track carrier has-key foe nearby unlimited control disruption
-gain-points turn-end main-track has-key self unlimited economy
+
+
 
 
 gain-points on-key-forged main-track has-key self once-per-game economy
@@ -411,22 +411,22 @@ gain-points on-key-forged main-track has-key self once-per-game economy
 
 
 
-modify-roll place-marker on-roll main-track has-key whole-team unlimited economy
+
 gain-points on-bank main-track carrier has-key ally unlimited points-capped support economy
-move passive main-track no-key self unlimited mobility
-transfer-points on-move on-donate main-track self ally unlimited support economy
-
-
-
-transfer-points force-duel activated on-donate main-track ally nearby unlimited costs-roll economy gamble
-
-transfer-points turn-start on-donate main-track ally nearby unlimited support economy
 
 
 
 
 
 
+
+
+
+
+
+
+
+gain-points on-donate main-track ally once-per-key points-capped support economy
 transfer-points place-marker on-donate main-track ally anywhere once-per-turn support economy
 
 
@@ -434,12 +434,12 @@ transfer-points place-marker on-donate main-track ally anywhere once-per-turn su
 transfer-key on-move on-hand-over main-track carrier ally unlimited support mobility
 
 
-
+protect on-hand-over main-track carrier ally once-per-key defensive support
 
 
 
 transfer-key place-marker activated main-track carrier ally cell unlimited support
-
+extra-roll on-hand-over main-track carrier whole-team once-per-key mobility
 
 
 transfer-key activated main-track self own-carrier anywhere once-per-game support
@@ -447,39 +447,39 @@ transfer-key activated main-track self own-carrier anywhere once-per-game suppor
 
 
 
-transfer-points place-marker activated main-track loaded ally cell unlimited support economy
 
+gain-points activated main-track no-key ally anywhere once-per-game support economy
 
 
 protect passive main-track carrier self unlimited defensive
-
+block passive main-track carrier self ally same-cell unlimited control
 protect on-captured main-track own-carrier same-cell unlimited defensive support
 
 
 
 
 
-move push-pull turn-start main-track carrier ally nearby unlimited cannot-capture support
-swap-places activated main-track carrier self ally nearby once-per-turn defensive mobility
 
 
 
-pass-boost passive on-pass main-track carrier self unlimited support
 
-
-
-move move-backward on-move main-track carrier self unlimited cannot-capture mobility
+move passive main-track carrier self unlimited mobility gamble
 
 
 
 
 
+
+
+
+
+move jump activated main-track carrier self ally nearby once-per-key mobility
 capture on-captured main-track foe nearby unlimited aggressive support
 protect passive main-track carrier self unlimited defensive
 
 
 swap-places activated main-track self own-carrier anywhere once-per-game defensive support
-move passive main-track carrier self unlimited cannot-capture mobility
+
 gain-points on-key-lost main-track self unlimited economy comeback
 
 
@@ -489,17 +489,17 @@ gain-points on-key-lost main-track self unlimited economy comeback
 
 transfer-key save-key on-captured main-track carrier ally nearby unlimited defensive
 
+save-key on-pass main-track self own-carrier once-per-key defensive support
+
+key-cost on-key-lost main-track whole-team unlimited economy comeback
 
 
 
 
 
-save-key place-marker on-pass on-intercept main-track cell unlimited support comeback
 
 
-
-
-
+protect destroy-key on-captured main-track carrier self unlimited defensive
 transfer-key save-key on-key-lost main-track self anywhere once-per-game defensive support
 
 
@@ -507,7 +507,7 @@ transfer-key save-key on-key-lost main-track self anywhere once-per-game defensi
 
 
 
-pass-boost on-pass main-track carrier self ally adjacent once-per-turn support
+
 
 
 
@@ -516,16 +516,16 @@ pass-boost on-pass on-key-forged main-track carrier self ally unlimited support 
 
 move on-pass main-track carrier self unlimited cannot-capture mobility
 
+pass-boost on-pass main-track self nearby once-per-turn support
 
 
-modify-roll pass-boost place-marker on-roll on-pass main-track carrier ally unlimited support
 
 protect on-pass main-track self once-per-key defensive
 
 
 
 
-
+extra-roll on-pass main-track carrier whole-team once-per-turn mobility
 
 
 
@@ -536,29 +536,29 @@ pass-boost on-pass main-track carrier ally unlimited support
 
 
 pass-boost on-pass main-track carrier ally anywhere once-per-key support gamble
+
+
+
+
+
+
+
+
+
 pass-boost on-pass main-track carrier self unlimited support
 
-pass-boost on-pass safe-square carrier ally nearby unlimited support
-
-
-
-
-
-
-
-pass-boost on-pass main-track self unlimited support
 
 
 
 
 reroll duel-bonus on-pass on-duel main-track self unlimited support
 
+pass-boost duel-bonus on-pass on-duel main-track carrier self unlimited support
 
 
 
 
 
-duel-bonus on-pass on-duel main-track carrier ally unlimited support
 
 
 
@@ -573,12 +573,12 @@ send-home on-pass on-duel main-track carrier foe once-per-turn no-capture-bonus 
 
 
 
-pass-boost restrict-foe on-pass on-duel main-track carrier foe adjacent unlimited support
-
-duel-bonus restrict-foe on-pass on-duel main-track carrier foe unlimited support disruption
 
 
 
+
+
+send-home on-pass on-intercept main-track foe unlimited aggressive defensive
 
 
 
@@ -597,23 +597,23 @@ pass-boost on-roll on-pass main-track carrier ally unlimited support gamble
 
 
 force-duel on-pass on-duel main-track foe adjacent unlimited control disruption
-
+force-duel duel-bonus on-pass on-duel main-track foe unlimited control disruption
 duel-bonus on-duel main-track self unlimited defensive control
-move on-intercept main-track self ally unlimited mobility
+
+gain-points on-intercept main-track no-key self unlimited economy
+send-home bonus-move on-intercept main-track foe unlimited aggressive
+restrict-foe on-intercept main-track foe unlimited disruption
+
+
+
+
+block restrict-foe passive on-pass main-track foe same-cell unlimited control disruption
 
 
 
 
 
-block restrict-foe passive on-pass main-track foe nearby unlimited control disruption
-restrict-foe passive on-pass main-track foe same-cell unlimited control disruption
 
-
-
-
-
-
-move on-intercept main-track self unlimited cannot-capture mobility
 
 
 
@@ -635,38 +635,38 @@ move on-intercept main-track self unlimited cannot-capture mobility
 restrict-foe passive on-pass main-track foe-carrier nearby unlimited control disruption
 
 
-enter-hallway on-key-forged hallway-entrance carrier self unlimited mobility
 
+block restrict-foe passive hallway-entrance foe-carrier unlimited control disruption
 destroy-key force-duel restrict-foe on-foe-move main-track foe-carrier nearby once-per-game disruption
 
-move move-backward on-move hallway-entrance self unlimited cannot-capture mobility
-
-
-gain-points on-enter-hallway main-track self unlimited economy
 
 
 
 
-move on-move hallway-entrance self unlimited mobility
+
+
+
+
+
 
 
 
 extra-roll on-enter-hallway main-track whole-team unlimited mobility
 
-enter-hallway on-move hallway-entrance carrier self adjacent unlimited mobility
-
-
-
-move on-enter-hallway main-track ally unlimited cannot-capture support mobility
-
-
-
-block restrict-foe passive main-track foe cell unlimited control
 
 
 
 
 
+
+move on-enter-hallway main-track self ally unlimited support mobility
+
+
+
+
+
+
+move jump on-enter-hallway main-track self anywhere unlimited cannot-capture mobility
 
 
 
@@ -677,19 +677,15 @@ block restrict-foe on-key-forged main-track foe-carrier unlimited control disrup
 
 
 
-block restrict-foe activated main-track foe anywhere once-per-game control disruption
-
-
-
-move-backward reach-home on-move hallway self unlimited mobility
 
 
 
 
 
 
-move modify-roll on-move hallway self ally unlimited support mobility
 
+
+reach-home on-roll on-move hallway self unlimited mobility
 
 
 
@@ -703,14 +699,18 @@ move modify-roll on-move hallway self ally unlimited support mobility
 
 
 
-reroll on-roll hallway whole-team unlimited support mobility
 
 
-exit-home on-exit hallway ally unlimited support mobility
+
+
+
+
+
+
 
 gain-points on-reach-home finished no-key ally unlimited support economy
 
-
+protect on-reach-home finished whole-team unlimited defensive support
 extra-roll on-reach-home finished whole-team unlimited mobility
 
 
@@ -724,7 +724,6 @@ extra-roll on-reach-home finished whole-team unlimited mobility
 
 
 gain-points turn-start finished no-key ally unlimited support economy
-move on-exit finished ally unlimited cannot-capture support mobility
 
 
 
@@ -732,6 +731,7 @@ move on-exit finished ally unlimited cannot-capture support mobility
 
 
 
+push-pull on-reach-home finished foe anywhere unlimited control disruption
 
 reach-home passive finished ally unlimited support mobility
 
@@ -739,7 +739,10 @@ reach-home passive finished ally unlimited support mobility
 
 
 
-protect passive main-track loaded self unlimited defensive
+
+
+
+block passive main-track loaded self foe unlimited control
 
 
 
@@ -757,42 +760,33 @@ protect passive main-track loaded self unlimited defensive
 
 
 
-pass-barrier on-move main-track empty self unlimited mobility
 
 
-
-reroll on-roll main-track loaded whole-team once-per-turn costs-points mobility
 extra-roll activated main-track loaded whole-team once-per-turn costs-points mobility
 
 protect activated main-track loaded self once-per-turn costs-points defensive
 
-push-pull activated main-track loaded foe nearby once-per-turn costs-points control
+
 
 restrict-foe activated main-track loaded foe nearby once-per-turn costs-points control disruption
-move move-backward jump activated main-track loaded self unlimited costs-points defensive
-swap-places activated main-track loaded self ally nearby once-per-turn costs-points mobility
-move push-pull activated main-track loaded ally nearby once-per-turn costs-points support
+
+
+
 
 send-home activated main-track loaded foe adjacent once-per-turn no-capture-bonus costs-points aggressive
-protect activated main-track loaded ally nearby once-per-turn not-as-carrier costs-points defensive support
 
 
-exit-home activated main-track loaded ally once-per-turn costs-points support mobility
+
+
 reroll restrict-foe foe-turn main-track loaded foe once-per-turn costs-points disruption
 
 
 
-move activated main-track loaded ally anywhere once-per-turn cannot-capture costs-points support mobility
-move activated main-track loaded own-carrier anywhere once-per-turn cannot-capture costs-points support mobility
-force-duel restrict-foe on-pass on-duel main-track loaded foe once-per-turn costs-points control disruption
 
 
 
-
-
-move passive on-move main-track ally same-cell unlimited support mobility
-
-
+key-cost activated main-track loaded whole-team once-per-key costs-points economy
+restrict-foe cancel foe-turn on-roll main-track loaded foe once-per-turn costs-points disruption
 
 
 
@@ -800,22 +794,28 @@ move passive on-move main-track ally same-cell unlimited support mobility
 
 
 
+
+
+
+
+
+gain-points drain-points transfer-points activated main-track self foe nearby once-per-turn costs-roll economy disruption
 
 
 
 send-home on-foe-move main-track foe adjacent once-per-turn no-capture-bonus aggressive control
 
-block restrict-foe passive main-track foe nearby unlimited control
 
 
 
 
-move on-bank main-track loaded self unlimited cannot-capture mobility
+extra-roll on-bank main-track loaded self whole-team once-per-turn economy
 
 
 
 
-gain-points turn-start main-track loaded no-key self unlimited economy
+
+
 
 
 
@@ -823,128 +823,128 @@ gain-points turn-start main-track loaded no-key self unlimited economy
 gain-points place-marker on-move safe-square no-key self cell once-per-turn economy
 restrict-foe activated main-track foe anywhere once-per-key control disruption
 
+drain-points on-foe-move main-track foe unlimited disruption
 
 
 
-move passive main-track alone self nearby unlimited cannot-capture mobility
-protect force-duel on-captured main-track alone self nearby unlimited not-as-carrier defensive
-gain-points on-bank main-track alone self nearby unlimited economy
 
 
-protect passive main-track with-allies self ally adjacent unlimited not-as-carrier defensive support
 
-move on-move main-track with-allies ally adjacent once-per-turn cannot-capture support mobility
+
+
+
+
 
 
 transfer-points transfer-key passive on-donate on-hand-over main-track with-allies self ally adjacent unlimited support economy
-protect passive main-track ally adjacent unlimited not-as-carrier defensive support
-protect passive main-track with-allies self nearby unlimited not-as-carrier defensive
-
-
-
-
-
-bonus-move on-capture main-track self adjacent unlimited aggressive
 
 
 
 
 
 
-move jump activated main-track last-pawn self ally nearby once-per-turn mobility comeback
-
-
-move on-move start-cell self unlimited cannot-capture mobility
 
 
 
 
-restrict-foe passive hallway-entrance foe-carrier nearby unlimited control disruption
-exit-home on-exit safe-square ally unlimited support mobility
 
-swap-places turn-start main-track self ally adjacent unlimited mobility
-protect turn-start main-track ally adjacent unlimited not-as-carrier defensive support
+
+
+
+
+gain-points on-bank main-track alone self unlimited economy comeback
+
+
+
+capture restrict-foe on-foe-move start-cell foe once-per-turn no-capture-bonus aggressive disruption
+
+
+
+
+
+
+
 gain-points turn-start safe-square no-key self unlimited economy
 move jump turn-end main-track self unlimited defensive mobility
 
 
 
 extra-roll turn-end on-capture main-track whole-team unlimited aggressive
-
+protect activated main-track whole-team anywhere once-per-game recharges defensive
 move on-move main-track self own-carrier once-per-turn cannot-capture support mobility
-move passive main-track own-carrier nearby unlimited cannot-capture support mobility
 
-pass-boost restrict-foe on-pass on-duel main-track foe nearby unlimited support
-
-block restrict-foe on-foe-move main-track foe adjacent once-per-turn control
-
-capture passive main-track ally foe adjacent unlimited no-capture-bonus aggressive support
-
-move jump exit-home on-exit main-track ally unlimited cannot-capture support mobility
+move jump activated main-track self anywhere once-per-game recharges cannot-capture not-as-carrier mobility
 
 
 
 
-protect passive main-track self adjacent unlimited not-as-carrier defensive
-push-pull turn-start main-track foe adjacent unlimited control disruption
-move foe-turn on-foe-move main-track self nearby once-per-turn cannot-capture defensive
+
+
+
+
+
+
+
+
+
+
 
 
 capture activated main-track foe nearby once-per-turn no-capture-bonus costs-roll aggressive
 
 
 
-move on-move main-track front-pawn ally anywhere once-per-turn cannot-capture support mobility
-block restrict-foe passive main-track with-allies self ally foe adjacent unlimited control
-capture activated main-track foe adjacent once-per-turn no-capture-bonus costs-roll aggressive
-move on-move main-track with-allies self adjacent once-per-turn cannot-capture mobility
-
-
-move push-pull on-move main-track ally nearby once-per-turn support mobility
 
 
 
-move on-move main-track ally once-per-turn cannot-capture support mobility
 
-move turn-start main-track self foe-carrier nearby unlimited cannot-capture aggressive mobility
-move passive on-move safe-square ally same-cell unlimited defensive support mobility
-move passive main-track self unlimited mobility
+
+
+
+
+
+
+
+
+
+
+
 move passive main-track last-pawn self unlimited mobility comeback
 
 
-move game-start on-move main-track self ally anywhere once-per-turn cannot-capture support mobility
+
 move passive main-track with-allies self ally nearby unlimited cannot-capture support mobility
 
-protect on-move main-track ally same-cell unlimited not-as-carrier defensive support
+
 extra-roll on-move main-track whole-team once-per-turn support mobility
-move passive main-track self unlimited mobility
+
 move activated main-track ally anywhere once-per-game cannot-capture support mobility
-push-pull passive main-track with-allies foe adjacent unlimited control
+
 protect passive main-track with-allies self ally adjacent unlimited not-as-carrier defensive support
 block restrict-foe passive main-track foe adjacent unlimited defensive control
 swap-places activated main-track foe anywhere once-per-game control disruption
-move modify-roll passive main-track self unlimited cannot-capture mobility
+
 
 push-pull activated main-track behind foe anywhere once-per-game control comeback
-move passive main-track self unlimited mobility comeback
+
 
 jump place-marker activated on-move main-track any-pawn cell anywhere once-per-game mobility
-move place-marker activated on-move main-track ally cell anywhere unlimited cannot-capture support mobility
-push-pull place-marker activated on-foe-move main-track foe cell anywhere unlimited control
-send-home place-marker activated on-foe-move main-track foe cell anywhere once-per-game no-capture-bonus aggressive control
+
+
+
 
 gain-points place-marker activated on-move main-track no-key ally cell anywhere unlimited support economy
 
-gain-points place-marker activated on-bank main-track ally cell anywhere unlimited support economy
+
 drain-points place-marker activated on-move main-track any-pawn cell anywhere unlimited control disruption
 
+key-cost place-marker activated on-key-forged main-track ally cell anywhere unlimited support economy
 
 
 
-cancel place-marker activated main-track cell anywhere once-per-turn control disruption
 
 extra-roll place-marker activated on-move main-track ally cell anywhere once-per-turn support mobility
-
+block restrict-foe place-marker activated on-pass main-track any-pawn cell anywhere unlimited control disruption
 
 protect place-marker activated on-move main-track ally cell anywhere unlimited not-as-carrier defensive support
 restrict-foe place-marker activated on-foe-move main-track foe cell anywhere unlimited control disruption
@@ -960,43 +960,43 @@ restrict-foe cancel setup game-start any-pawn unlimited control disruption
 
 
 exit-home setup game-start start-cell self ally unlimited support mobility
+key-cost setup game-start whole-team unlimited economy
 
 
 
-change-safety setup game-start ally cell unlimited defensive support
 
 
 
 
-change-ability setup game-start on-exit self unlimited support
-jump setup game-start self unlimited mobility
+
+
 change-ability setup game-start whole-team unlimited support
 
 copy-ability activated main-track self any-pawn nearby once-per-turn support
 copy-ability setup game-start self ally unlimited support
 
-
-
-
-
+change-ability activated main-track self once-per-game support
+copy-ability activated main-track ally once-per-game support
+copy-ability change-ability on-capture main-track self foe unlimited aggressive disruption
+protect cancel passive main-track self unlimited defensive
 change-ability activated main-track ally anywhere once-per-game support
 
 
-copy-ability change-ability activated main-track self foe same-cell once-per-game disruption
+
+
+
+
+
+change-ability on-reach-home finished ally unlimited support
 
 
 
 
 
 
-copy-ability activated main-track self ally anywhere once-per-game support
 
 
-
-
-
-
-
+restrict-foe cancel on-captured main-track foe unlimited defensive disruption
 
 
 

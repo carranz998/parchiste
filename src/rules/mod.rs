@@ -156,8 +156,6 @@ pub struct Token {
     pub by: Who,
     /// Its square, along the ring.
     pub cell: usize,
-    /// Points on it, or whatever else the ability counts.
-    n: u32,
     /// It goes when this player's turn starts.
     until: Option<usize>,
 }
@@ -212,13 +210,15 @@ enum Kind {
     Shield,
     NoMove,
     NoBank,
-    /// It comes out on any roll.
-    AnyExit,
+    /// Its team cannot pass the key.
+    NoPass,
+    /// Its next move with a roll goes back.
+    Confused,
+    /// Its team skips that turn.
+    Skip,
     /// It blocks like a barrier.
     Wall,
-    /// It can be captured on safe squares, by the team of who marked it.
-    Marked,
-    /// Also from one square away.
+    /// The team of who marked it captures it from one square away too.
     Prey,
     /// Its team's gate is shut.
     Shut,
@@ -249,8 +249,8 @@ struct Effect {
 /// What is only known for the turn in progress.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct TurnMemory {
-    /// There was a 6.
-    six: bool,
+    /// Its team plays again after this turn.
+    again: bool,
     /// Turn rolls so far.
     rolls: u32,
     /// Pawns a roll was used on.
@@ -341,8 +341,6 @@ pub struct Match {
     effects: Vec<Effect>,
     memory: TurnMemory,
     bind: Option<Bind>,
-    /// A roll to add to the next one, and how to spend it.
-    held: Option<(u32, Bind)>,
     /// Parts of a roll still to spend.
     rests: Vec<(u32, Option<Bind>)>,
     /// Abilities pawns only have until the end of the turn.
@@ -425,7 +423,6 @@ impl Match {
                 ..TurnMemory::default()
             },
             bind: None,
-            held: None,
             rests: Vec::new(),
             loans: Vec::new(),
             barred: Vec::new(),

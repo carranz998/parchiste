@@ -22,7 +22,6 @@ pub const DIMENSIONS: [(&str, &[&str]); 10] = [
             "pass-barrier",
             "change-safety",
             "exit-home",
-            "enter-hallway",
             "reach-home",
             "extra-roll",
             "reroll",
@@ -77,7 +76,6 @@ pub const DIMENSIONS: [(&str, &[&str]); 10] = [
     (
         "Location",
         &[
-            "at-home",
             "start-cell",
             "main-track",
             "safe-square",
@@ -93,7 +91,6 @@ pub const DIMENSIONS: [(&str, &[&str]); 10] = [
             "loaded",
             "empty",
             "in-barrier",
-            "front-pawn",
             "last-pawn",
             "alone",
             "with-allies",
@@ -286,7 +283,7 @@ mod tests {
     #[test]
     fn combines_the_tags_of_a_filter() {
         let has = |number: u16, tag: &str| found("", &[tag]).contains(&number);
-        let pair = ["move", "exit-home"];
+        let pair = ["jump", "capture"];
         let by = |matching| search("", &[filter(matching, &pair)]);
         let expect = |test: fn(bool, bool) -> bool| -> Vec<u16> {
             numbers()
@@ -296,8 +293,8 @@ mod tests {
         assert_eq!(by(TagMatch::Any), expect(|a, b| a || b));
         assert_eq!(by(TagMatch::All), expect(|a, b| a && b));
         assert_eq!(by(TagMatch::None), expect(|a, b| !a && !b));
-        // Ability 883 has both, and 171 has neither.
-        assert!(by(TagMatch::All).contains(&883) && by(TagMatch::None).contains(&171));
+        // Ability 5 has both, and 358 has neither.
+        assert!(by(TagMatch::All).contains(&5) && by(TagMatch::None).contains(&358));
 
         // Each filter is combined in its own way.
         let mixed = search(
@@ -307,7 +304,7 @@ mod tests {
                 filter(TagMatch::None, &["on-roll", "on-exit"]),
             ],
         );
-        assert!(!mixed.contains(&883));
+        assert!(!mixed.contains(&5));
         assert!(mixed.iter().all(|n| by(TagMatch::All).contains(n)));
 
         for matching in [TagMatch::Any, TagMatch::All, TagMatch::None] {

@@ -204,20 +204,9 @@ impl Match {
                 self.set(s.who, s.id, self.code(f));
             }
         }
-        for s in self.any(Rule::Partner) {
-            let allies: Vec<Who> = self.of(s.who.0).filter(|&p| p != s.who).collect();
-            if let Some(a) = self.pick(s.who, s.id, "pick its partner", &allies, false)? {
-                self.set(s.who, s.id, self.code(a));
-            }
-        }
-        for s in self.any(Rule::MarkRow) {
-            let mut cells = self.quarter(s.who.0);
-            cells.retain(|&c| !self.is_safe(c));
-            let text = "which square is safe for your pawns?";
-            if let Some(c) = self.pick_cell(s.who, s.id, text, &cells)? {
-                self.fire(s.who, s.id);
-                self.mark(s.who, s.id, c, 0, None);
-            }
+        for s in self.any(Rule::FirstKeyCost) {
+            self.fire(s.who, s.id);
+            self.lower_cost(s.who.0, s.count());
         }
         for s in self.any(Rule::StartOut) {
             let w = s.who;
@@ -229,22 +218,8 @@ impl Match {
                 self.enter_at(p, 0);
             }
         }
-        for s in self.any(Rule::StartOnSafe) {
-            let mut cells = self.quarter(s.who.0);
-            cells.retain(|&c| self.is_safe(c) && self.on_cell(c).len() < SQUARE_CAPACITY);
-            if let Some(c) = self.pick_cell(s.who, s.id, "where does it start?", &cells)? {
-                self.fire(s.who, s.id);
-                self.enter_at(s.who, self.progress_after_exit(s.who, c));
-            }
-        }
         self.news_player = self.turn;
         Ok(())
-    }
-
-    /// The squares of a player's row.
-    fn quarter(&self, player: usize) -> Vec<usize> {
-        let row = self.ring() / self.pawns.len();
-        (player * row..(player + 1) * row).collect()
     }
 
     /// Puts a pawn on the board before the game, if there is room.

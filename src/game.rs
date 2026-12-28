@@ -227,7 +227,7 @@ pub struct GameView {
 /// The format of [`Game::save`], and the rules it is about. A match saved with
 /// another number cannot be resumed: add one when a field of the state changes
 /// what it means, or an ability changes its number or is deleted.
-const SAVE_VERSION: u32 = 4;
+const SAVE_VERSION: u32 = 5;
 
 /// Only the version of a saved match, to check it before reading the rest.
 #[derive(Deserialize)]
@@ -1399,7 +1399,7 @@ mod tests {
         let picks = game.view().pawns.len() as u32;
         let mut players = Vec::new();
         // Plain ones, that change nothing in the draft.
-        let plain: Vec<u32> = (40..)
+        let plain: Vec<u32> = (41..)
             .filter(|&id| catalog::exists(id as u16))
             .take(picks as usize)
             .collect();
@@ -1412,7 +1412,7 @@ mod tests {
             let pawn = draft.pawns.iter().find(|p| p.ability.is_none()).unwrap();
             if i > 0 {
                 // It is taken: nothing happens.
-                assert_eq!(game.pick_ability(pawn.index, 40).draft, Some(draft.clone()));
+                assert_eq!(game.pick_ability(pawn.index, 41).draft, Some(draft.clone()));
             }
             game.pick_ability(pawn.index, id);
         }
@@ -1427,8 +1427,8 @@ mod tests {
     fn there_are_as_many_abilities_as_in_the_rules() {
         let all = all_abilities();
         // The others were deleted.
-        assert_eq!(all.len(), 308);
-        assert_eq!((all[0].number, &all[0].name[..]), (2, "Homebody"));
+        assert_eq!(all.len(), 250);
+        assert_eq!((all[0].number, &all[0].name[..]), (3, "Side Door"));
         assert!(all
             .iter()
             .all(|a| !a.name.is_empty() && !a.effect.is_empty()));
@@ -1458,19 +1458,18 @@ mod tests {
 
     #[test]
     fn a_question_is_answered_with_buttons_pawns_or_squares() {
-        // The first team picks a nemesis (214), and the second a safe square (966).
-        let game = drafted(&[214, 966, 40, 41, 42, 44, 46, 47]);
+        let game = drafted(&TRAPPERS);
         let view = game.view();
         assert!(!view.goes_on);
         let foes: Vec<_> = view.pawns.iter().filter(|p| p.selectable).collect();
         assert_eq!(foes.len(), PAWN_COUNT);
         assert_eq!(view.actions.len(), PAWN_COUNT);
-        let view = game.click_pawn(foes[1].id);
-        assert!(view.actions.is_empty() && view.tokens.is_empty());
-        assert_eq!(view.turn_color, Board::player_color(1));
+        let view = trap(&game);
+        assert!(view.tokens.is_empty());
+        assert_eq!(view.turn_color, Board::player_color(0));
         let square = view.squares[3].clone();
         let view = game.act(square.id);
-        assert!(view.squares.is_empty() && view.goes_on);
+        assert!(view.squares.is_empty());
         assert_eq!(view.tokens.len(), 1);
         let token = &view.tokens[0];
         assert_eq!(
@@ -1479,6 +1478,24 @@ mod tests {
         );
         // An old answer does nothing.
         assert_eq!(game.act(square.id).tokens.len(), 1);
+    }
+
+    /// For the first team, a nemesis (214), a pawn that starts on the board with
+    /// another one (962), and one that marks a safe square (301).
+    const TRAPPERS: [u32; 8] = [214, 41, 962, 42, 301, 44, 46, 48];
+
+    /// Goes on from their draft until there is a square to choose.
+    fn trap(game: &Game) -> GameView {
+        // The nemesis.
+        let foe = game.view().pawns.iter().find(|p| p.selectable).unwrap().id;
+        let view = game.click_pawn(foe);
+        // The third pawn starts on the board too.
+        assert!(view.pawns[2].selectable);
+        let view = game.click_pawn(view.pawns[2].id);
+        let named = |a: &&ActionView| a.label.starts_with("Trapper");
+        let view = game.act(view.actions.iter().find(named).unwrap().id);
+        assert!(view.squares.len() > 3);
+        view
     }
 
     /// Plays by hand whatever is asked of the players in `by_hand`, and lets the
@@ -1543,7 +1560,7 @@ mod tests {
         let mut views = vec![game.view()];
         assert!(!views[0].draft.as_ref().unwrap().can_undo);
         assert_eq!(game.undo_pick(), views[0]);
-        for id in [957, 40, 958, 41, 42, 44] {
+        for id in [957, 41, 958, 42, 44, 46] {
             let draft = game.view().draft.unwrap();
             let empty = draft.pawns.iter().find(|p| p.ability.is_none());
             views.push(game.pick_ability(empty.map_or(0, |p| p.index), id));
@@ -1559,7 +1576,7 @@ mod tests {
 
     #[test]
     fn an_extra_pick_and_leaving_it_are_taken_back() {
-        let ids = [973, 40, 41, 42, 44, 46, 47, 48];
+        let ids = [973, 41, 42, 44, 46, 48, 50, 53];
         let config = BoardConfig {
             player_count: 2,
             ..BoardConfig::default()
@@ -1573,9 +1590,9 @@ mod tests {
         assert!(game.view().draft.unwrap().can_skip);
         let draft = game.undo_pick().draft.unwrap();
         assert_eq!((draft.player, draft.can_skip), (2, false));
-        assert!(!draft.taken.contains(&48));
+        assert!(!draft.taken.contains(&53));
         // The match starts with the last pick, which stays.
-        game.pick_ability(3, 48);
+        game.pick_ability(3, 53);
         let started = game.skip_pick();
         assert_eq!(started.draft, None);
         assert_eq!(game.undo_pick(), started);
@@ -1591,7 +1608,7 @@ mod tests {
         let before = game.view();
         // Player 1 has picked, but there is no pick of a person to take back.
         assert!(!before.draft.as_ref().unwrap().can_undo);
-        let after = game.pick_ability(0, 40).draft;
+        let after = game.pick_ability(0, 41).draft;
         // The automatic ones could have picked it, and then nothing happens.
         if after != before.draft {
             assert!(after.unwrap().can_undo);
@@ -1603,20 +1620,17 @@ mod tests {
     fn a_resumed_match_looks_the_same() {
         // In the draft, with a question for the first team, then with squares
         // to choose, and at last in the first turn.
-        let ids = [214, 966, 40, 41, 42, 44, 46, 47];
-        let drafting = drafted(&ids[..3]);
+        let drafting = drafted(&TRAPPERS[..3]);
         assert!(drafting.view().draft.is_some());
         assert_eq!(reopened(&drafting).view(), drafting.view());
 
-        let game = reopened(&drafted(&ids));
-        let foe = game.view().pawns.iter().find(|p| p.selectable).unwrap().id;
+        let game = reopened(&drafted(&TRAPPERS));
         assert_eq!(reopened(&game).view(), game.view());
-        let view = game.click_pawn(foe);
-        assert!(!view.squares.is_empty());
+        let view = trap(&game);
         let game = reopened(&game);
         assert_eq!(game.view(), view);
         let view = game.act(view.squares[3].id);
-        assert!(view.goes_on);
+        assert_eq!(view.tokens.len(), 1);
         assert_eq!(reopened(&game).view(), view);
     }
 
