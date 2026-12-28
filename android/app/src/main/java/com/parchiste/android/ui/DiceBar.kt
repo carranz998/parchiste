@@ -99,7 +99,7 @@ private fun AbilityDialog(pawns: List<PawnView>, onClose: () -> Unit) {
                         Column {
                             pawn.abilities.mapNotNull { abilities[it] }.forEach { AbilityRow(it) }
                             if (pawn.abilities.isEmpty()) {
-                                Text("None, or a secret", Modifier.padding(8.dp))
+                                Text("None", Modifier.padding(8.dp))
                             }
                         }
                     }

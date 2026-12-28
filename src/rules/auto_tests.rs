@@ -1,6 +1,6 @@
 //! Matches with automatic players.
 
-use super::ability_tests::{board, board_for, step, Luck};
+use super::ability_tests::{any_ability, board, board_for, step, Luck};
 use super::*;
 
 /// Does one thing for whoever has to. false if the game is over.
@@ -69,7 +69,7 @@ fn teams_of_any_size_can_have_any_ability() {
             let mut g = Match::new(board_for(3, pawns));
             let mut luck = Luck::new(seed);
             for who in g.all_pawns().collect::<Vec<_>>() {
-                let id = luck.below(catalog::COUNT) as u16 + 1;
+                let id = any_ability(&mut luck);
                 g.set_kit(who, vec![id]);
             }
             let mut die = Luck::new(seed + 500);

@@ -160,6 +160,12 @@ pub struct Token {
     until: Option<usize>,
 }
 
+impl Token {
+    pub fn name(&self) -> &'static str {
+        catalog::get(self.ability).name
+    }
+}
+
 /// A move of 20 or 10 still due.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct Bonus {
@@ -179,10 +185,6 @@ enum Kind {
     Shield,
     NoMove,
     NoBank,
-    NoPass,
-    NoGive,
-    /// It cannot come out.
-    NoExit,
     /// It comes out on any roll.
     AnyExit,
     /// It blocks like a barrier.
@@ -195,16 +197,6 @@ enum Kind {
     Shut,
     /// It cannot use its ability.
     Mute,
-    /// It goes through barriers.
-    Through,
-    /// The squares next to it are closed to foes.
-    Closed,
-    /// Its duel rolls are higher.
-    Strong,
-    /// It gives and gets points from afar.
-    Rally,
-    /// It moves backward.
-    Backward,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,8 +222,6 @@ struct Effect {
 /// What is only known for the turn in progress.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct TurnMemory {
-    /// Every die of the turn, duels included.
-    dice: Vec<u32>,
     /// There was a 6.
     six: bool,
     /// Turn rolls so far.
@@ -242,14 +232,6 @@ struct TurnMemory {
     captors: BTreeSet<usize>,
     /// Where the team was.
     start: Vec<Option<usize>>,
-    /// Passes so far.
-    passes: u32,
-    /// The next pass skips its duels.
-    clear_pass: bool,
-    /// The next duel is won.
-    won_duel: bool,
-    /// Extra squares of the next pass.
-    pass_reach: u32,
     /// What was done at the end of the turn is done.
     ended: bool,
     /// Things an automatic player has done.
@@ -339,15 +321,6 @@ pub struct Match {
     barred: Vec<(usize, usize)>,
     /// Turns each player has started.
     turns: Vec<u32>,
-    /// Turns each player will miss.
-    skips: Vec<u32>,
-    /// Players with a turn out of order.
-    extra_turns: Vec<usize>,
-    /// Who goes after the extra turns.
-    following: Option<usize>,
-    /// Each player's last roll.
-    last_rolls: Vec<Option<u32>>,
-    keys_built: Vec<u32>,
     /// What each team's next key costs, if it is cheaper.
     next_cost: Vec<Option<u32>>,
     /// What foes add to it.
@@ -359,8 +332,6 @@ pub struct Match {
     cursor: usize,
     /// Moves inside moves, to stop two markers from bouncing a pawn for ever.
     depth: u32,
-    /// Bonuses that wait for their player's next turn.
-    late: Vec<(usize, Bonus)>,
     /// Walks of the action in progress already shown.
     shown: usize,
     /// Every ability that did something, for the tests.
@@ -428,11 +399,6 @@ impl Match {
             loans: Vec::new(),
             barred: Vec::new(),
             turns,
-            skips: vec![0; players],
-            extra_turns: Vec::new(),
-            following: None,
-            last_rolls: vec![None; players],
-            keys_built: vec![0; players],
             next_cost: vec![None; players],
             surcharge: vec![0; players],
             paused: None,
@@ -440,7 +406,6 @@ impl Match {
             cursor: 0,
             shown: 0,
             depth: 0,
-            late: Vec::new(),
             #[cfg(test)]
             fired: BTreeSet::new(),
         }
@@ -521,20 +486,13 @@ impl Match {
                     options.push(action);
                 }
             }
-            if !bonus && self.can_bank(who, value) {
+            if !bonus && self.can_bank(who) {
                 options.push(Action::Bank(pawn));
             }
             if !bonus && self.throw_to(who, value).is_some() {
                 options.push(Action::Pass(pawn));
             }
             options.extend(self.uses_of(who, false));
-        }
-        // Only its own moves, until the pawn that goes first has moved.
-        if let Some(first) = self.goes_first() {
-            let own = |o: &Action| matches!(o, Action::Move(p) | Action::Step { pawn: p, .. } if *p == first);
-            if options.iter().any(own) {
-                options.retain(own);
-            }
         }
         // A 6 has to break a barrier, if one of its pawns can move.
         if value == AGAIN_ROLL && !bonus {
@@ -588,7 +546,7 @@ impl Match {
     pub fn may_wait(&self) -> bool {
         self.stage == Stage::Roll
             && self.extras().iter().any(
-                |a| matches!(a, Action::Use { ability, .. } if catalog::BEFORE_ROLL.contains(ability)),
+                |a| matches!(a, Action::Use { ability, .. } if *ability == catalog::BEFORE_ROLL),
             )
     }
 
@@ -618,8 +576,6 @@ impl Match {
 
     fn perform(&mut self, todo: Todo) -> Res {
         self.depth = 0;
-        // An amplified ability has been used.
-        self.vars.retain(|&(_, id), n| id != 984 || *n == 1);
         match todo {
             Todo::Start => {
                 self.start_news();
@@ -778,7 +734,6 @@ impl Match {
         self.news.push(format!("moved {worth}"));
         self.last_used = Some(who.1);
         self.memory.used.insert(who.1);
-        let plan = self.second_die(plan)?;
         if self.travel(plan)? {
             return Ok(true);
         }

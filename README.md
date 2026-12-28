@@ -85,8 +85,7 @@ An automatic team picks its abilities at random, and then does everything else
 by itself: it rolls, moves, banks, passes, uses abilities and answers questions,
 one thing at a time so that it can be followed. It tries everything it can do on
 a copy of the match, with other dice, and does what leaves it best
-(`src/rules/auto.rs`). It cannot see a roll before it is made. The secrets of an
-automatic team stay hidden.
+(`src/rules/auto.rs`). It cannot see a roll before it is made.
 
 ### Pawns per team
 
@@ -157,7 +156,7 @@ The tags are in `src/rules/tags.txt`, one line per ability in the order of
 `abilities.txt`, and `src/rules/tags.rs` lists them all and does the search for
 both apps.
 
-There are 998, in 25 groups. Their texts are in `src/rules/abilities.txt`,
+There are 308, in 25 groups. Their texts are in `src/rules/abilities.txt`,
 one per line as `group|name|effect|nerf` (a deleted one leaves its line empty,
 so that the others keep their number), and the nerf also says how often each
 can be used ("Once per turn", "Once per key"...). During the match:

@@ -8,7 +8,7 @@
 use std::sync::OnceLock;
 
 /// The highest number of an ability. Some below it were deleted: see [`numbers`].
-pub const COUNT: usize = 1009;
+pub const COUNT: usize = 1004;
 
 /// The groups they are sorted in, numbered from 1.
 pub const GROUPS: [&str; 25] = [
@@ -39,9 +39,8 @@ pub const GROUPS: [&str; 25] = [
     "Setup, the Draft and Abilities",
 ];
 
-/// Abilities used before a roll: with one of them, the dice waits for the
-/// player.
-pub const BEFORE_ROLL: [u16; 7] = [128, 129, 136, 142, 143, 595, 873];
+/// The ability used before a roll: with it, the dice waits for the player.
+pub const BEFORE_ROLL: u16 = 595;
 
 /// When an ability that was used works again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

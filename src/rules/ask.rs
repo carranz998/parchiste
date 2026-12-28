@@ -110,19 +110,7 @@ impl Match {
 
     /// Rolls a die.
     pub(super) fn die(&mut self) -> Res<u32> {
-        let value = self.logged().ok_or(Halt::Die)?;
-        self.memory.dice.push(value);
-        Ok(value)
-    }
-
-    /// A number below `n`, from many dice: there are more abilities than sides.
-    pub(super) fn random(&mut self, n: usize) -> Res<usize> {
-        let mut seed = 7_u64;
-        for _ in 0..12 {
-            let die = self.logged().ok_or(Halt::Die)?;
-            seed = seed.wrapping_mul(31).wrapping_add(u64::from(die));
-        }
-        Ok((seed % n.max(1) as u64) as usize)
+        self.logged().ok_or(Halt::Die)
     }
 
     /// Asks a player to pick one of some choices, and returns its place.

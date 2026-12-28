@@ -29,7 +29,6 @@ pub const DIMENSIONS: [(&str, &[&str]); 10] = [
             "modify-roll",
             "bonus-move",
             "gain-points",
-            "keep-points",
             "drain-points",
             "transfer-points",
             "key-cost",
@@ -44,7 +43,6 @@ pub const DIMENSIONS: [(&str, &[&str]); 10] = [
             "place-marker",
             "copy-ability",
             "change-ability",
-            "reveal",
             "setup",
         ],
     ),
@@ -74,7 +72,6 @@ pub const DIMENSIONS: [(&str, &[&str]); 10] = [
             "on-key-lost",
             "on-enter-hallway",
             "on-reach-home",
-            "on-foe-ability",
         ],
     ),
     (
@@ -82,7 +79,6 @@ pub const DIMENSIONS: [(&str, &[&str]); 10] = [
         &[
             "at-home",
             "start-cell",
-            "foe-start-cell",
             "main-track",
             "safe-square",
             "hallway-entrance",
@@ -300,8 +296,8 @@ mod tests {
         assert_eq!(by(TagMatch::Any), expect(|a, b| a || b));
         assert_eq!(by(TagMatch::All), expect(|a, b| a && b));
         assert_eq!(by(TagMatch::None), expect(|a, b| !a && !b));
-        // Ability 1 has both, and 2 has neither.
-        assert!(by(TagMatch::All).contains(&1) && by(TagMatch::None).contains(&2));
+        // Ability 883 has both, and 171 has neither.
+        assert!(by(TagMatch::All).contains(&883) && by(TagMatch::None).contains(&171));
 
         // Each filter is combined in its own way.
         let mixed = search(
@@ -311,7 +307,7 @@ mod tests {
                 filter(TagMatch::None, &["on-roll", "on-exit"]),
             ],
         );
-        assert!(!mixed.contains(&1));
+        assert!(!mixed.contains(&883));
         assert!(mixed.iter().all(|n| by(TagMatch::All).contains(n)));
 
         for matching in [TagMatch::Any, TagMatch::All, TagMatch::None] {

@@ -23,6 +23,12 @@ impl Luck {
     }
 }
 
+/// One of the abilities that were not deleted.
+pub(super) fn any_ability(luck: &mut Luck) -> u16 {
+    let all: Vec<u16> = catalog::numbers().collect();
+    all[luck.below(all.len())]
+}
+
 pub(super) fn board(players: usize) -> Board {
     board_for(players as u32, PAWN_COUNT as u32)
 }
@@ -87,10 +93,7 @@ fn check(g: &Match, what: &str) {
             "{what}: {who:?} is in its hallway without a lap"
         );
         assert!(
-            !(p.has_key || p.points > 0)
-                || g.cell(who).is_some()
-                || p.progress.is_none()
-                || g.holds(who, 731),
+            !(p.has_key || p.points > 0) || g.cell(who).is_some() || p.progress.is_none(),
             "{}",
             kits()
         );
@@ -103,14 +106,7 @@ fn check(g: &Match, what: &str) {
         assert!(at <= g.board.trip_length(), "{}", kits());
         if at < g.board.trip_length() {
             let there = g.pawns_at(who.0, at, None);
-            let most = if there.iter().any(|&p| g.kit(p).contains(&299))
-                || g.known[4] >> (299 - 256) & 1 == 1
-            {
-                SQUARE_CAPACITY + 1
-            } else {
-                SQUARE_CAPACITY
-            };
-            assert!(there.len() <= most, "{} {there:?}", kits());
+            assert!(there.len() <= SQUARE_CAPACITY, "{} {there:?}", kits());
         }
     }
     for team in &g.pawns {
@@ -307,7 +303,6 @@ fn look(g: &Match) -> String {
         &g.bonuses.len(),
         &g.extra,
         g.encore,
-        &g.skips,
         &g.next_cost,
         &g.surcharge,
     );
@@ -359,7 +354,7 @@ fn matters_in(id: u16, trials: impl Iterator<Item = usize>) -> Option<usize> {
         if trial % 2 == 1 {
             for who in without.all_pawns().collect::<Vec<_>>() {
                 if who != owner {
-                    let other = luck.below(catalog::COUNT) as u16 + 1;
+                    let other = any_ability(&mut luck);
                     without.set_kit(who, vec![other]);
                 }
             }
@@ -367,7 +362,7 @@ fn matters_in(id: u16, trials: impl Iterator<Item = usize>) -> Option<usize> {
         let mut with = without.clone();
         with.set_kit(owner, vec![id]);
         // One that does nothing on the board.
-        without.set_kit(owner, vec![996]);
+        without.set_kit(owner, vec![973]);
         let seed = luck.below(usize::MAX) as u64;
         if with.homes(with.turn) == PAWN_COUNT {
             continue;
@@ -427,10 +422,7 @@ fn matters(id: u16, trials: usize) -> bool {
 }
 
 /// Those that only work before the match, or only show something.
-const ELSEWHERE: &[u16] = &[
-    953, 954, 955, 956, 957, 958, 959, 962, 964, 965, 966, 967, 969, 970, 972, 973, 976, 986, 991,
-    996, 140, 214,
-];
+const ELSEWHERE: &[u16] = &[214, 957, 958, 962, 966, 972, 973, 976];
 
 // Some abilities that random games seldom reach.
 
@@ -521,81 +513,6 @@ fn a_plain_capture_works_on_the_test_ground() {
 }
 
 #[test]
-fn relentless_captures_what_abilities_protect() {
-    // A rookie cannot be captured in the first rounds.
-    for relentless in [false, true] {
-        let kit: &[u16] = if relentless { &[998] } else { &[] };
-        let (mut g, _) = duel_ground(3, kit, &[961], [&[], &[]]);
-        g.turns.fill(1);
-        g.roll(3, &mut never);
-        g.act(Action::Move(0), &mut never);
-        assert_eq!(g.pawns[1][0].progress.is_none(), relentless);
-    }
-    // And nothing undoes it.
-    let (mut g, _) = duel_ground(3, &[998], &[265], [&[], &[]]);
-    g.roll(3, &mut never);
-    g.act(Action::Move(0), &mut never);
-    assert_eq!(g.pawns[1][0].progress, None);
-}
-
-#[test]
-fn tough_stays_where_it_is_captured_once() {
-    let (mut g, to) = duel_ground(3, &[], &[265], [&[], &[]]);
-    g.roll(3, &mut never);
-    g.act(Action::Move(0), &mut never);
-    let pawn = g.pawns[1][0];
-    assert_eq!((pawn.progress, pawn.points), (Some(across(to)), 0));
-    assert!(!g.own((1, 0), 265));
-}
-
-#[test]
-fn bonus_moves_do_not_capture_some_pawns() {
-    for (theirs, more, points, safe) in [
-        (&[][..], &[][..], 5, false),
-        (&[258], &[], 5, true),
-        (&[819], &[], 13, true),
-        (&[819], &[], 12, false),
-        (&[], &[917], 5, true),
-    ] {
-        let at = plain_stretch(&Match::new(board(2)));
-        // Twenty steps behind it, with a bonus of 20.
-        let mut g = set([
-            [(at + 2, 0, false, &[]), NOBODY, NOBODY, NOBODY],
-            [
-                (across(at + 22), points, false, theirs),
-                (across(at + 24), 0, false, more),
-                NOBODY,
-                NOBODY,
-            ],
-        ]);
-        assert!(!g.on_safe((1, 0)));
-        g.stage = Stage::Spend {
-            value: 20,
-            bonus: true,
-        };
-        g.roll = Some(3);
-        g.act(Action::Move(0), &mut never);
-        assert_eq!(
-            g.pawns[1][0].progress.is_some(),
-            safe,
-            "{theirs:?} {more:?}"
-        );
-    }
-}
-
-#[test]
-fn a_captured_last_pawn_goes_to_its_start() {
-    let trip = board(2).trip_length();
-    let (mut g, _) = duel_ground(3, &[], &[275], [&[], &[]]);
-    for pawn in &mut g.pawns[1][1..] {
-        pawn.progress = Some(trip);
-    }
-    g.roll(3, &mut never);
-    g.act(Action::Move(0), &mut never);
-    assert_eq!(g.pawns[1][0].progress, Some(0));
-}
-
-#[test]
 fn long_memory_captures_its_captor_on_a_safe_square() {
     let (mut g, _) = duel_ground(3, &[], &[246], [&[], &[]]);
     g.roll(3, &mut never);
@@ -603,72 +520,6 @@ fn long_memory_captures_its_captor_on_a_safe_square() {
     let safe = g.next_safe(g.cell((0, 0)).unwrap(), 1).unwrap();
     assert_eq!(g.is_open((0, 0), (1, 0), safe), Some(0));
     assert_eq!(g.is_open((0, 0), (1, 1), safe), None);
-}
-
-#[test]
-fn one_pawn_of_a_barrier_can_be_captured_with_wedge() {
-    for wedge in [false, true] {
-        let kit: &[u16] = if wedge { &[317] } else { &[] };
-        let (mut g, to) = duel_ground(3, kit, &[], [&[], &[]]);
-        g.pawns[1][1].progress = g.pawns[1][0].progress;
-        g.roll(3, &mut never);
-        let action = Action::Step {
-            pawn: 0,
-            ability: 317,
-            to,
-        };
-        assert_eq!(g.options().contains(&action), wedge);
-        if wedge {
-            g.act(action, &mut never);
-            let left = g.pawns[1].iter().filter(|p| p.progress.is_some()).count();
-            assert_eq!((left, g.pawns[0][0].progress), (1, Some(to)));
-            // It earns nothing.
-            assert!(!matches!(g.stage, Stage::Spend { bonus: true, .. }));
-        }
-    }
-}
-
-#[test]
-fn guardian_keeps_its_ally_from_losing_points() {
-    for guardian in [false, true] {
-        let kit: &[u16] = if guardian { &[828] } else { &[] };
-        let (mut g, _) = duel_ground(3, &[], &[], [&[], kit]);
-        g.pawns[1][1].progress = g.pawns[1][0].progress;
-        g.log.clear();
-        let lost = g.lose(((0, 0), 102), (1, 0), 3).ok().unwrap();
-        assert_eq!(lost, if guardian { 0 } else { 3 });
-    }
-}
-
-#[test]
-fn the_bank_after_homecoming_bank_counts_double_even_in_another_turn() {
-    let trip = board(2).trip_length();
-    let mut g = set([
-        [
-            (trip - 2, 0, false, &[721]),
-            (20, 0, false, &[]),
-            NOBODY,
-            NOBODY,
-        ],
-        [(20, 0, false, &[]), NOBODY, NOBODY, NOBODY],
-    ]);
-    g.roll(2, &mut never);
-    g.act(Action::Move(0), &mut never);
-    assert_eq!(g.pawns[0][0].progress, Some(trip));
-    while g.turn == 0 {
-        // The bonus, and what comes after it.
-        let next = *g.options().first().unwrap_or(&Action::Continue);
-        g.act(next, &mut never);
-    }
-    g.turn = 0;
-    g.stage = Stage::Roll;
-    for (value, points) in [(3, 6), (4, 10)] {
-        g.roll(value, &mut never);
-        g.act(Action::Bank(1), &mut never);
-        assert_eq!(g.pawns[0][1].points, points);
-        g.turn = 0;
-        g.stage = Stage::Roll;
-    }
 }
 
 #[test]
@@ -730,117 +581,65 @@ fn a_plain_pass_needs_the_higher_die() {
 
 #[test]
 fn abilities_change_the_duels_of_a_pass() {
-    let trip = board(2).trip_length();
     // Who has what, the dice, and whether the pass gets there.
     type Kit<'a> = &'a [u16];
-    type Case<'a> = (Kit<'a>, Kit<'a>, Kit<'a>, Kit<'a>, &'a [u32], bool);
-    let cases: [Case; 11] = [
-        // Ties.
-        (&[553], &[], &[], &[], &[3, 3], true),
-        (&[], &[833], &[], &[], &[3, 3], false),
-        // The foe's bonuses, and none with Pinpoint.
-        (&[], &[], &[596], &[], &[4, 3], false),
-        (&[586], &[], &[596], &[], &[4, 3], true),
-        (&[], &[], &[895], &[], &[4, 3], true),
-        // No duel at all.
-        (&[556], &[], &[], &[], &[], true),
-        // Low rolls count as 3.
-        (&[588], &[], &[], &[], &[1, 2], true),
-        (&[], &[], &[588], &[], &[3, 1], false),
-        // Two dice, the better one.
-        (&[555], &[], &[], &[], &[1, 5, 4], true),
-        // The roll is the die.
-        (&[558], &[], &[], &[], &[3], true),
-        // A tie is rolled again.
-        (&[592], &[], &[], &[], &[3, 3, 5, 2], true),
+    type Case<'a> = (Kit<'a>, Kit<'a>, &'a [u32], bool);
+    let cases: [Case; 4] = [
+        // The foe's 5s and 6s count as 4s, but not lower rolls.
+        (&[578], &[], &[5, 6], true),
+        (&[578], &[], &[4, 5], false),
+        (&[578], &[], &[2, 3], false),
+        (&[], &[], &[5, 6], false),
     ];
-    for (from, to, foe, mate, rolls, wins) in cases {
-        let mut g = pass_ground(from, to, foe, mate);
-        assert_eq!(passes(&mut g, rolls), wins, "{from:?} {to:?} {foe:?}");
+    for (from, foe, rolls, wins) in cases {
+        let mut g = pass_ground(from, &[], foe, &[]);
+        assert_eq!(passes(&mut g, rolls), wins, "{from:?} {foe:?} {rolls:?}");
     }
-    // A pawn at the goal wins the foe's ties, even against this.
-    let mut g = pass_ground(&[553], &[], &[], &[723]);
-    g.pawns[1][1].progress = Some(trip);
-    assert!(!passes(&mut g, &[3, 3]));
-    // Partners win ties between them.
-    let mut g = pass_ground(&[594], &[], &[], &[]);
-    let partner = g.code((0, 1));
-    g.set((0, 0), 594, partner);
-    assert!(passes(&mut g, &[3, 3]));
+    // An ally on the way adds 1, which wins a tie.
+    for escort in [false, true] {
+        let mut g = pass_ground(&[561], &[], &[], &[]);
+        if escort {
+            g.pawns[0][2].progress = Some(g.pawns[0][0].progress.unwrap() + 1);
+        }
+        assert_eq!(passes(&mut g, &[3, 3]), escort);
+    }
+    // Pawns next to the foe, at either end of the pass, keep it from dueling.
+    let mut g = pass_ground(&[576], &[], &[], &[]);
+    g.pawns[0][2].progress = Some(g.pawns[0][0].progress.unwrap() + 3);
+    assert!(passes(&mut g, &[]));
 }
 
 #[test]
-fn an_interception_can_give_the_foe_more() {
-    // That team cannot pass in its next turn.
-    let mut g = pass_ground(&[], &[], &[605], &[]);
-    assert!(!passes(&mut g, &[1, 6]));
-    g.pawns[0][0].has_key = true;
-    g.turn = 0;
-    g.turns[0] += 1;
-    g.stage = Stage::Roll;
-    g.roll(4, &mut never);
-    assert!(!g.options().contains(&Action::Pass(1)));
-    // One more in the next duels, until its turn.
-    let mut g = pass_ground(&[], &[], &[618], &[]);
-    assert!(!passes(&mut g, &[1, 6]));
-    let more = g
-        .effects
-        .iter()
-        .any(|e| e.kind == Kind::Strong && e.who == (1, 0));
-    assert!(more || g.turn == 1);
-    // The thrower goes home too.
-    let mut g = pass_ground(&[], &[], &[630], &[]);
-    g.act(Action::Pass(1), &mut dice(&[1, 6]));
+fn a_lost_duel_can_be_rolled_again_or_lost_for_sure() {
+    // Steady Nerve, of the pawn that gets the key.
+    for (again, wins) in [(5, true), (2, false)] {
+        let mut g = pass_ground(&[], &[554], &[], &[]);
+        g.act(Action::Pass(1), &mut dice(&[1, 4, again]));
+        assert_eq!(g.asking().map(|a| a.player), Some(0));
+        g.answer(0, &mut dice(&[again]));
+        assert_eq!(g.pawns[0][1].has_key, wins);
+    }
+    // Fixed Guard, of the foe: its roll counts as 4.
+    let mut g = pass_ground(&[], &[], &[601], &[]);
+    g.act(Action::Pass(1), &mut dice(&[4]));
     assert_eq!(g.asking().map(|a| a.player), Some(1));
     g.answer(0, &mut never);
-    assert_eq!(g.pawns[0][0].progress, None);
+    assert!(!g.team_key(0));
 }
 
 #[test]
-fn sanctuary_and_gate_watch_protect() {
-    let mut g = set([
-        [(1, 0, true, &[]), (20, 0, false, &[286]), NOBODY, NOBODY],
-        [(1, 0, false, &[]), NOBODY, NOBODY, NOBODY],
-    ]);
-    let safe = (4..g.ring())
-        .find(|&n| g.is_safe(g.shift(g.start(0), n as i64)))
-        .unwrap();
-    g.pawns[0][1].progress = Some(safe);
-    g.pawns[0][0].progress = Some(safe - 3);
-    g.roll(3, &mut never);
-    g.act(Action::Move(0), &mut never);
-    assert!(g.under(Kind::Shield, (0, 0)));
-
-    let (entry, gate) = (board(2).entry_steps(), Match::new(board(2)).gate(0));
-    for watch in [false, true] {
-        let kit: &[u16] = if watch { &[733] } else { &[] };
-        // An Infiltrator, which captures on safe squares.
-        let behind = |g: &Match| g.dist(g.start(1), g.shift(gate, -3));
-        let g = Match::new(board(2));
-        let mut g = set([
-            [
-                (entry, 4, false, &[]),
-                (entry + 2, 0, false, kit),
-                NOBODY,
-                NOBODY,
-            ],
-            [(behind(&g), 0, false, &[296]), NOBODY, NOBODY, NOBODY],
-        ]);
-        g.turn = 1;
-        g.roll(3, &mut never);
-        g.act(Action::Move(0), &mut never);
-        assert_eq!(g.pawns[0][0].progress.is_some(), watch);
+fn foes_can_forbid_a_pass() {
+    // Smoke near the carrier, and No-Fly Zone near the ally that would get it.
+    for (id, forbids) in [(635, true), (608, true), (601, false)] {
+        let g = pass_ground(&[], &[], &[id], &[]);
+        assert_eq!(!g.options().contains(&Action::Pass(1)), forbids, "{id}");
     }
 }
 
 #[test]
 fn a_barrier_protects_the_pawn_behind_it() {
-    for (behind, wall, safe) in [
-        (&[][..], &[][..], false),
-        (&[888], &[], true),
-        (&[], &[335], true),
-    ] {
-        let (mut g, to) = duel_ground(3, &[], behind, [&[], wall]);
+    for (behind, safe) in [(&[][..], false), (&[888], true)] {
+        let (mut g, to) = duel_ground(3, &[], behind, [&[], &[]]);
         let ahead = Some(across(to) + 1);
         g.pawns[1][1].progress = ahead;
         g.pawns[1][2].progress = ahead;
@@ -848,152 +647,6 @@ fn a_barrier_protects_the_pawn_behind_it() {
         g.act(Action::Move(0), &mut never);
         assert_eq!(g.pawns[1][0].progress.is_some(), safe);
     }
-}
-
-#[test]
-fn rich_escort_protects_the_carrier_on_its_square() {
-    // With points or without them, against a loaded foe or not.
-    for (kit, points, loaded, safe) in [
-        (&[][..], 5, false, false),
-        (&[750], 5, false, true),
-        (&[750], 0, false, false),
-        (&[750], 5, true, false),
-    ] {
-        let (mut g, to) = duel_ground(3, &[], &[], [&[], kit]);
-        g.pawns[1][0] = Pawn {
-            progress: Some(across(to)),
-            points: 0,
-            has_key: true,
-            lapped: true,
-            behind: 0,
-        };
-        g.pawns[1][1].progress = Some(across(to));
-        g.pawns[1][1].points = points;
-        g.pawns[0][0].points = u32::from(loaded);
-        g.roll(3, &mut never);
-        assert_eq!(g.options().contains(&Action::Move(0)), !safe);
-    }
-}
-
-#[test]
-fn some_banks_give_more() {
-    // Mint: the ally on its square gets the roll that made the key.
-    for (roll, ally) in [(3, 3), (4, 0)] {
-        let mut g = set([
-            [(1, 12, false, &[387]), (1, 0, false, &[]), NOBODY, NOBODY],
-            [NOBODY; PAWN_COUNT],
-        ]);
-        g.roll(roll, &mut never);
-        g.act(Action::Bank(0), &mut never);
-        assert!(g.pawns[0][0].has_key);
-        assert_eq!(g.pawns[0][1].points, ally);
-    }
-    // Near Miss: 13 points, then the next roll of this turn is worth two.
-    for (same_turn, points) in [(true, None), (false, Some(14))] {
-        let mut g = set([
-            [(1, 7, false, &[821]), (20, 0, false, &[]), NOBODY, NOBODY],
-            [(20, 0, false, &[]), NOBODY, NOBODY, NOBODY],
-        ]);
-        g.roll(6, &mut never);
-        g.act(Action::Bank(0), &mut never);
-        assert_eq!((g.pawns[0][0].points, g.stage), (13, Stage::Roll));
-        if !same_turn {
-            g.begin().ok().unwrap();
-        }
-        g.roll(1, &mut never);
-        g.act(Action::Bank(0), &mut never);
-        assert_eq!(g.pawns[0][0].has_key, points.is_none());
-        assert_eq!(g.pawns[0][0].points, points.unwrap_or(0));
-    }
-    // Windfall Bank: the first bank after an interception.
-    let mut g = pass_ground(&[], &[], &[620], &[]);
-    assert!(!passes(&mut g, &[1, 6]));
-    g.turn = 1;
-    g.stage = Stage::Roll;
-    g.roll(2, &mut never);
-    g.act(Action::Bank(0), &mut never);
-    assert_eq!(g.pawns[1][0].points, 4);
-}
-
-#[test]
-fn points_can_be_guarded_or_avenged() {
-    for (id, lost, back) in [(0, 3, 0), (755, 0, 0), (815, 3, 2)] {
-        let kit: &[u16] = if id == 0 { &[] } else { &[id] };
-        let (mut g, _) = duel_ground(3, &[], kit, [&[], &[]]);
-        let at = g.pawns[0][0].progress.unwrap();
-        assert_eq!(g.lose(((0, 0), 102), (1, 0), 3).ok(), Some(lost));
-        assert_eq!(g.pawns[1][0].points, 5 - lost);
-        assert_eq!(g.pawns[0][0].progress, Some(at - back));
-    }
-}
-
-#[test]
-fn anchor_keeps_its_ally_where_it_is() {
-    for anchor in [false, true] {
-        let kit: &[u16] = if anchor { &[1001] } else { &[] };
-        let (mut g, to) = duel_ground(3, &[], &[], [&[], kit]);
-        g.pawns[1][1].progress = g.pawns[1][0].progress;
-        g.hop(((0, 0), 48), (1, 0), -1, false).ok();
-        assert_eq!(g.pawns[1][0].progress == Some(across(to)), anchor);
-    }
-}
-
-#[test]
-fn ransom_saves_the_carrier_for_four_points() {
-    let (mut g, to) = duel_ground(3, &[], &[], [&[], &[768]]);
-    g.pawns[1][0] = Pawn {
-        progress: Some(across(to)),
-        points: 0,
-        has_key: true,
-        lapped: true,
-        behind: 0,
-    };
-    g.pawns[1][1] = Pawn {
-        progress: Some(across(to)),
-        points: 6,
-        has_key: false,
-        lapped: true,
-        behind: 0,
-    };
-    g.roll(3, &mut never);
-    g.act(Action::Move(0), &mut never);
-    assert_eq!(g.asking().map(|a| a.player), Some(1));
-    g.answer(0, &mut never);
-    assert!(g.pawns[1][0].has_key);
-    assert_eq!(g.pawns[1][1].points, 2);
-    assert_eq!(g.pawns[0][0].progress, Some(to - 1));
-}
-
-#[test]
-fn passes_far_from_home_and_after_a_goal() {
-    let trip = board(2).trip_length();
-    // Recluse: with its passer more than six squares away, it wins ties.
-    let mut g = set([
-        [(12, 0, true, &[]), (20, 0, false, &[833]), NOBODY, NOBODY],
-        [(across(15), 0, false, &[]), NOBODY, NOBODY, NOBODY],
-    ]);
-    g.roll(8, &mut never);
-    assert!(passes(&mut g, &[3, 3]));
-    // Holdout: one more, once a foe team has three pawns home.
-    let mut g = pass_ground(&[930], &[], &[], &[]);
-    for pawn in &mut g.pawns[1][1..] {
-        pawn.progress = Some(trip);
-    }
-    assert!(passes(&mut g, &[3, 3]));
-    // Clear Path: a pawn got home this turn, so nobody duels the pass.
-    let mut g = pass_ground(&[], &[], &[], &[]);
-    g.stage = Stage::Roll;
-    g.pawns[0][2].progress = Some(trip - 6);
-    g.set_kit((0, 2), vec![717]);
-    g.roll(6, &mut never);
-    g.act(Action::Move(2), &mut never);
-    // The bonus goes to the ally out of the way.
-    g.pawns[0][3].progress = Some(1);
-    g.act(Action::Move(3), &mut never);
-    g.pawns[0][3].progress = None;
-    assert_eq!(g.stage, Stage::Roll);
-    g.roll(4, &mut never);
-    assert!(passes(&mut g, &[]));
 }
 
 // The draft.
@@ -1007,7 +660,7 @@ fn every_team_picks_in_turn_and_never_the_same() {
     let mut luck = Luck::new(1);
     let mut g = Match::with_draft(board(3));
     let mut order = Vec::new();
-    let plain = [40, 41, 43, 44, 45, 46, 49, 50, 52, 54, 56, 57];
+    let plain = [40, 41, 42, 44, 46, 47, 48, 51, 53, 55, 56, 57];
     for (i, &id) in plain.iter().enumerate() {
         assert_eq!(g.stage, Stage::Draft);
         order.push(g.draft.player());
@@ -1036,9 +689,7 @@ fn every_team_picks_in_turn_and_never_the_same() {
 #[test]
 fn whole_drafts_with_any_ability_end_with_one_each() {
     let mut luck = Luck::new(2);
-    let special = [
-        953, 955, 956, 957, 958, 962, 964, 965, 967, 969, 970, 971, 972, 973, 976, 986, 991,
-    ];
+    let special = [957, 958, 962, 966, 971, 972, 973, 976];
     for game in 0..400 {
         let mut die = Luck::new(game);
         let mut g = Match::with_draft(board_for(2 + game as u32 % 2, 1 + game as u32 / 2 % 8));
@@ -1049,7 +700,7 @@ fn whole_drafts_with_any_ability_end_with_one_each() {
             let id = if luck.below(3) == 0 {
                 special[luck.below(special.len())]
             } else {
-                luck.below(catalog::COUNT) as u16 + 1
+                any_ability(&mut luck)
             };
             if g.is_spare_pick() && luck.below(2) == 0 {
                 g.skip_pick(&mut || die.die());
@@ -1059,7 +710,7 @@ fn whole_drafts_with_any_ability_end_with_one_each() {
             }
         }
         for who in g.all_pawns() {
-            assert!(!g.kit(who).is_empty() || g.asking().is_some() || !g.any(986).is_empty());
+            assert!(!g.kit(who).is_empty() || g.asking().is_some());
         }
         let mut answers = 0;
         while let Some(ask) = g.asking() {
@@ -1088,29 +739,23 @@ fn draft_abilities_change_the_order() {
     pick(&mut g, 0, 41);
     assert!(g.draft.is_taken(41) && !g.draft.is_banning());
     assert!(g.kits.concat().concat().iter().all(|&id| id != 41));
-    // The last pick after all the others.
-    let mut g = Match::with_draft(board(2));
-    for (pawn, id) in [(0, 969), (0, 40), (1, 41), (1, 43), (2, 44), (2, 45)] {
-        pick(&mut g, pawn, id);
-    }
-    assert_eq!(g.draft.player(), 1);
     // A fifth one, to keep the best.
     let mut g = Match::with_draft(board(2));
     for (pawn, id) in [
         (0, 973),
         (0, 40),
         (1, 41),
-        (1, 43),
+        (1, 42),
         (2, 44),
-        (2, 45),
-        (3, 46),
-        (3, 49),
+        (2, 46),
+        (3, 47),
+        (3, 48),
     ] {
         pick(&mut g, pawn, id);
     }
     assert!(g.is_spare_pick());
-    pick(&mut g, 2, 50);
-    assert_eq!((g.kit((0, 2)), g.stage), (&[50][..], Stage::Roll));
+    pick(&mut g, 2, 51);
+    assert_eq!((g.kit((0, 2)), g.stage), (&[51][..], Stage::Roll));
 }
 
 #[test]
@@ -1120,10 +765,7 @@ fn the_comparison_sees_no_difference_where_there_is_none() {
 }
 
 /// Those with a test of their own, as few games get to them.
-const RARE: &[u16] = &[
-    335, 387, 620, 717, 755, 768, 815, 821, 833, 888, 930, 1001, 286, 586, 594, 605, 618, 723, 733,
-    246, 258, 275, 317, 819, 828, 915, 917, 998, 721, 750,
-];
+const RARE: &[u16] = &[246, 561, 888, 915];
 
 /// A game where each ability that seldom matters does, so as not to look for it.
 /// `FIND=<file> cargo test find_games -- --ignored` writes them again.
