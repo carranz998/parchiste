@@ -66,19 +66,17 @@ impl Match {
         let kept = self
             .bonus
             .is_some_and(|b| bonus && b.own && b.earner != who.1);
-        let ban = |&w: &Who| w.0 != who.0 && self.near(w, who, 6);
-        // On a safe square with a bouncer.
-        let held = value < 4
-            && self.on_safe(who)
+        // On a safe square with somebody who holds it.
+        let held = self.on_safe(who)
             && self
-                .on(308)
-                .iter()
-                .any(|&w| w.0 != who.0 && self.with(w, who));
+                .theirs_on(who.0, Rule::HoldOnSafe)
+                .any(|s| i64::from(value) < s.n && self.with(s.who, who));
+        let mut bans = self.theirs_on(who.0, Rule::BanBonus);
         !(bound
             || kept
+            || held
             || self.under(Kind::NoMove, who)
-            || (held)
-            || (bonus && self.on(226).iter().any(ban)))
+            || (bonus && bans.any(|s| self.near(s.who, who, s.reach))))
     }
 
     /// The steps a roll or a bonus is worth to a pawn, whether it can capture
@@ -91,110 +89,76 @@ impl Match {
         });
         let mut capture = true;
         let mut used = Vec::new();
-        let has = |id| self.has(who, id);
         let Some(cell) = self.cell(who) else {
             // In the hallway.
             return (n, true, used);
         };
         if bonus {
-            let mut add = |w: Who, id: u16, k: i64| {
-                n += k;
-                used.push((w, id));
-            };
-            if has(228) {
-                add(who, 228, 2);
+            for s in self.all_own(who, Rule::BonusStride) {
+                n += s.n;
+                used.push(s.by());
             }
             return (n, true, used);
         }
+        let team = who.0;
         let key = self.has_key(who);
         // What doubles it, and what halves it.
-        let on_catapult = self
-            .tokens
-            .iter()
-            .find(|t| t.ability == 952 && t.cell == cell && t.by.0 == who.0);
-        if self.homes(who.0) >= 2 && has(926) {
+        if let Some(s) = self.own(who, Rule::DoubleStride) {
             n *= 2;
             capture = false;
-            used.push((who, 926));
+            used.push(s.by());
         }
-        if let Some(token) = on_catapult {
+        if let Some(token) = self.team_marker(team, cell, Marker::Double) {
             n *= 2;
             capture = false;
-            used.push((token.by, 952));
+            used.push((token.by, token.ability));
         }
-        if self.var(who, 31) == 1 && has(31) {
-            n = (n + 1) / 2;
-            used.push((who, 31));
+        if let Some(s) = self.own(who, Rule::HalfFirstMove) {
+            if self.var(who, s.id) == 1 {
+                n = (n + 1) / 2;
+                used.push(s.by());
+            }
         }
         // What adds to it.
-        let team_key = self.team_key(who.0);
-        let segment = self.dist(self.start(who.0), cell) < self.ring() / self.pawns.len();
-        let foe_behind = self
-            .foes(who.0)
-            .iter()
-            .any(|&f| self.ahead(f, who).is_some_and(|d| d > 0 && d <= 6));
-        let own: [(u16, bool, i64, bool); 12] = [
-            (74, self.dist(cell, self.gate(who.0)) <= 10, 1, false),
-            (416, !team_key, 1, false),
-            (482, key && !foe_behind, 2, true),
-            (829, self.is_alone(who, 3), 1, true),
-            (857, cell == self.start(who.0), 2, true),
-            (911, segment, 2, false),
-            (912, self.is_rear(who), 2, false),
-            (920, self.homebodies(who.0).is_empty(), 1, false),
-            (
-                929,
-                !self.homebodies(who.0).is_empty(),
-                (self.homebodies(who.0).len() as i64).min(2),
-                false,
-            ),
-            (467, key, -1, false),
-            (478, key, -1, false),
-            (742, self.points(who) > 0, -1, false),
-        ];
-        for (id, when, k, quiet) in own {
-            if when && has(id) {
-                n += k;
-                capture &= !quiet;
-                used.push((who, id));
+        for (rule, captures) in [(Rule::Stride, true), (Rule::QuietStride, false)] {
+            for s in self.all_own(who, rule) {
+                n += s.n;
+                capture &= captures;
+                used.push(s.by());
             }
         }
-        let friends = |id: u16| {
-            let mut pawns = self.any(id);
-            pawns.retain(|w| w.0 == who.0);
-            pawns
-        };
-        for w in friends(56) {
-            if self.with(w, who) {
-                n += 1;
-                used.push((w, 56));
+        for s in self.ours(team, Rule::StrideFromHere) {
+            if self.with(s.who, who) {
+                n += s.n;
+                used.push(s.by());
             }
         }
-        for w in friends(875) {
-            if key && w != who && self.near(w, who, 6) {
-                n += 1;
+        for s in self.ours(team, Rule::CarrierStride) {
+            if key && s.who != who && self.near(s.who, who, s.reach) {
+                n += s.n;
                 capture = false;
-                used.push((w, 875));
+                used.push(s.by());
             }
         }
-        for w in friends(916) {
-            if self.in_formation(w) && self.near(w, who, 6) && self.in_formation(who) {
-                n += 1;
+        for s in self.ours(team, Rule::FormationStride) {
+            if self.in_formation(s.who, s.reach)
+                && self.near(s.who, who, s.reach)
+                && self.in_formation(who, s.reach)
+            {
+                n += s.n;
                 capture = false;
-                used.push((w, 916));
+                used.push(s.by());
             }
         }
-        if key {
-            for w in self.on(862) {
-                if w.0 != who.0 && self.near_cell(w, self.gate(who.0), 6) {
-                    n -= 1;
-                    used.push((w, 862));
-                }
+        for s in self.theirs_on(team, Rule::GateDrag) {
+            if key && self.near_cell(s.who, self.gate(team), s.reach) {
+                n -= s.n;
+                used.push(s.by());
             }
         }
-        if key && has(454) && n > 4 {
-            n = 4;
-            used.push((who, 454));
+        if let Some(s) = self.own(who, Rule::StrideCap).filter(|s| n > s.n) {
+            n = s.n;
+            used.push(s.by());
         }
         (n.max(1), capture, used)
     }
@@ -210,25 +174,18 @@ impl Match {
         let Some(cell) = self.board.track_index(who.0, progress) else {
             return real && !way.through;
         };
-        let has = |id| self.has(who, id);
-        let ally_with = |id: u16, test: &dyn Fn(Who) -> bool| {
-            self.any(id).iter().any(|&w| w.0 == who.0 && test(w))
-        };
         if real {
             let foes = pawns[0].0 != who.0;
+            let opens = |s: Source| self.near_cell(s.who, cell, s.reach);
             let passes = way.through
-                || has(329)
-                || (foes && ally_with(326, &|w| self.near_cell(w, cell, 1)));
+                || self.has(who, Rule::PassBarriers).is_some()
+                || (foes && self.ours(who.0, Rule::OpenBarriers).any(opens));
             return !passes;
         }
         if way.through {
             return false;
         }
-        if self
-            .tokens
-            .iter()
-            .any(|t| t.ability == 334 && t.cell == cell)
-        {
+        if self.is_marked(cell, Marker::Wall) {
             return true;
         }
         let line = |w: Who| {
@@ -236,16 +193,21 @@ impl Match {
                 self.next_to(a, w) && (self.cell(a) == Some(cell) || self.cell(w) == Some(cell))
             })
         };
+        let short = |p: Who| {
+            let block = self.has(p, Rule::BlockShortMoves);
+            block.is_some_and(|s| steps <= s.n)
+        };
         // Those that stop everyone, then those that only stop foes.
-        pawns.iter().any(|&p| {
-            self.under(Kind::Wall, p) || (p.0 != who.0 && (self.has(p, 325) && steps <= 2))
-        }) || self
-            .on(318)
+        pawns
             .iter()
-            .any(|&w| line(w) && self.near_cell(w, cell, 1))
-            || self.on(898).iter().any(|&w| {
-                w.0 != who.0
-                    && self.in_line(w)
+            .any(|&p| self.under(Kind::Wall, p) || (p.0 != who.0 && short(p)))
+            || self
+                .on(Rule::LongBarrier)
+                .iter()
+                .any(|s| line(s.who) && self.near_cell(s.who, cell, 1))
+            || self.theirs_on(who.0, Rule::LineBlocks).any(|s| {
+                let w = s.who;
+                self.in_line(w)
                     && self.near_cell(w, cell, 2)
                     && pawns
                         .iter()
@@ -291,13 +253,6 @@ impl Match {
         };
         let mut at = from;
         let mut turned = false;
-        let extra = |plan: &mut Plan, w: Who, id: u16, k: i64| -> i64 {
-            if plan.used.contains(&(w, id)) {
-                return 0;
-            }
-            plan.used.push((w, id));
-            k
-        };
         while left > 0 {
             let next = if way.back || turned {
                 Some(self.step_back(at))
@@ -308,12 +263,12 @@ impl Match {
             };
             let Some(next) = next else {
                 // Past the goal.
-                let mut pioneers = self.goal(736);
-                pioneers.retain(|w| w.0 == who.0);
-                if let Some(&w) = pioneers.first() {
-                    plan.used.push((w, 736));
-                } else if self.own(who, 684) {
-                    plan.used.push((who, 684));
+                let mut pioneers = self.goal(Rule::OvershootGoal);
+                pioneers.retain(|s| s.who.0 == who.0);
+                if let Some(s) = pioneers.first() {
+                    plan.used.push(s.by());
+                } else if let Some(s) = self.own(who, Rule::BounceAtGoal) {
+                    plan.used.push(s.by());
                     turned = true;
                     continue;
                 } else if !way.short {
@@ -332,29 +287,30 @@ impl Match {
                     return None;
                 }
             }
-            if let (Some(cell), true, false) = (cell, way.main, false) {
-                let stops = |w: &&Who| w.0 != who.0 && self.cell(**w) == Some(cell);
+            if let (Some(cell), true) = (cell, way.main) {
                 if left > 1 {
                     let turn = i64::from(self.turns.iter().sum::<u32>());
-                    if let Some(&w) = self.on(80).iter().find(stops) {
-                        if self.var(w, 80) != turn {
-                            plan.used.push((w, 80));
-                            left = 2;
-                        }
+                    let snag = self
+                        .theirs_on(who.0, Rule::StopFirstPast)
+                        .find(|s| self.cell(s.who) == Some(cell));
+                    if let Some(s) = snag.filter(|s| self.var(s.who, s.id) != turn) {
+                        plan.used.push(s.by());
+                        left = 2;
                     }
-                }
-                let next_to = |w: &&Who| w.0 != who.0 && self.near_cell(**w, cell, 1);
-                if let Some(&w) = self.on(879).iter().find(next_to) {
-                    if left > 1 && self.cell(w) != Some(cell) {
-                        plan.used.push((w, 879));
+                    let stop = self
+                        .theirs_on(who.0, Rule::StopBeside)
+                        .find(|s| self.near_cell(s.who, cell, 1));
+                    if let Some(s) = stop.filter(|s| self.cell(s.who) != Some(cell)) {
+                        plan.used.push(s.by());
                         left = 1;
                     }
                 }
-            }
-            if way.main {
-                if let (Some(cell), true) = (cell, left > 1) {
-                    if self.is_safe(cell) && self.has(who, 67) {
-                        left += extra(&mut plan, who, 67, 1);
+                if left > 1 && self.is_safe(cell) {
+                    let more = self.has(who, Rule::StrideOverSafe);
+                    // Once.
+                    if let Some(s) = more.filter(|s| !plan.used.contains(&s.by())) {
+                        plan.used.push(s.by());
+                        left += s.n;
                     }
                 }
             }
@@ -362,9 +318,9 @@ impl Match {
             at = next;
             // Squares that do not count.
             let ally = pawns.iter().any(|p| p.0 == who.0);
-            if ally && self.has(who, 57) {
-                if !plan.used.contains(&(who, 57)) {
-                    plan.used.push((who, 57));
+            if let (true, Some(s)) = (ally, self.has(who, Rule::SkipAllies)) {
+                if !plan.used.contains(&s.by()) {
+                    plan.used.push(s.by());
                 }
                 if plan.path.len() < 3 * self.ring() {
                     continue;
@@ -395,25 +351,22 @@ impl Match {
 
     /// true unless an ability keeps a pawn from ending a move on a square.
     pub(super) fn can_stop(&self, who: Who, cell: usize) -> bool {
-        if self
-            .tokens
-            .iter()
-            .any(|t| t.ability == 334 && t.cell == cell)
-        {
+        if self.is_marked(cell, Marker::Wall) {
             return false;
         }
-        let foe = |id: u16, test: &dyn Fn(Who) -> bool| {
-            self.any(id).iter().any(|&w| w.0 != who.0 && test(w))
+        let foe = |rule: Rule, test: &dyn Fn(Who, usize) -> bool| {
+            self.theirs_on(who.0, rule).any(|s| test(s.who, s.reach))
         };
         let on = |w: Who| self.cell(w) == Some(cell);
-        let next = |w: Who| self.near_cell(w, cell, 1) && !on(w);
-        !(foe(283, &|w| {
+        !(foe(Rule::BanStopOnSafe, &|w, _| {
             on(w) && self.is_safe(cell) && !self.is_start(cell)
-        }) || foe(664, &|w| self.cell(w).is_some() && self.gate(w.0) == cell)
-            || foe(808, &|w| {
-                self.is_loaded(who) && self.near_cell(w, cell, 2) && !on(w)
+        }) || foe(Rule::BanStopAtGate, &|w, _| self.gate(w.0) == cell)
+            || foe(Rule::BanLoadedStop, &|w, reach| {
+                self.is_loaded(who) && self.near_cell(w, cell, reach) && !on(w)
             })
-            || foe(924, &next))
+            || foe(Rule::BanStopBeside, &|w, _| {
+                self.near_cell(w, cell, 1) && !on(w)
+            }))
     }
 
     /// Every way a roll or a bonus can move a pawn. The plain one, if there is
@@ -437,7 +390,7 @@ impl Match {
             short: false,
             used,
         };
-        let mut add = |plan: Option<Plan>, by: u16, holder: Who| {
+        let mut add = |plan: Option<Plan>, (holder, by): (Who, u16)| {
             let Some(mut plan) = plan else { return };
             if by != 0 {
                 plan.by = by;
@@ -463,14 +416,9 @@ impl Match {
             capture: false,
             ..backward.clone()
         };
-        add(plain.clone(), 0, who);
+        add(plain.clone(), (who, 0));
         let (entry, trip) = (self.board.entry_steps(), self.board.trip_length());
-        let own = |id| self.own(who, id);
-        let team = |id: u16| {
-            let mut pawns = self.any(id);
-            pawns.retain(|w| w.0 == who.0);
-            pawns
-        };
+        let has = |rule| self.has(who, rule);
         // Barriers it can only pass once, or for a price.
         if blocked {
             let through = Way {
@@ -478,13 +426,12 @@ impl Match {
                 ..way.clone()
             };
             let past = self.route(who, steps, through);
-            let on = self.cell(who).is_some();
-            if own(760) && on && !self.is_loaded(who) {
-                add(past.clone(), 760, who);
+            if let Some(s) = has(Rule::PassBarrierOnce) {
+                add(past.clone(), s.by());
             }
-            for w in self.on(320) {
-                if w.0 != who.0 && self.points(who) >= 2 && self.in_barrier(w) {
-                    add(past.clone(), 320, w);
+            for s in self.theirs_on(who.0, Rule::BarrierToll) {
+                if self.points(who) >= s.count() && self.in_barrier(s.who) {
+                    add(past.clone(), s.by());
                 }
             }
             let short = Way {
@@ -492,14 +439,14 @@ impl Match {
                 ..way.clone()
             };
             let stop = self.route(who, steps, short);
-            if own(321) && on {
-                add(stop.clone().filter(|p| p.to <= entry), 321, who);
+            if let Some(s) = has(Rule::RamBarrier) {
+                add(stop.filter(|p| p.to <= entry), s.by());
             }
         }
         if bonus {
-            for w in team(231) {
-                for n in [steps - 1, steps + 1] {
-                    add(self.route(who, n, quiet.clone()), 231, w);
+            for s in self.ours(who.0, Rule::TuneBonus) {
+                for n in [steps - s.n, steps + s.n] {
+                    add(self.route(who, n, quiet.clone()), s.by());
                 }
             }
             return plans;
@@ -507,37 +454,34 @@ impl Match {
         let Some(cell) = self.cell(who) else {
             return plans;
         };
-        let has = |id| self.has(who, id);
-        let key = self.has_key(who);
-        if has(40) {
-            for n in [steps - 1, steps + 1] {
-                add(self.route(who, n, quiet.clone()), 40, who);
+        if let Some(s) = has(Rule::TuneRoll) {
+            for n in [steps - s.n, steps + s.n] {
+                add(self.route(who, n, quiet.clone()), s.by());
             }
         }
-        if has(188) {
-            for n in [steps - 1, steps + 1] {
+        if let Some(s) = has(Rule::TuneCapture) {
+            for n in [steps - s.n, steps + s.n] {
                 let plan = self.route(who, n, way.clone());
-                add(plan.filter(|p| !self.victims(p).is_empty()), 188, who);
+                add(plan.filter(|p| !self.victims(p).is_empty()), s.by());
             }
         }
-        for (id, when) in [(41, true), (471, key)] {
-            if when && has(id) {
-                add(self.route(who, steps, quiet_back.clone()), id, who);
-            }
+        if let Some(s) = has(Rule::MoveBack) {
+            add(self.route(who, steps, quiet_back), s.by());
         }
-        if has(169) {
-            let plan = self.route(who, steps, backward.clone());
-            add(plan.filter(|p| !self.victims(p).is_empty()), 169, who);
+        if let Some(s) = has(Rule::CaptureBack) {
+            let plan = self.route(who, steps, backward);
+            add(plan.filter(|p| !self.victims(p).is_empty()), s.by());
         }
         // To a square, whatever the steps.
-        if value == 1 {
-            if let (true, Some(safe)) = (has(46), self.next_safe(cell, 1)) {
+        if let Some(s) = has(Rule::HopToSafe).filter(|s| value == s.count()) {
+            if let Some(safe) = self.next_safe(cell, 1) {
                 let steps = self.dist(cell, safe) as i64;
-                add(self.route(who, steps, way.clone()), 46, who);
+                add(self.route(who, steps, way.clone()), s.by());
             }
         }
         // Stopping early.
         if let Some(plain) = &plain {
+            let (anywhere, at_gate) = (has(Rule::StopEarly), has(Rule::StopAtGate));
             for (i, &at) in plain.path.iter().enumerate() {
                 let n = i as i64 + 1;
                 if n >= steps {
@@ -547,43 +491,43 @@ impl Match {
                     continue;
                 };
                 let there = self.on_cell(c);
-                let stop = |capture| {
+                let stop = || {
                     let way = Way {
-                        capture,
+                        capture: true,
                         ..way.clone()
                     };
                     self.route(who, n, way)
                 };
-                if has(71) {
-                    add(stop(true), 71, who);
+                if let Some(s) = anywhere {
+                    add(stop(), s.by());
                 }
-                if at == entry && has(650) {
-                    add(stop(true), 650, who);
+                if let Some(s) = at_gate.filter(|_| at == entry) {
+                    add(stop(), s.by());
                 }
                 for &p in &there {
                     if p.0 == who.0 && p != who {
-                        if self.is_loaded(who) && self.has(p, 793) {
-                            add(stop(true), 793, p);
+                        let loaded = self.has(p, Rule::StopLoadedHere);
+                        if let Some(s) = loaded.filter(|_| self.is_loaded(who)) {
+                            add(stop(), s.by());
                         }
-                        if self.is_safe(c) && self.has(p, 910) {
-                            add(stop(true), 910, p);
+                        if let Some(s) = self.has(p, Rule::StopHere) {
+                            add(stop(), s.by());
                         }
                     }
                 }
             }
         }
-        if value == AGAIN_ROLL && has(88) {
-            add(self.route(who, 12, way.clone()), 88, who);
+        if value == AGAIN_ROLL {
+            for s in self.all_own(who, Rule::SixAs) {
+                add(self.route(who, s.n, way.clone()), s.by());
+            }
         }
-        if value == AGAIN_ROLL && has(126) {
-            add(self.route(who, 1, way.clone()), 126, who);
-        }
-        if has(130) && value != 3 {
-            add(self.route(who, 3, way.clone()), 130, who);
+        if let Some(s) = has(Rule::RollAs).filter(|s| value != s.count()) {
+            add(self.route(who, s.n, way.clone()), s.by());
         }
         // Capturing foes it goes past.
         let mut past = Vec::new();
-        if let Some(plain) = &plain {
+        if let (Some(plain), Some(s)) = (&plain, has(Rule::CapturePast)) {
             for &at in &plain.path[..plain.path.len() - 1] {
                 let Some(c) = self.board.track_index(who.0, at) else {
                     break;
@@ -593,10 +537,10 @@ impl Match {
                     let open = foe.0 != who.0 && (!self.is_safe(c) || self.has_key(*foe));
                     let mut plan = plain.clone();
                     plan.over = Some(*foe);
-                    if open && !self.is_shielded(*foe, &plan) && has(183) {
+                    if open && !self.is_shielded(*foe, &plan) {
                         // A plan of its own, though it ends the same.
-                        plan.by = 183;
-                        plan.used.push((who, 183));
+                        plan.by = s.id;
+                        plan.used.push(s.by());
                         if self.can_end(&plan) {
                             past.push(plan.clone());
                         }
@@ -605,7 +549,7 @@ impl Match {
             }
         }
         plans.extend(past);
-        let mut add = |plan: Option<Plan>, by: u16, holder: Who| {
+        let mut add = |plan: Option<Plan>, (holder, by): (Who, u16)| {
             let Some(mut plan) = plan else { return };
             plan.by = by;
             plan.used.push((holder, by));
@@ -623,18 +567,15 @@ impl Match {
             plan.path = path;
             (plan.to <= trip).then_some(plan)
         };
-        if key
-            && self.gate_open(who)
-            && has(656)
-            && self.gap(cell, gate) == 1
-            && self.has_lapped(who)
-        {
-            add(inside(steps as usize), 656, who);
-        }
-        if !self.gate_open(who) {
+        if self.gate_open(who) {
+            let beside = self.gap(cell, gate) == 1 && self.has_lapped(who);
+            if let Some(s) = has(Rule::SideGate).filter(|_| beside) {
+                add(inside(steps as usize), s.by());
+            }
+        } else if let Some(s) = has(Rule::TurnAtGate) {
             // It turns round at the gate.
             let to_gate = entry.saturating_sub(from);
-            if has(642) && to_gate > 0 && (to_gate as i64) < steps {
+            if to_gate > 0 && (to_gate as i64) < steps {
                 let rest = steps as usize - to_gate;
                 let mut plan = self.route(who, to_gate as i64, quiet.clone());
                 if let Some(p) = &mut plan {
@@ -643,7 +584,7 @@ impl Match {
                         p.to = entry - i;
                     }
                 }
-                add(plan, 642, who);
+                add(plan, s.by());
             }
         }
         plans
@@ -670,10 +611,10 @@ impl Match {
             .then(|| mates.first().copied())
             .flatten();
         // What it costs.
-        if plan.by == 320 {
-            self.pay(who, 2);
+        if let Some(toll) = catalog::change(plan.by, Rule::BarrierToll) {
+            self.pay(who, toll.n as u32);
             let holder = plan.used.last().map_or(who, |u| u.0);
-            self.gain(holder, 2)?;
+            self.gain(holder, toll.n as u32)?;
         }
         if plan.from <= entry
             && plan.to > entry
@@ -696,13 +637,12 @@ impl Match {
         }
         for (w, id) in std::mem::take(&mut plan.used) {
             self.fire(w, id);
-            match id {
-                80 => {
-                    let turn = i64::from(self.turns.iter().sum::<u32>());
-                    self.set(w, 80, turn);
-                }
-                31 => self.set(w, id, 0),
-                _ => {}
+            if catalog::change(id, Rule::StopFirstPast).is_some() {
+                let turn = i64::from(self.turns.iter().sum::<u32>());
+                self.set(w, id, turn);
+            }
+            if catalog::change(id, Rule::HalfFirstMove).is_some() {
+                self.set(w, id, 0);
             }
         }
         if plan.path.is_empty() {
@@ -762,9 +702,10 @@ impl Match {
         }
         for &c in &cells {
             for t in self.tokens.clone() {
-                if t.ability == 936 && t.cell == c && t.by.0 == who.0 {
-                    self.fire(t.by, 936);
-                    self.gain(who, 1)?;
+                if let (Some(Marker::Mile(n)), true) = (t.marker(), t.cell == c && t.by.0 == who.0)
+                {
+                    self.fire(t.by, t.ability);
+                    self.gain(who, n)?;
                 }
             }
         }
@@ -773,29 +714,27 @@ impl Match {
                 continue;
             }
             if p.0 == who.0 {
-                if self.has(p, 907) {
-                    self.offer((p, 907), p, 1)?;
-                }
-                if self.has(who, 907) {
-                    self.offer((who, 907), p, 1)?;
-                }
-                if self.has(p, 918) && !self.has_key(who) {
-                    self.fire(p, 918);
-                    self.shield(who, 918);
-                }
-                for (w, id) in [(who, 417), (p, 417)] {
-                    if self.has(w, id) {
-                        self.swap_points(w, id, who, p)?;
+                for w in [p, who] {
+                    if let Some(s) = self.has(w, Rule::MovePassedAlly) {
+                        self.offer(s.by(), p, s.n)?;
                     }
                 }
-                if self.has_key(who)
-                    && self.has(who, 434)
-                    && self.may(who, 434, "hand over the key?")?
-                {
-                    self.fire(who, 434);
-                    self.hand_over(who, p)?;
+                let shield = self.has(p, Rule::ShieldPassing);
+                if let Some(s) = shield.filter(|_| !self.has_key(who)) {
+                    self.fire(p, s.id);
+                    self.shield(who, s.id);
                 }
-                continue;
+                for w in [who, p] {
+                    if let Some(s) = self.has(w, Rule::DonatePassing) {
+                        self.swap_points(w, s.id, who, p)?;
+                    }
+                }
+                if let Some(s) = self.has(who, Rule::HandKeyPassing) {
+                    if self.may(who, s.id, "hand over the key?")? {
+                        self.fire(who, s.id);
+                        self.hand_over(who, p)?;
+                    }
+                }
             }
         }
         Ok(())
@@ -815,15 +754,15 @@ impl Match {
         let steps = plan.path.len() as i64;
         let to = self.cell(who);
         if let (Some(start), Some(to)) = (start, to) {
-            if self.has(who, 44) && start != to {
+            if let Some(s) = self.has(who, Rule::Ferry).filter(|_| start != to) {
                 let mates: Vec<Who> = mates
                     .iter()
                     .copied()
                     .filter(|&m| self.cell(m) == Some(start))
                     .collect();
                 if self.has_room(who, to) && self.on_cell(to).len() < SQUARE_CAPACITY {
-                    if let Some(m) = self.pick(who, 44, "who rides along?", &mates, true)? {
-                        self.fire(who, 44);
+                    if let Some(m) = self.pick(who, s.id, "who rides along?", &mates, true)? {
+                        self.fire(who, s.id);
                         self.jump(m, to, false)?;
                     }
                 }
@@ -833,72 +772,74 @@ impl Match {
             if self.cell(n).is_none() || self.next_to(n, who) {
                 continue;
             }
-            if self.has(who, 836) {
-                self.offer((who, 836), n, 1)?;
+            if let Some(s) = self.has(who, Rule::MoveLeftAlly) {
+                self.offer(s.by(), n, s.n)?;
             }
-            if let (true, Some(start)) = (self.has(n, 900), start) {
-                if self.has_room(n, start) && self.may(n, 900, "move onto the square it left?")? {
-                    self.fire(n, 900);
+            if let (Some(s), Some(start)) = (self.has(n, Rule::FillGap), start) {
+                if self.has_room(n, start) && self.may(n, s.id, "move onto the square it left?")? {
+                    self.fire(n, s.id);
                     self.jump(n, start, false)?;
                 }
             }
         }
         if let Some(left) = barrier {
-            if self.has(who, 322) && self.cell(left).is_some() && !self.with(left, who) {
-                self.fire(who, 322);
-                self.affect(Kind::Wall, left, who, 322, End::Start(who.0));
+            let alone = self.cell(left).is_some() && !self.with(left, who);
+            if let Some(s) = self.has(who, Rule::LeaveWall).filter(|_| alone) {
+                self.fire(who, s.id);
+                self.affect(Kind::Wall, left, who, s.id, End::Start(who.0));
             }
         }
         if self.has_key(who) {
-            for w in self.on(874) {
-                if w.0 == who.0 && w != who {
-                    self.offer((w, 874), w, steps)?;
+            for s in self.ours_on(who.0, Rule::FollowCarrier) {
+                if s.who != who {
+                    self.offer(s.by(), s.who, steps)?;
                 }
             }
         }
-        for w in self.on(915) {
-            let friend = self.decode(self.var(w, 915));
-            if w == who {
+        for s in self.on(Rule::Partner) {
+            let friend = self.decode(self.var(s.who, s.id));
+            if s.who == who {
                 if let Some(f) = friend.filter(|&f| self.cell(f).is_some()) {
-                    self.offer((w, 915), f, 1)?;
+                    self.offer(s.by(), f, s.n)?;
                 }
             } else if friend == Some(who) {
-                self.offer((w, 915), w, 1)?;
+                self.offer(s.by(), s.who, s.n)?;
             }
         }
-        if was_first && self.has(who, 897) {
+        if let Some(s) = self.has(who, Rule::MoveLast).filter(|_| was_first) {
             let last = self
                 .allies(who)
                 .into_iter()
                 .min_by_key(|&a| self.pawn(a).progress);
             if let Some(last) = last {
-                self.offer((who, 897), last, 1)?;
+                self.offer(s.by(), last, s.n)?;
             }
         }
         let six = plan.roll == AGAIN_ROLL;
-        if six && plan.by == 88 {
+        if six && catalog::change(plan.by, Rule::SixAsEndsRolls).is_some() {
             self.encore = false;
         }
         if plan.bonus {
-            for w in self.any(223) {
-                if w.0 == who.0 && !self.has_key(who) {
-                    self.fire(w, 223);
-                    self.shield(who, 223);
+            for s in self.ours(who.0, Rule::ShieldBonusMover) {
+                if !self.has_key(who) {
+                    self.fire(s.who, s.id);
+                    self.shield(who, s.id);
                 }
             }
         }
-        if plan.by == 321 {
+        if let Some(ram) = catalog::change(plan.by, Rule::RamBarrier) {
             let ahead = self.cell(who).map(|c| self.shift(c, 1));
             if let Some(foe) = ahead.and_then(|c| self.barrier_on(c)).map(|b| b[0]) {
-                self.hop((who, 321), foe, 1, false)?;
+                self.hop((who, plan.by), foe, ram.n, false)?;
             }
         }
         // It can risk more steps.
-        while plan.roll > 0 && self.has(who, 76) && self.can_hop(who, 2) {
-            if !self.may(who, 76, "roll for 2 more squares? A 1 sends it back")? {
+        while let Some(s) = self.has(who, Rule::PushLuck).filter(|_| plan.roll > 0) {
+            let text = format!("roll for {} more squares? A 1 sends it back", s.n);
+            if !self.can_hop(who, s.n) || !self.may(who, s.id, &text)? {
                 break;
             }
-            self.fire(who, 76);
+            self.fire(who, s.id);
             if self.die()? == 1 {
                 let back = self.memory.start[who.1].and_then(|p| self.board.track_index(who.0, p));
                 match back.or(start) {
@@ -909,7 +850,7 @@ impl Match {
                 }
                 break;
             }
-            self.hop((who, 76), who, 2, true)?;
+            self.hop(s.by(), who, s.n, true)?;
         }
         Ok(())
     }

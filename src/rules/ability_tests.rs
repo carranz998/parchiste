@@ -518,7 +518,7 @@ fn long_memory_captures_its_captor_on_a_safe_square() {
     g.roll(3, &mut never);
     g.act(Action::Move(0), &mut never);
     let safe = g.next_safe(g.cell((0, 0)).unwrap(), 1).unwrap();
-    assert_eq!(g.is_open((0, 0), (1, 0), safe), Some(0));
+    assert_eq!(g.is_open((0, 0), (1, 0), safe), Some(((1, 0), 0)));
     assert_eq!(g.is_open((0, 0), (1, 1), safe), None);
 }
 
@@ -840,4 +840,25 @@ matter! {
     every_ability_changes_the_game_5 5;
     every_ability_changes_the_game_6 6;
     every_ability_changes_the_game_7 7;
+}
+
+/// Luring a foe that is already next to the pawn would move nothing.
+#[test]
+fn lure_needs_a_foe_that_can_come_closer() {
+    for (steps, works) in [(-3, true), (-2, true), (-1, false), (1, false), (2, true)] {
+        let mut g = Match::new(board(2));
+        let at = plain_stretch(&g);
+        g.pawns[0][0].progress = Some(at);
+        g.pawns[1][0].progress = Some(across((at as i64 + steps) as usize));
+        g.set_kit((0, 0), vec![83]);
+        let lure = Action::Use {
+            pawn: 0,
+            ability: 83,
+        };
+        assert_eq!(g.extras().contains(&lure), works, "{steps} steps ahead");
+        if works {
+            g.act(lure, &mut never);
+            assert!(g.next_to((0, 0), (1, 0)), "{steps} steps ahead");
+        }
+    }
 }

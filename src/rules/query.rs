@@ -1,9 +1,11 @@
 //! What there is on the board, and which abilities work.
 //!
 //! Squares are numbered along the ring, in the direction of play. `on`, `any`,
-//! `hall`, `den` and `goal` give the pawns with an ability by where they are:
-//! on the track, anywhere, in the hallway, at home before coming out, and at
-//! the goal. They leave out those that cannot use it now.
+//! `hall`, `den` and `goal` give who changes a rule by where they are: on the
+//! track, anywhere, in the hallway, at home before coming out, and at the goal.
+//! `own` and `has` say if a pawn does, anywhere or on the track. They leave out
+//! the abilities that do not work now: used up, silenced or in other
+//! circumstances than the ones they need.
 
 use super::*;
 
@@ -312,12 +314,8 @@ impl Match {
 
     /// true for a safe square, with the ones abilities add and remove.
     pub(super) fn is_safe(&self, cell: usize) -> bool {
-        let token = |ids: &[u16]| {
-            self.tokens
-                .iter()
-                .any(|t| t.cell == cell && ids.contains(&t.ability))
-        };
-        (self.board.is_safe(cell) || token(&[292])) && !token(&[311, 293])
+        (self.board.is_safe(cell) || self.is_marked(cell, Marker::Safe))
+            && !self.is_marked(cell, Marker::Unsafe)
     }
 
     pub(super) fn on_safe(&self, who: Who) -> bool {
@@ -360,20 +358,26 @@ impl Match {
         (has(1) && has(2)) || (has(-1) && has(1)) || (has(-1) && has(-2))
     }
 
-    /// true if it and two allies are all within six steps of each other.
-    pub(super) fn in_formation(&self, who: Who) -> bool {
-        let close = self.allies_near(who, 6);
+    /// true if it and two allies are all within some steps of each other.
+    pub(super) fn in_formation(&self, who: Who, reach: usize) -> bool {
+        let close = self.allies_near(who, reach);
         close
             .iter()
-            .any(|&a| close.iter().any(|&b| a != b && self.near(a, b, 6)))
+            .any(|&a| close.iter().any(|&b| a != b && self.near(a, b, reach)))
     }
 
     // The abilities.
 
+    /// Notes which abilities there are and what they change.
     pub(super) fn learn(&mut self) {
         self.known = [0; 16];
+        self.changed = [0; Rule::WORDS];
         for &id in self.kits.iter().flatten().flatten() {
             self.known[usize::from(id) / 64] |= 1 << (id % 64);
+            for change in catalog::get(id).parts.changes {
+                let bit = change.rule as usize;
+                self.changed[bit / 64] |= 1 << (bit % 64);
+            }
         }
     }
 
@@ -382,12 +386,10 @@ impl Match {
         self.learn();
     }
 
-    fn is_known(&self, id: u16) -> bool {
-        self.known[usize::from(id) / 64] >> (id % 64) & 1 == 1
-    }
-
-    pub(super) fn holds(&self, who: Who, id: u16) -> bool {
-        self.is_known(id) && self.kits[who.0][who.1].contains(&id)
+    /// true if the ability of some pawn changes a rule.
+    fn is_changed(&self, rule: Rule) -> bool {
+        let bit = rule as usize;
+        self.changed[bit / 64] >> (bit % 64) & 1 == 1
     }
 
     /// Its abilities, the ones that do not work now too.
@@ -395,55 +397,186 @@ impl Match {
         self.kits.get(who.0).map_or(&[], |team| &team[who.1])
     }
 
+    /// The ability of a pawn that changes a rule, even if it does not work now.
+    pub(super) fn holds(&self, who: Who, rule: Rule) -> Option<u16> {
+        if !self.is_changed(rule) {
+            return None;
+        }
+        let mut kit = self.kit(who).iter().copied();
+        kit.find(|&id| catalog::change(id, rule).is_some())
+    }
+
     /// true while a pawn's abilities do nothing.
     pub(super) fn is_mute(&self, who: Who) -> bool {
         self.under(Kind::Mute, who)
-            || (self.is_known(1004)
+            || (self.is_changed(Rule::Dazzle)
                 && self
                     .foes(who.0)
                     .iter()
-                    .any(|&f| self.holds(f, 1004) && self.next_to(f, who)))
+                    .any(|&f| self.holds(f, Rule::Dazzle).is_some() && self.next_to(f, who)))
     }
 
-    /// true if a pawn can use an ability now, wherever it is.
-    pub(super) fn own(&self, who: Who, id: u16) -> bool {
-        self.holds(who, id) && !self.spent.contains_key(&(who, id)) && !self.is_mute(who)
+    /// true if a pawn can use an ability of its own now, wherever it is.
+    pub(super) fn works(&self, who: Who, id: u16) -> bool {
+        self.kit(who).contains(&id) && !self.spent.contains_key(&(who, id)) && !self.is_mute(who)
     }
 
-    /// true if a pawn on the track can use an ability now.
-    pub(super) fn has(&self, who: Who, id: u16) -> bool {
-        self.holds(who, id) && self.cell(who).is_some() && self.own(who, id)
-    }
-
-    pub(super) fn any(&self, id: u16) -> Vec<Who> {
-        if !self.is_known(id) {
-            return Vec::new();
+    /// Adds to `found` how a pawn's abilities change a rule now.
+    fn find(&self, who: Who, rule: Rule, found: &mut Vec<Source>) {
+        for &id in self.kit(who) {
+            let changes = catalog::get(id).parts.changes;
+            let works = |c: &&Change| {
+                c.rule == rule
+                    && self.works(who, id)
+                    && c.when.iter().all(|&w| self.is_when(w, who))
+            };
+            found.extend(changes.iter().filter(works).map(|c| Source {
+                who,
+                id,
+                n: c.n,
+                reach: c.reach,
+            }));
         }
-        self.all_pawns().filter(|&p| self.own(p, id)).collect()
     }
 
-    pub(super) fn on(&self, id: u16) -> Vec<Who> {
-        let mut pawns = self.any(id);
-        pawns.retain(|&p| self.cell(p).is_some());
-        pawns
+    /// Every change a pawn makes to a rule now, wherever it is.
+    pub(super) fn all_own(&self, who: Who, rule: Rule) -> Vec<Source> {
+        let mut found = Vec::new();
+        if self.is_changed(rule) {
+            self.find(who, rule, &mut found);
+        }
+        found
     }
 
-    pub(super) fn hall(&self, id: u16) -> Vec<Who> {
-        let mut pawns = self.any(id);
-        pawns.retain(|&p| self.inside(p));
-        pawns
+    /// How a pawn changes a rule now, wherever it is.
+    pub(super) fn own(&self, who: Who, rule: Rule) -> Option<Source> {
+        self.all_own(who, rule).first().copied()
     }
 
-    pub(super) fn den(&self, id: u16) -> Vec<Who> {
-        let mut pawns = self.any(id);
-        pawns.retain(|&p| self.at_home(p));
-        pawns
+    /// How a pawn on the track changes a rule now.
+    pub(super) fn has(&self, who: Who, rule: Rule) -> Option<Source> {
+        self.cell(who).and_then(|_| self.own(who, rule))
     }
 
-    pub(super) fn goal(&self, id: u16) -> Vec<Who> {
-        let mut pawns = self.any(id);
-        pawns.retain(|&p| self.at_goal(p));
-        pawns
+    /// Everyone who changes a rule now, by ability.
+    pub(super) fn any(&self, rule: Rule) -> Vec<Source> {
+        let mut found = Vec::new();
+        if self.is_changed(rule) {
+            for who in self.all_pawns() {
+                self.find(who, rule, &mut found);
+            }
+            found.sort_by_key(|s| s.id);
+        }
+        found
+    }
+
+    fn any_if(&self, rule: Rule, test: impl Fn(Who) -> bool) -> Vec<Source> {
+        let mut found = self.any(rule);
+        found.retain(|s| test(s.who));
+        found
+    }
+
+    pub(super) fn on(&self, rule: Rule) -> Vec<Source> {
+        self.any_if(rule, |p| self.cell(p).is_some())
+    }
+
+    pub(super) fn hall(&self, rule: Rule) -> Vec<Source> {
+        self.any_if(rule, |p| self.inside(p))
+    }
+
+    pub(super) fn den(&self, rule: Rule) -> Vec<Source> {
+        self.any_if(rule, |p| self.at_home(p))
+    }
+
+    pub(super) fn goal(&self, rule: Rule) -> Vec<Source> {
+        self.any_if(rule, |p| self.at_goal(p))
+    }
+
+    /// Those of a team, anywhere.
+    pub(super) fn ours(&self, team: usize, rule: Rule) -> impl Iterator<Item = Source> {
+        self.any_if(rule, |p| p.0 == team).into_iter()
+    }
+
+    /// Those of a team on the track.
+    pub(super) fn ours_on(&self, team: usize, rule: Rule) -> impl Iterator<Item = Source> {
+        self.any_if(rule, |p| p.0 == team && self.cell(p).is_some())
+            .into_iter()
+    }
+
+    /// Those of the other teams on the track.
+    pub(super) fn theirs_on(&self, team: usize, rule: Rule) -> impl Iterator<Item = Source> {
+        self.any_if(rule, |p| p.0 != team && self.cell(p).is_some())
+            .into_iter()
+    }
+
+    /// true if a pawn is in some circumstance.
+    pub(super) fn is_when(&self, when: When, who: Who) -> bool {
+        let team = who.0;
+        let on = |test: &dyn Fn(usize) -> bool| self.cell(who).is_some_and(test);
+        let steps_to =
+            |a: Who, b: Who, reach: usize| self.ahead(a, b).is_some_and(|d| d > 0 && d <= reach);
+        match when {
+            When::Carrier => self.has_key(who),
+            When::NotCarrier => !self.has_key(who),
+            When::HasPoints => self.points(who) > 0,
+            When::Unloaded => !self.is_loaded(who),
+            When::PointsBetween(least, most) => (least..=most).contains(&self.points(who)),
+            When::Unshielded => !self.under(Kind::Shield, who),
+            When::OnSafe => self.on_safe(who),
+            When::OnStart => on(&|c| c == self.start(team)),
+            When::OnFirstRow => {
+                on(&|c| self.dist(self.start(team), c) < self.ring() / self.pawns.len())
+            }
+            When::NearGate(reach) => on(&|c| self.dist(c, self.gate(team)) <= reach),
+            When::Alone(reach) => self.is_alone(who, reach),
+            When::NoFoeBehind(reach) => !self.foes(team).iter().any(|&f| steps_to(f, who, reach)),
+            When::FoeBeside => self.foes(team).iter().any(|&f| self.next_to(f, who)),
+            When::AllyBeside => self.allies(who).iter().any(|&a| self.next_to(a, who)),
+            When::Flanked(reach) => {
+                let allies = self.allies(who);
+                allies.iter().any(|&a| steps_to(who, a, reach))
+                    && allies.iter().any(|&a| steps_to(a, who, reach))
+            }
+            When::BehindBarrier => on(&|c| {
+                self.barrier_on(self.shift(c, 1))
+                    .is_some_and(|b| b[0].0 == team)
+            }),
+            When::InLine => self.in_line(who),
+            When::Rear => self.is_rear(who),
+            When::TeamKeyless => !self.team_key(team),
+            When::AllyCarrier => self
+                .carrier_of(team)
+                .is_some_and(|c| c != who && self.cell(c).is_some()),
+            When::AllOut => self.homebodies(team).is_empty(),
+            When::AtHome(n) => self.homebodies(team).len() >= n,
+            When::AtGoal(n) => self.homes(team) >= n,
+            When::OneLeft => self.homes(team) + 1 == self.pawn_count(),
+            When::LastTeam => self.is_last(team),
+            When::TurnStart => self.is_turn_start(),
+            When::NotBetweenRolls => self.stage != Stage::Roll || self.is_turn_start(),
+        }
+    }
+
+    /// true before the first roll of a turn.
+    fn is_turn_start(&self) -> bool {
+        self.stage == Stage::Roll && self.memory.rolls == 0 && self.again == 0
+    }
+
+    // The markers.
+
+    /// true if there is a marker that does something on a square.
+    pub(super) fn is_marked(&self, cell: usize, marker: Marker) -> bool {
+        self.tokens
+            .iter()
+            .any(|t| t.cell == cell && t.marker() == Some(marker))
+    }
+
+    /// The marker of a team that does something on a square.
+    pub(super) fn team_marker(&self, team: usize, cell: usize, marker: Marker) -> Option<Token> {
+        self.tokens
+            .iter()
+            .find(|t| t.cell == cell && t.by.0 == team && t.marker() == Some(marker))
+            .copied()
     }
 
     pub(super) fn var(&self, who: Who, id: u16) -> i64 {

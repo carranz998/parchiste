@@ -6,33 +6,32 @@ impl Match {
     /// The points that make a pawn the carrier.
     pub fn key_cost(&self, who: Who) -> u32 {
         let team = who.0;
-        let any = |id: u16| self.any(id).iter().any(|w| w.0 == team);
-        let smith = self
-            .on(385)
-            .iter()
-            .any(|&w| w.0 == team && self.with(w, who));
-        let cheapest = [
-            (self.has(who, 377), 12),
-            (smith, 13),
-            (any(392) && self.is_last(team), 13),
-            (any(398) && self.homes(team) == self.pawn_count() - 1, 8),
-        ]
-        .into_iter()
-        .filter_map(|(when, cost)| when.then_some(cost))
-        .chain(self.next_cost[team])
-        .min()
-        .unwrap_or(KEY_POINTS);
-        let stall = self.is_finishing(team) && self.any(399).iter().any(|w| w.0 != team);
-        cheapest + self.surcharge[team] + if stall { 3 } else { 0 }
+        let cheapest = self
+            .has(who, Rule::KeyCost)
+            .into_iter()
+            .chain(
+                self.ours_on(team, Rule::KeyCostHere)
+                    .filter(|s| self.with(s.who, who)),
+            )
+            .chain(self.ours(team, Rule::TeamKeyCost))
+            .map(Source::count)
+            .chain(self.next_cost[team])
+            .min()
+            .unwrap_or(KEY_POINTS);
+        let stalls = self.any(Rule::FoeLastKeyCost).into_iter();
+        let stall = stalls
+            .filter(|s| s.who.0 != team && self.is_finishing(team))
+            .map(Source::count)
+            .max();
+        cheapest + self.surcharge[team] + stall.unwrap_or(0)
     }
 
-    /// The ability that lets a pawn hold points while its team has a key.
-    fn side_savings(&self, who: Who) -> Option<(Who, u16, u32)> {
-        if self.has(who, 407) {
-            return Some((who, 407, 20));
-        }
-        let carrier = self.carrier_of(who.0)?;
-        (self.has(carrier, 415) && who != carrier).then_some((carrier, 415, 5))
+    /// What lets a pawn hold points while its team has a key.
+    fn side_savings(&self, who: Who) -> Option<Source> {
+        self.has(who, Rule::TwinKey).or_else(|| {
+            let carrier = self.carrier_of(who.0).filter(|&c| c != who)?;
+            self.has(carrier, Rule::BankBesideKey)
+        })
     }
 
     /// The most points a pawn can hold where it is. Before its first lap is
@@ -54,14 +53,19 @@ impl Match {
 
     fn room_after_lap(&self, who: Who) -> u32 {
         if self.at_home(who) {
-            let (bank, vault) = (self.own(who, 354), self.own(who, 18));
-            return if vault { 14 } else { u32::from(bank) * 10 };
+            let most = [Rule::BankAtHome, Rule::HomeVault].map(|rule| self.own(who, rule));
+            return most
+                .into_iter()
+                .flatten()
+                .map(Source::count)
+                .max()
+                .unwrap_or(0);
         }
         if self.cell(who).is_none() {
             return 0;
         }
         if self.team_key(who.0) {
-            return self.side_savings(who).map_or(0, |s| s.2);
+            return self.side_savings(who).map_or(0, Source::count);
         }
         KEY_POINTS + 6
     }
@@ -71,13 +75,11 @@ impl Match {
         if self.under(Kind::NoBank, who) {
             return true;
         }
-        let foe = |id: u16, test: &dyn Fn(Who) -> bool| {
-            self.on(id).iter().any(|&w| w.0 != who.0 && test(w))
-        };
-        let same = |w: Who| self.with(w, who) && self.on_safe(who);
-        foe(295, &same)
-            || foe(340, &|w| self.near(w, who, 2))
-            || foe(403, &|w| self.has_key(w) && self.near(w, who, 6))
+        self.theirs_on(who.0, Rule::BanBankOnSafe)
+            .any(|s| self.with(s.who, who) && self.on_safe(who))
+            || self
+                .theirs_on(who.0, Rule::BanBankNear)
+                .any(|s| self.near(s.who, who, s.reach))
     }
 
     /// true if a roll can be banked on a pawn.
@@ -85,7 +87,7 @@ impl Match {
         if self.is_bound(who, Only::Any) || self.has_key(who) {
             return false;
         }
-        let home = self.at_home(who) && self.own(who, 354);
+        let home = self.at_home(who) && self.own(who, Rule::BankAtHome).is_some();
         let there = self.cell(who).is_some() || home;
         there
             && self.points(who) < self.room(who)
@@ -98,73 +100,77 @@ impl Match {
         let worth = self.roll_worth(who.0, value);
         self.news
             .push(format!("banked {worth} on pawn {}", self.name(who)));
-        let own = |game: &Self, id: u16| game.own(who, id);
         let mut n = i64::from(worth);
-        if own(self, 359) {
-            self.fire(who, 359);
-            n = 4;
+        if let Some(s) = self.own(who, Rule::BankFlat) {
+            self.fire(who, s.id);
+            n = s.n;
         }
-        if let Some((w, id, _)) = self.side_savings(who).filter(|_| self.team_key(who.0)) {
-            if id != 407 {
-                self.fire(w, id);
+        if let Some(s) = self.side_savings(who).filter(|_| self.team_key(who.0)) {
+            // A twin key is noted once it is built.
+            if s.who != who {
+                self.fire(s.who, s.id);
             }
         }
-        for (id, when) in [(291, self.on_safe(who)), (831, self.is_alone(who, 3))] {
-            if when && self.has(who, id) {
-                n += 1;
-                self.fire(who, id);
+        if self.cell(who).is_some() {
+            for s in self.all_own(who, Rule::BankMore) {
+                n += s.n;
+                self.fire(who, s.id);
             }
         }
-        for w in self.any(369) {
-            if w.0 == who.0 && self.var(w, 369) == 1 {
-                self.set(w, 369, 0);
-                self.fire(w, 369);
-                n += 2;
+        for s in self.ours(who.0, Rule::BankAfterLoss) {
+            if self.var(s.who, s.id) == 1 {
+                self.set(s.who, s.id, 0);
+                self.fire(s.who, s.id);
+                n += s.n;
             }
         }
         for t in self.tokens.clone() {
-            if t.ability == 938 && t.by.0 == who.0 && self.cell(who) == Some(t.cell) {
-                self.fire(t.by, 938);
-                n += 1;
+            let here = t.by.0 == who.0 && self.cell(who) == Some(t.cell);
+            if let (Some(Marker::Bank(more)), true) = (t.marker(), here) {
+                self.fire(t.by, t.ability);
+                n += more;
             }
         }
-        for w in self.on(367) {
-            if w.0 != who.0 && self.near(w, who, 6) {
-                self.fire(w, 367);
-                n -= 1;
+        for s in self.theirs_on(who.0, Rule::TaxBank) {
+            if self.near(s.who, who, s.reach) {
+                self.fire(s.who, s.id);
+                n -= s.n;
             }
         }
-        for w in self.on(154) {
-            if w.0 != who.0 && self.near(w, who, 6) && !self.team_key(w.0) && n > 0 {
-                self.fire(w, 154);
-                n -= 1;
-                self.gain(w, 1)?;
+        for s in self.theirs_on(who.0, Rule::TitheBank) {
+            if self.near(s.who, who, s.reach) && n >= s.n {
+                self.fire(s.who, s.id);
+                n -= s.n;
+                self.gain(s.who, s.count())?;
             }
         }
         let mut n = n.max(0) as u32;
-        if own(self, 342) {
-            // Up to two others take a part.
-            for _ in 0..2 {
+        if let Some(s) = self.own(who, Rule::BankSplit) {
+            for _ in 0..s.n {
                 let mut others = self.allies(who);
                 others.retain(|&a| self.can_bank(a));
                 if n < 2 || others.is_empty() {
                     break;
                 }
-                let Some(ally) = self.pick(who, 342, "who else gets points?", &others, true)?
+                let Some(ally) = self.pick(who, s.id, "who else gets points?", &others, true)?
                 else {
                     break;
                 };
                 let numbers: Vec<u32> = (1..n).collect();
-                let part = self.pick_number(who, 342, "how many?", &numbers)?;
-                self.fire(who, 342);
+                let part = self.pick_number(who, s.id, "how many?", &numbers)?;
+                self.fire(who, s.id);
                 n -= part;
                 self.deposit(ally, part)?;
             }
         }
-        if own(self, 371) && self.may(who, 371, "roll again to bank more? A 1 or 2 loses both")? {
-            self.fire(who, 371);
-            let more = self.die()?;
-            n = if more <= 2 { 0 } else { n + more };
+        if let Some(s) = self.own(who, Rule::BankAgain) {
+            let bad: Vec<String> = (1..=s.n).map(|n| n.to_string()).collect();
+            let text = format!("roll again to bank more? A {} loses both", bad.join(" or "));
+            if self.may(who, s.id, &text)? {
+                self.fire(who, s.id);
+                let more = self.die()?;
+                n = if more <= s.count() { 0 } else { n + more };
+            }
         }
         let before = self.points(who);
         self.deposit(who, n)?;
@@ -174,15 +180,17 @@ impl Match {
     /// What follows a bank.
     fn after_bank(&mut self, who: Who, before: u32) -> Res {
         let points = self.points(who);
-        if self.has(who, 357) {
-            self.offer((who, 357), who, 1)?;
+        if let Some(s) = self.has(who, Rule::MoveAfterBank) {
+            self.offer(s.by(), who, s.n)?;
         }
-        if self.has(who, 358) && !self.has_key(who) {
-            self.fire(who, 358);
-            self.shield(who, 358);
+        if let Some(s) = self.has(who, Rule::ShieldAfterBank) {
+            self.fire(who, s.id);
+            self.shield(who, s.id);
         }
-        if self.has(who, 813) && points >= 8 && before < 8 {
-            self.offer((who, 813), who, 2)?;
+        if let Some(s) = self.has(who, Rule::MoveAtPoints) {
+            if points as usize >= s.reach && (before as usize) < s.reach {
+                self.offer(s.by(), who, s.n)?;
+            }
         }
         Ok(())
     }
@@ -206,7 +214,7 @@ impl Match {
         }
         let cost = self.key_cost(who);
         let total = before.saturating_add(n);
-        let second = self.team_key(who.0) && !self.has(who, 407);
+        let second = self.team_key(who.0) && self.has(who, Rule::TwinKey).is_none();
         let builds = self.cell(who).is_some() && !second && room >= cost;
         if total >= cost && builds {
             return self.forge(who);
@@ -220,8 +228,8 @@ impl Match {
     /// Makes a pawn the carrier.
     fn forge(&mut self, who: Who) -> Res {
         let team = who.0;
-        if self.team_key(team) {
-            self.fire(who, 407);
+        if let Some(s) = self.has(who, Rule::TwinKey).filter(|_| self.team_key(team)) {
+            self.fire(who, s.id);
         }
         let pawn = self.pawn_mut(who);
         pawn.points = 0;
@@ -231,27 +239,25 @@ impl Match {
         self.surcharge[team] = 0;
         self.spent
             .retain(|&(w, _), limit| w.0 != team || *limit != Limit::Key);
-        if self.has(who, 384) && team == self.turn {
-            self.fire(who, 384);
+        let turn = team == self.turn;
+        if let Some(s) = self.has(who, Rule::RollOnKey).filter(|_| turn) {
+            self.fire(who, s.id);
             self.extra.push(false);
         }
-        for w in self.on(675) {
-            if w.0 != team {
-                self.fire(w, 675);
-                let end = self.next_turn(team);
-                self.affect(Kind::Shut, (team, TEAM), w, 675, end);
-                self.affect(Kind::Shut, (team, TEAM), w, 675, End::Now);
-            }
+        for s in self.theirs_on(team, Rule::ShutGateOnKey) {
+            self.fire(s.who, s.id);
+            let end = self.next_turn(team);
+            self.affect(Kind::Shut, (team, TEAM), s.who, s.id, end);
+            self.affect(Kind::Shut, (team, TEAM), s.who, s.id, End::Now);
         }
-        for w in self.on(396) {
-            if w.0 == team {
-                self.offer((w, 396), w, 3)?;
-            }
+        for s in self.ours_on(team, Rule::MoveOnKey) {
+            self.offer(s.by(), s.who, s.n)?;
         }
-        if self.has_key(who) && self.has(who, 514) && team == self.turn {
-            let value = self.logged_choice(who, 514, "pass the key at once with a new roll?")?;
+        let pass = self.has(who, Rule::PassOnKey);
+        if let Some(s) = pass.filter(|_| turn && self.has_key(who)) {
+            let value = self.logged_choice(who, s.id, "pass the key at once with a new roll?")?;
             if let Some(value) = value {
-                self.offer_throw(who, value, 514, None)?;
+                self.offer_throw(who, value, s.id, None)?;
             }
         }
         self.key_at_gate(who)
@@ -270,9 +276,11 @@ impl Match {
     fn key_at_gate(&mut self, who: Who) -> Res {
         let at_gate = self.pawn(who).progress == Some(self.board.entry_steps());
         let ready = at_gate && self.has_lapped(who) && self.has_key(who);
-        if ready && self.has(who, 638) && self.can_hop(who, 1) {
-            self.fire(who, 638);
-            self.hop((who, 638), who, 1, false)?;
+        if let Some(s) = self.has(who, Rule::EnterOnKey).filter(|_| ready) {
+            if self.can_hop(who, 1) {
+                self.fire(who, s.id);
+                self.hop(s.by(), who, 1, false)?;
+            }
         }
         Ok(())
     }
@@ -297,22 +305,27 @@ impl Match {
         if self.with(from, to) {
             return Some((from, 0));
         }
-        let linked = [from, to].into_iter().find(|&w| self.has(w, 839));
-        if let (true, Some(w)) = (self.next_to(from, to), linked) {
-            return Some((w, 839));
+        let linked = [from, to]
+            .into_iter()
+            .find_map(|w| self.has(w, Rule::GiveBeside));
+        if let (true, Some(s)) = (self.next_to(from, to), linked) {
+            return Some(s.by());
         }
         if key {
             return None;
         }
-        if self.at_home(to) && self.own(to, 18) && self.cell(from).is_some() {
-            return Some((to, 18));
+        if self.at_home(to) && self.cell(from).is_some() {
+            if let Some(s) = self.own(to, Rule::HomeVault) {
+                return Some(s.by());
+            }
         }
         if self.cell(from).is_none() || self.cell(to).is_none() {
             return None;
         }
         for (a, b) in [(from, to), (to, from)] {
-            if self.has(a, 430) && self.var(a, 430) == self.code(b) {
-                return Some((a, 430));
+            let pal = self.has(a, Rule::PenPal);
+            if let Some(s) = pal.filter(|s| self.var(a, s.id) == self.code(b)) {
+                return Some(s.by());
             }
         }
         None
@@ -347,7 +360,9 @@ impl Match {
     fn can_give(&self, from: Who, to: Who) -> bool {
         if self.has_key(from) {
             let takes = !self.has_key(to);
-            return takes && !self.own(from, 377) && self.gift_by(from, to, true).is_some();
+            return takes
+                && self.own(from, Rule::KeepKey).is_none()
+                && self.gift_by(from, to, true).is_some();
         }
         self.can_donate(from, to) && self.gift_by(from, to, false).is_some()
     }
@@ -363,7 +378,7 @@ impl Match {
             && self.points(to) < KEY_POINTS
             // They would be lost.
             && !(self.waits_for_lap(to) && self.points(to) + 1 >= self.key_cost(to))
-            && !(self.at_home(to) && self.points(to) >= 14)
+            && !(self.at_home(to) && self.points(to) >= self.room(to))
     }
 
     /// Gives the key, or else the points.
@@ -421,7 +436,11 @@ impl Match {
         ));
         if self.team_key(to.0) || self.cell(to).is_none() {
             // It can hold them, though it could not bank them.
-            let most = if self.at_home(to) { 14 } else { KEY_POINTS - 1 };
+            let most = if self.at_home(to) {
+                self.room(to)
+            } else {
+                KEY_POINTS - 1
+            };
             let pawn = self.pawn_mut(to);
             pawn.points = (pawn.points + given).min(most).max(pawn.points);
         } else {
@@ -445,10 +464,10 @@ impl Match {
     /// Destroys the key of a pawn, unless an ability saves it.
     pub(super) fn lose_key(&mut self, who: Who) -> Res {
         let team = who.0;
-        for w in self.on(503) {
-            if w.0 == team && w != who {
-                self.fire(w, 503);
-                return self.move_key(who, w);
+        for s in self.ours_on(team, Rule::BackupKey) {
+            if s.who != who {
+                self.fire(s.who, s.id);
+                return self.move_key(who, s.who);
             }
         }
         self.pawn_mut(who).has_key = false;
@@ -456,10 +475,10 @@ impl Match {
         if self.cell(who).is_none() {
             return Ok(());
         }
-        for w in self.on(483) {
-            if w.0 == team && w != who {
-                self.fire(w, 483);
-                self.gain(w, 5)?;
+        for s in self.ours_on(team, Rule::PointsOnLostKey) {
+            if s.who != who {
+                self.fire(s.who, s.id);
+                self.gain(s.who, s.count())?;
             }
         }
         Ok(())

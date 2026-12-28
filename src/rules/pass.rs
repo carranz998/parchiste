@@ -35,7 +35,7 @@ impl Match {
 
     /// The best way to pass the key from a pawn to another one.
     pub(super) fn throw_from(&self, from: Who, to: Who, value: u32) -> Option<Throw> {
-        if self.own(from, 377) || self.has_key(to) {
+        if self.own(from, Rule::KeepKey).is_some() || self.has_key(to) {
             return None;
         }
         let ways = [false, true].into_iter();
@@ -81,10 +81,11 @@ impl Match {
 
     /// true if a foe's ability forbids a pass.
     fn is_banned(&self, from: Who, end: usize) -> bool {
-        let foe = |id: u16, test: &dyn Fn(Who) -> bool| {
-            self.on(id).iter().any(|&w| w.0 != from.0 && test(w))
-        };
-        foe(635, &|w| self.near(w, from, 3)) || foe(608, &|w| self.near_cell(w, end, 2))
+        self.theirs_on(from.0, Rule::BanPassFrom)
+            .any(|s| self.near(s.who, from, s.reach))
+            || self
+                .theirs_on(from.0, Rule::BanPassTo)
+                .any(|s| self.near_cell(s.who, end, s.reach))
     }
 
     /// The abilities a pass needs to get that far, or `None` if it cannot.
@@ -98,13 +99,14 @@ impl Match {
         crossed: &[usize],
     ) -> Option<Vec<(Who, u16)>> {
         let mut used = Vec::new();
-        if self.has(from, 539) && back {
+        let forward = self.has(from, Rule::PassForward);
+        if forward.is_some() && back {
             return None;
         }
         let mut need = reach as i64;
-        for w in self.on(609) {
-            if w.0 != from.0 && self.cell(w).is_some_and(|c| crossed.contains(&c)) {
-                need += 2;
+        for s in self.theirs_on(from.0, Rule::JamPass) {
+            if self.cell(s.who).is_some_and(|c| crossed.contains(&c)) {
+                need += s.n;
             }
         }
         let mut range = i64::from(self.roll_worth(from.0, value));
@@ -112,33 +114,25 @@ impl Match {
             return Some(used);
         }
         // Each one only counts if it is needed.
-        if self.has(from, 539) {
-            range *= 2;
-            used.push((from, 539));
+        if let Some(s) = forward {
+            range *= s.n;
+            used.push(s.by());
         }
-        for (w, id) in [(from, 467), (to, 549)] {
-            if need > range && self.has(w, id) {
-                range += 2;
-                used.push((w, id));
+        for (w, rule) in [(from, Rule::PassFrom), (to, Rule::PassTo)] {
+            if let Some(s) = self.has(w, rule).filter(|_| need > range) {
+                range += s.n;
+                used.push(s.by());
             }
         }
         if need <= range {
             return Some(used);
         }
-        for (w, id, when) in [
-            (
-                from,
-                541,
-                self.on_safe(from) && self.on_safe(to) && reach <= 12,
-            ),
-            (from, 538, true),
-        ] {
-            if when && self.has(w, id) {
-                used.push((w, id));
-                return Some(used);
-            }
-        }
-        None
+        let safe = self.has(from, Rule::PassSafeToSafe);
+        let s = safe
+            .filter(|s| self.on_safe(to) && reach <= s.reach)
+            .or_else(|| self.has(from, Rule::PassAnywhere))?;
+        used.push(s.by());
+        Some(used)
     }
 
     /// The foes that duel a pass, in order, some of them twice.
@@ -163,27 +157,29 @@ impl Match {
                     .min()
             };
             let mut place = crossed.contains(&cell).then(|| far(cell));
-            if place.is_none() && self.has(f, 599) {
-                place = watched(1);
+            if place.is_none() {
+                let watch = self.has(f, Rule::WatchPasses);
+                place = watch.and_then(|s| watched(s.reach));
             }
             let Some(place) = place else { continue };
             foes.push((place, f));
-            if self.var(f, 787) == 1 {
+            if self.is_bribed(f) {
                 foes.push((place, f));
             }
         }
         foes.sort_unstable();
         let mut foes: Vec<Who> = foes.into_iter().map(|(_, f)| f).collect();
         // Those who let it go.
-        if self.has(from, 595) && self.var(from, 595) == self.code(to) {
+        let blind = self.has(from, Rule::SkipDuels);
+        if blind.is_some_and(|s| self.var(from, s.id) == self.code(to)) {
             return Vec::new();
         }
         let team = self.team_on(from.0);
-        let covered = self.has(from, 576);
+        let covered = self.has(from, Rule::CoverPasses).is_some();
         foes.retain(|&f| {
-            let crossfire = self.on(877).iter().any(|&w| {
-                w.0 == from.0
-                    && self.near(w, from, 6)
+            let crossfire = self.ours_on(from.0, Rule::Crossfire).any(|s| {
+                let w = s.who;
+                self.near(w, from, s.reach)
                     && self.cell(f).is_some_and(|c| {
                         self.cell(w)
                             .is_some_and(|x| self.gap(x, c) + self.gap(c, at) == self.gap(x, at))
@@ -192,6 +188,12 @@ impl Match {
             !(crossfire || (covered && team.iter().any(|&w| self.next_to(w, f))))
         });
         foes
+    }
+
+    /// true if a foe has paid to duel the next pass twice.
+    fn is_bribed(&self, foe: Who) -> bool {
+        let bribe = self.holds(foe, Rule::BribeDuel);
+        bribe.is_some_and(|id| self.var(foe, id) == 1)
     }
 
     /// Offers to pass the key from a pawn with a value, to any ally in reach or
@@ -233,7 +235,9 @@ impl Match {
             throw.foes = again.foes;
         }
         self.credit_skips(&throw);
-        self.set(from, 595, 0);
+        if let Some(id) = self.holds(from, Rule::SkipDuels) {
+            self.set(from, id, 0);
+        }
         for foe in throw.foes.clone() {
             if self.at_home(foe) {
                 continue;
@@ -267,24 +271,28 @@ impl Match {
             .filter(|f| f.0 != from.0)
             .count();
         if foes > throw.foes.len() {
-            for id in [576, 595] {
-                if self.has(from, id) && (id != 595 || self.var(from, 595) != 0) {
-                    self.fire(from, id);
-                }
+            let cover = self.has(from, Rule::CoverPasses);
+            let blind = self.has(from, Rule::SkipDuels);
+            let blind = blind.filter(|s| self.var(from, s.id) != 0);
+            for s in cover.into_iter().chain(blind) {
+                self.fire(from, s.id);
             }
-            for w in self.on(877) {
-                if w.0 == from.0 {
-                    self.fire(w, 877);
-                }
+            for s in self.ours_on(from.0, Rule::Crossfire) {
+                self.fire(s.who, s.id);
             }
         }
         for &f in &throw.foes {
-            for id in [599, 787] {
-                if self.has(f, id) && (id != 787 || self.var(f, 787) == 1) {
-                    self.fire(f, id);
+            if let Some(s) = self.has(f, Rule::WatchPasses) {
+                self.fire(f, s.id);
+            }
+            if self.is_bribed(f) {
+                if let Some(s) = self.has(f, Rule::BribeDuel) {
+                    self.fire(f, s.id);
                 }
             }
-            self.set(f, 787, 0);
+            if let Some(id) = self.holds(f, Rule::BribeDuel) {
+                self.set(f, id, 0);
+            }
         }
     }
 
@@ -299,10 +307,12 @@ impl Match {
             return Ok((a, b));
         }
         // Another chance.
-        let nerve = [from, to].into_iter().find(|&w| self.has(w, 554));
-        if let Some(w) = nerve {
-            if self.may(w, 554, "reroll your die?")? {
-                self.fire(w, 554);
+        let nerve = [from, to]
+            .into_iter()
+            .find_map(|w| self.has(w, Rule::RerollDuel));
+        if let Some(s) = nerve {
+            if self.may(s.who, s.id, "reroll your die?")? {
+                self.fire(s.who, s.id);
                 let ours = self.die()?;
                 return Ok(self.duel_total(throw, ours, theirs));
             }
@@ -311,9 +321,11 @@ impl Match {
     }
 
     fn foe_die(&mut self, foe: Who) -> Res<u32> {
-        if self.has(foe, 601) && self.may(foe, 601, "count your roll as 4?")? {
-            self.fire(foe, 601);
-            return Ok(4);
+        if let Some(s) = self.has(foe, Rule::FixDuel) {
+            if self.may(foe, s.id, &format!("count your roll as {}?", s.n))? {
+                self.fire(foe, s.id);
+                return Ok(s.count());
+            }
         }
         self.die()
     }
@@ -322,9 +334,10 @@ impl Match {
     fn duel_total(&mut self, throw: &Throw, ours: u32, theirs: u32) -> (u32, u32) {
         let from = throw.from;
         let (mut a, mut b) = (ours, theirs);
-        if b > 4 && self.has(from, 578) {
-            self.fire(from, 578);
-            b = 4;
+        let cap = self.has(from, Rule::CapFoeDuel);
+        if let Some(s) = cap.filter(|s| b > s.count()) {
+            self.fire(from, s.id);
+            b = s.count();
         }
         let Some(at) = self.cell(from) else {
             return (a, b);
@@ -335,9 +348,10 @@ impl Match {
             .iter()
             .filter(|&&p| self.cell(p).is_some_and(|c| crossed.contains(&c)))
             .count();
-        if escorts > 0 && self.has(from, 561) {
-            self.fire(from, 561);
-            a += escorts.min(2) as u32;
+        let escort = self.has(from, Rule::EscortDuel);
+        if let Some(s) = escort.filter(|_| escorts > 0) {
+            self.fire(from, s.id);
+            a += (escorts as u32).min(s.count());
         }
         (a, b)
     }
@@ -348,9 +362,11 @@ impl Match {
         if self.cell(foe).is_none() {
             return Ok(());
         }
-        if self.has(from, 565) && self.is_lone(foe) && !self.is_loaded(foe) {
-            self.fire(from, 565);
-            self.strike(foe)?;
+        if let Some(s) = self.has(from, Rule::StrikeDuelLoser) {
+            if self.is_lone(foe) && !self.is_loaded(foe) {
+                self.fire(from, s.id);
+                self.strike(foe)?;
+            }
         }
         Ok(())
     }
@@ -358,16 +374,13 @@ impl Match {
     /// A foe intercepts the pass.
     fn intercepted(&mut self, throw: &Throw, foe: Who) -> Res {
         let (from, to) = (throw.from, throw.to);
-        let mut saved = false;
-        for w in [from, to] {
-            if let (false, true, Some(cell)) = (saved, self.has(w, 497), self.cell(foe)) {
-                self.fire(w, 497);
-                self.pawn_mut(from).has_key = false;
-                self.mark(w, 497, cell, 0, None);
-                saved = true;
-            }
-        }
-        if saved {
+        let saves = [from, to]
+            .into_iter()
+            .find_map(|w| self.has(w, Rule::DropLostKey));
+        if let (Some(s), Some(cell)) = (saves, self.cell(foe)) {
+            self.fire(s.who, s.id);
+            self.pawn_mut(from).has_key = false;
+            self.mark(s.who, s.id, cell, 0, None);
             self.news.push("but the key was saved".into());
         } else {
             self.lose_key(from)?;
@@ -376,15 +389,16 @@ impl Match {
             return Ok(());
         }
         // What the foe gets.
-        if self.has(foe, 616) && self.cell(to).is_some() {
-            let steps = self.toward(foe, to) * 3;
+        if let Some(s) = self.has(foe, Rule::MoveOnStop) {
+            // None, if the target is not on the track.
+            let steps = self.toward(foe, to) * s.n;
             if steps != 0 {
-                self.offer((foe, 616), foe, steps)?;
+                self.offer(s.by(), foe, steps)?;
             }
         }
-        if self.has(foe, 602) {
-            self.fire(foe, 602);
-            self.offer_any((foe, 602), 10, true)?;
+        if let Some(s) = self.has(foe, Rule::TeamMoveOnStop) {
+            self.fire(foe, s.id);
+            self.offer_any(s.by(), s.n, true)?;
         }
         Ok(())
     }
@@ -397,20 +411,24 @@ impl Match {
         }
         self.pawn_mut(from).has_key = false;
         self.take_key(to)?;
-        if self.has(to, 523) {
-            self.fire(to, 523);
-            self.shield(to, 523);
+        if let Some(s) = self.has(to, Rule::ShieldOnCatch) {
+            self.fire(to, s.id);
+            self.shield(to, s.id);
         }
         let spare = i64::from(throw.value) - throw.reach as i64;
-        if self.has(from, 517) && spare > 0 {
-            self.offer((from, 517), from, spare)?;
+        if spare <= 0 {
+            return Ok(());
         }
-        if self.has_key(to) && self.has(to, 535) && spare > 0 {
+        if let Some(s) = self.has(from, Rule::FollowPass) {
+            self.offer(s.by(), from, spare)?;
+        }
+        let relay = self.has(to, Rule::RelayPass);
+        if let Some(s) = relay.filter(|_| self.has_key(to)) {
             let mut next = self.allies(to);
             next.retain(|&a| a != from && self.throw_from(to, a, spare as u32).is_some());
-            if let Some(a) = self.pick(to, 535, "send the key on?", &next, true)? {
+            if let Some(a) = self.pick(to, s.id, "send the key on?", &next, true)? {
                 if let Some(again) = self.throw_from(to, a, spare as u32) {
-                    self.fire(to, 535);
+                    self.fire(to, s.id);
                     return self.throw_key(again);
                 }
             }

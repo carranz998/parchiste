@@ -7,11 +7,11 @@
 //! or a pass of the key.
 //!
 //! Every pawn can also have an ability, drafted before the first turn. Each
-//! changes one rule, so their code is where that rule is: [`moves`] for the
+//! changes some rules, as said in [`changes`]. The code of a rule is in one place
+//! and asks who changes it, never for an ability by its number: [`moves`] for the
 //! movement, [`landing`] for where it ends, [`capture`], [`points`] for banking and the key, [`pass`],
 //! [`turn`] for the rolls and the ends of a turn, [`uses`] for the ones the
-//! player starts, and [`setup`] for the draft. Abilities are named by their
-//! number in [`catalog`]. When an ability has a choice, the match stops with a
+//! player starts, and [`setup`] for the draft. Their texts are in [`catalog`]. When an ability has a choice, the match stops with a
 //! question, for any player: see [`ask`]. The teams that nobody plays by hand are
 //! in [`auto`].
 //!
@@ -22,6 +22,7 @@ mod ask;
 mod auto;
 mod capture;
 pub mod catalog;
+mod changes;
 mod landing;
 mod moves;
 mod pass;
@@ -42,6 +43,7 @@ use crate::board::Board;
 pub use ask::Choice;
 use ask::{Paused, Res};
 use catalog::Limit;
+use changes::{Change, Cost, Marker, Rule, When};
 use moves::Plan;
 pub use setup::Draft;
 
@@ -163,6 +165,31 @@ pub struct Token {
 impl Token {
     pub fn name(&self) -> &'static str {
         catalog::get(self.ability).name
+    }
+
+    /// What it does.
+    fn marker(&self) -> Option<Marker> {
+        catalog::get(self.ability).parts.marker
+    }
+}
+
+/// A [`Change`] at work: whose it is and the ability it comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Source {
+    who: Who,
+    id: u16,
+    n: i64,
+    reach: usize,
+}
+
+impl Source {
+    fn by(self) -> (Who, u16) {
+        (self.who, self.id)
+    }
+
+    /// `n` for points and dice.
+    fn count(self) -> u32 {
+        self.n as u32
     }
 }
 
@@ -302,6 +329,9 @@ pub struct Match {
     kits: Vec<Vec<Vec<u16>>>,
     /// The abilities in `kits`, one bit each, to rule the others out fast.
     known: [u64; 16],
+    /// The rules they change, one bit each. Not saved: `kits` says it.
+    #[serde(skip)]
+    changed: [u64; Rule::WORDS],
     /// Abilities that cannot be used again yet.
     #[serde(with = "save::pairs")]
     spent: BTreeMap<(Who, u16), Limit>,
@@ -386,6 +416,7 @@ impl Match {
             older: Vec::new(),
             kits: vec![vec![Vec::new(); pawns]; players],
             known: [0; 16],
+            changed: [0; Rule::WORDS],
             spent: BTreeMap::new(),
             vars: BTreeMap::new(),
             effects: Vec::new(),
@@ -545,9 +576,12 @@ impl Match {
     /// for them.
     pub fn may_wait(&self) -> bool {
         self.stage == Stage::Roll
-            && self.extras().iter().any(
-                |a| matches!(a, Action::Use { ability, .. } if *ability == catalog::BEFORE_ROLL),
-            )
+            && self.extras().iter().any(|a| match a {
+                Action::Use { ability, .. } => {
+                    catalog::power(*ability).is_some_and(|p| p.cost == Cost::BeforeRoll)
+                }
+                _ => false,
+            })
     }
 
     /// Where the pending roll or bonus takes a pawn, or `None` if it cannot
@@ -690,9 +724,9 @@ impl Match {
         };
         if done {
             // The same roll again, for another kind of action.
-            for w in self.any(132) {
-                if w.0 == self.turn && self.var(w, 132) == 1 && !bonus {
-                    self.set(w, 132, 0);
+            for (w, id) in self.ours(self.turn, Rule::UseRollTwice).map(Source::by) {
+                if self.var(w, id) == 1 && !bonus {
+                    self.set(w, id, 0);
                     let what = match action {
                         Action::Bank(_) => Only::NoBank,
                         Action::Pass(_) => Only::NoPass,
