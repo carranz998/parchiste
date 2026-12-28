@@ -61,8 +61,7 @@ pub struct PawnView {
     pub selectable: bool,
     /// true for the pawn clicked last, until something is done or the turn ends.
     pub selected: bool,
-    /// Its abilities, by [`AbilityInfo::number`]. Empty if it has none, or if
-    /// they are a secret.
+    /// Its abilities, by [`AbilityInfo::number`]. Empty if it has none.
     pub abilities: Vec<u32>,
 }
 
@@ -228,7 +227,7 @@ pub struct GameView {
 /// The format of [`Game::save`], and the rules it is about. A match saved with
 /// another number cannot be resumed: add one when a field of the state changes
 /// what it means, or an ability changes its number or is deleted.
-const SAVE_VERSION: u32 = 3;
+const SAVE_VERSION: u32 = 4;
 
 /// Only the version of a saved match, to check it before reading the rest.
 #[derive(Deserialize)]
@@ -302,8 +301,8 @@ impl Game {
     }
 
     /// The whole match as text, for [`Game::resume`] to go on with it later,
-    /// even in the middle of a turn, a question or the draft. It has every
-    /// secret in it. `None` once the match is over: there is nothing to resume.
+    /// even in the middle of a turn, a question or the draft. `None`
+    /// once the match is over: there is nothing to resume.
     pub fn save(&self) -> Option<String> {
         let state = self.state.lock().unwrap();
         if state.stage == Stage::Over {
@@ -443,7 +442,6 @@ impl Game {
             .map(|ask| ask.choices.iter().filter_map(|c| c.pawn).collect());
         let to_act = state.to_act();
         let by_hand = !state.is_automatic(to_act);
-        let viewer = viewer_of(state);
         for (i, (point, radius)) in places.into_iter().enumerate() {
             let (player, pawn) = (i / state.pawn_count(), i % state.pawn_count());
             let on_turn = player == state.turn;
@@ -468,9 +466,7 @@ impl Game {
                     None => on_turn && by_hand && state.is_selectable(pawn),
                 },
                 selected: asked.is_none() && on_turn && state.selected == Some(pawn),
-                abilities: if state.is_secret((player, pawn), viewer) {
-                    Vec::new()
-                } else {
+                abilities: {
                     let kit = state.kit((player, pawn)).iter();
                     kit.map(|&id| u32::from(id)).collect()
                 },
@@ -486,7 +482,7 @@ impl Game {
                 Vec::new()
             },
             target: target_of(state),
-            tokens: tokens_of(state, viewer),
+            tokens: tokens_of(state),
             squares: squares_of(state),
             draft: draft_of(state),
             turn_color: Board::player_color(to_act).into(),
@@ -574,23 +570,8 @@ fn action_of(id: u32) -> Option<Action> {
     }
 }
 
-/// Whose secrets can be shown: those of the player who has to do something, or
-/// while that is an automatic one, those of the only player at the screen.
-/// `usize::MAX`, which is nobody, if there are more.
-fn viewer_of(state: &Match) -> usize {
-    let to_act = state.to_act();
-    if !state.is_automatic(to_act) {
-        return to_act;
-    }
-    let mut by_hand = (0..state.pawns.len()).filter(|&p| !state.is_automatic(p));
-    match (by_hand.next(), by_hand.next()) {
-        (Some(only), None) => only,
-        _ => usize::MAX,
-    }
-}
-
-/// The markers on the board, as a player sees them.
-fn tokens_of(state: &Match, player: usize) -> Vec<TokenView> {
+/// The markers on the board.
+fn tokens_of(state: &Match) -> Vec<TokenView> {
     let view = |token: &crate::rules::Token| {
         let (column, row) = state.board.track_square(token.cell);
         let center = point_at(&state.board, column as f32 + 0.5, row as f32 + 0.5);
@@ -599,7 +580,7 @@ fn tokens_of(state: &Match, player: usize) -> Vec<TokenView> {
             y: center.y,
             size: CELL_SIZE as f32,
             color: Board::player_color(token.by.0).into(),
-            label: state.token_name(token, player).into(),
+            label: token.name().into(),
         }
     };
     state.tokens.iter().map(view).collect()
@@ -1418,14 +1399,18 @@ mod tests {
         let picks = game.view().pawns.len() as u32;
         let mut players = Vec::new();
         // Plain ones, that change nothing in the draft.
-        for id in 40..40 + picks {
+        let plain: Vec<u32> = (40..)
+            .filter(|&id| catalog::exists(id as u16))
+            .take(picks as usize)
+            .collect();
+        for (i, &id) in plain.iter().enumerate() {
             let view = game.view();
             assert!(!view.goes_on && view.actions.is_empty());
             let draft = view.draft.unwrap();
             players.push(draft.player);
-            assert_eq!(draft.taken, (40..id).collect::<Vec<_>>());
+            assert_eq!(draft.taken, plain[..i]);
             let pawn = draft.pawns.iter().find(|p| p.ability.is_none()).unwrap();
-            if id > 40 {
+            if i > 0 {
                 // It is taken: nothing happens.
                 assert_eq!(game.pick_ability(pawn.index, 40).draft, Some(draft.clone()));
             }
@@ -1441,9 +1426,9 @@ mod tests {
     #[test]
     fn there_are_as_many_abilities_as_in_the_rules() {
         let all = all_abilities();
-        // 11 of them were deleted.
-        assert_eq!(all.len(), catalog::COUNT - 11);
-        assert_eq!((all[0].number, &all[0].name[..]), (1, "Early Riser"));
+        // The others were deleted.
+        assert_eq!(all.len(), 308);
+        assert_eq!((all[0].number, &all[0].name[..]), (2, "Homebody"));
         assert!(all
             .iter()
             .all(|a| !a.name.is_empty() && !a.effect.is_empty()));
@@ -1473,8 +1458,8 @@ mod tests {
 
     #[test]
     fn a_question_is_answered_with_buttons_pawns_or_squares() {
-        // The first team picks a nemesis (214), and the second a safe square (959).
-        let game = drafted(&[214, 959, 40, 41, 43, 44, 45, 46]);
+        // The first team picks a nemesis (214), and the second a safe square (966).
+        let game = drafted(&[214, 966, 40, 41, 42, 44, 46, 47]);
         let view = game.view();
         assert!(!view.goes_on);
         let foes: Vec<_> = view.pawns.iter().filter(|p| p.selectable).collect();
@@ -1504,7 +1489,8 @@ mod tests {
             let to_act = game.state.lock().unwrap().to_act() as u32 + 1;
             if let Some(draft) = &view.draft {
                 assert!(by_hand.contains(&draft.player));
-                let free = (1..).find(|n| !draft.taken.contains(n)).unwrap();
+                let mut all = catalog::numbers().map(u32::from);
+                let free = all.find(|n| !draft.taken.contains(n)).unwrap();
                 let empty = draft.pawns.iter().find(|p| p.ability.is_none());
                 view = game.pick_ability(empty.map_or(0, |p| p.index), free);
             } else if view.goes_on {
@@ -1552,12 +1538,12 @@ mod tests {
 
     #[test]
     fn picks_are_taken_back_one_by_one() {
-        // With an extra turn, a ban and a last pick among them.
+        // With an extra turn and a ban among them.
         let game = Game::with_abilities(two_players(), 6, vec![]).unwrap();
         let mut views = vec![game.view()];
         assert!(!views[0].draft.as_ref().unwrap().can_undo);
         assert_eq!(game.undo_pick(), views[0]);
-        for id in [957, 40, 958, 41, 969, 43] {
+        for id in [957, 40, 958, 41, 42, 44] {
             let draft = game.view().draft.unwrap();
             let empty = draft.pawns.iter().find(|p| p.ability.is_none());
             views.push(game.pick_ability(empty.map_or(0, |p| p.index), id));
@@ -1573,7 +1559,7 @@ mod tests {
 
     #[test]
     fn an_extra_pick_and_leaving_it_are_taken_back() {
-        let ids = [973, 40, 41, 43, 44, 45, 46, 49];
+        let ids = [973, 40, 41, 42, 44, 46, 47, 48];
         let config = BoardConfig {
             player_count: 2,
             ..BoardConfig::default()
@@ -1587,9 +1573,9 @@ mod tests {
         assert!(game.view().draft.unwrap().can_skip);
         let draft = game.undo_pick().draft.unwrap();
         assert_eq!((draft.player, draft.can_skip), (2, false));
-        assert!(!draft.taken.contains(&49));
+        assert!(!draft.taken.contains(&48));
         // The match starts with the last pick, which stays.
-        game.pick_ability(3, 49);
+        game.pick_ability(3, 48);
         let started = game.skip_pick();
         assert_eq!(started.draft, None);
         assert_eq!(game.undo_pick(), started);
@@ -1617,7 +1603,7 @@ mod tests {
     fn a_resumed_match_looks_the_same() {
         // In the draft, with a question for the first team, then with squares
         // to choose, and at last in the first turn.
-        let ids = [214, 959, 40, 41, 43, 44, 45, 46];
+        let ids = [214, 966, 40, 41, 42, 44, 46, 47];
         let drafting = drafted(&ids[..3]);
         assert!(drafting.view().draft.is_some());
         assert_eq!(reopened(&drafting).view(), drafting.view());

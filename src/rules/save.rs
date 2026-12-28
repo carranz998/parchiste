@@ -44,7 +44,7 @@ pub(super) mod pairs {
 
 #[cfg(test)]
 mod tests {
-    use super::super::ability_tests::{board_for, step, Luck};
+    use super::super::ability_tests::{any_ability, board_for, step, Luck};
     use super::*;
 
     /// Matches with random abilities go on in the same way when they are saved
@@ -57,7 +57,7 @@ mod tests {
             let mut g = Match::new(board_for(3, 4));
             let mut luck = Luck::new(seed);
             for who in g.all_pawns().collect::<Vec<_>>() {
-                let id = luck.below(catalog::COUNT) as u16 + 1;
+                let id = any_ability(&mut luck);
                 g.set_kit(who, vec![id]);
             }
             g.go(Todo::Start, &mut || 3);

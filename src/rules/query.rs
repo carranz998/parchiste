@@ -160,32 +160,9 @@ impl Match {
             .all(|p| self.homes(p) > self.homes(player))
     }
 
-    /// true if a team has more pawns at the goal than every other.
-    pub(super) fn is_leading(&self, player: usize) -> bool {
-        self.others(player)
-            .all(|p| self.homes(p) < self.homes(player))
-    }
-
-    /// true if a team has fewer pawns out than every other.
-    pub(super) fn is_late(&self, player: usize) -> bool {
-        let out = |p| self.pawn_count() - self.homebodies(p).len();
-        self.others(player).all(|p| out(p) > out(player))
-    }
-
     /// true once a team has all its pawns but one at the goal, or all.
     pub(super) fn is_finishing(&self, player: usize) -> bool {
         self.homes(player) + 1 >= self.pawn_count()
-    }
-
-    /// The same for some foe.
-    pub(super) fn foe_finishing(&self, player: usize) -> bool {
-        self.others(player).any(|p| self.is_finishing(p))
-    }
-
-    /// Rounds that are over.
-    pub(super) fn round(&self) -> u32 {
-        let started = self.turns.iter().min().copied().unwrap_or(0);
-        self.turns[self.turn].max(started).saturating_sub(1)
     }
 
     // The squares.
@@ -303,7 +280,7 @@ impl Match {
     /// unless an ability says so.
     pub(super) fn is_barrier(&self, pawns: &[Who]) -> bool {
         match *pawns {
-            [a, b] => a.0 == b.0 && [a, b].iter().all(|&p| !self.has_key(p) || self.has(p, 455)),
+            [a, b] => a.0 == b.0 && [a, b].iter().all(|&p| !self.has_key(p)),
             _ => false,
         }
     }
@@ -340,7 +317,7 @@ impl Match {
                 .iter()
                 .any(|t| t.cell == cell && ids.contains(&t.ability))
         };
-        (self.board.is_safe(cell) || token(&[292, 959])) && !token(&[311, 293])
+        (self.board.is_safe(cell) || token(&[292])) && !token(&[311, 293])
     }
 
     pub(super) fn on_safe(&self, who: Who) -> bool {
@@ -491,15 +468,6 @@ impl Match {
         Some((id / self.pawn_count(), id % self.pawn_count()))
     }
 
-    /// A number of an ability, doubled if another one amplifies it.
-    pub(super) fn amp(&self, who: Who, n: i64) -> i64 {
-        if self.vars.contains_key(&(who, 984)) {
-            n * 2
-        } else {
-            n
-        }
-    }
-
     /// Notes that an ability did something: it is told, and counts for its
     /// limit.
     pub(super) fn fire(&mut self, who: Who, id: u16) {
@@ -508,13 +476,6 @@ impl Match {
         }
         #[cfg(test)]
         self.fired.insert(id);
-        if self.vars.contains_key(&(who, 984)) {
-            self.vars.insert((who, 984), 2);
-        }
-        if id != 956 {
-            // A secret ability is one no more.
-            self.vars.remove(&(who, 956));
-        }
         let ability = catalog::get(id);
         if let Some(limit) = ability.limit {
             self.spent.insert((who, id), limit);
@@ -576,20 +537,6 @@ impl Match {
     /// Their next turn: the one after this if it is theirs.
     pub(super) fn next_turn(&self, player: usize) -> End {
         End::Turn(player, self.turns[player] + 1)
-    }
-
-    /// true if foe abilities do nothing to a pawn.
-    pub(super) fn is_proof(&self, who: Who) -> bool {
-        self.own(who, 981)
-            || (self.has(who, 302) && self.on_safe(who))
-            || self
-                .on(1002)
-                .iter()
-                .any(|&w| w.0 == who.0 && self.with(w, who))
-            || self
-                .tokens
-                .iter()
-                .any(|t| t.ability == 948 && t.by.0 == who.0 && self.near_cell(who, t.cell, 3))
     }
 
     // The names.

@@ -6,34 +6,32 @@ use super::*;
 
 /// Abilities that take the roll, or change it.
 const WITH_ROLL: &[u16] = &[
-    0, 25, 26, 42, 47, 48, 51, 55, 81, 91, 92, 99, 100, 101, 102, 103, 104, 105, 108, 116, 132,
-    137, 164, 184, 202, 203, 205, 209, 210, 216, 236, 305, 315, 362, 365, 414, 421, 476, 512, 520,
-    521, 534, 536, 691, 706, 764, 802, 846, 854, 893, 899, 931, 932, 933, 934, 935, 936, 937, 938,
-    939, 940, 941, 942, 945, 946, 947, 948, 949, 950, 951,
+    0, 26, 42, 47, 48, 51, 55, 92, 99, 100, 102, 103, 104, 108, 116, 132, 164, 236, 305, 362, 365,
+    414, 421, 521, 534, 691, 706, 764, 854, 893, 899, 931, 932, 933, 934, 936, 938, 939, 946, 949,
+    950,
 ];
 /// The one more that does not fit above, by its number.
 const CATAPULT: u16 = 952;
 /// Those that only change the roll: it is still there after them.
-const CHANGES_ROLL: &[u16] = &[42, 92, 99, 100, 105, 108, 132, 137, 691, 706, 764];
+const CHANGES_ROLL: &[u16] = &[42, 92, 99, 100, 108, 132, 691, 706, 764];
 /// Those that take a bonus instead of a roll.
-const WITH_BONUS: &[u16] = &[202, 203, 205, 209, 210, 216, 236];
+const WITH_BONUS: &[u16] = &[236];
 /// Every other one, for free or for points.
 const FREE: &[u16] = &[
-    62, 68, 78, 83, 128, 129, 136, 139, 142, 143, 144, 145, 147, 197, 198, 199, 292, 293, 297, 301,
-    311, 323, 334, 339, 380, 397, 400, 402, 430, 441, 445, 450, 451, 463, 481, 510, 511, 519, 527,
-    438, 658, 595, 680, 722, 765, 767, 769, 771, 772, 773, 774, 775, 776, 777, 779, 780, 784, 785,
-    786, 788, 823, 824, 873, 876, 921, 925, 928, 943, 944, 975, 978, 979,
+    62, 68, 83, 147, 197, 292, 293, 297, 301, 311, 323, 334, 339, 397, 402, 430, 441, 445, 450,
+    463, 481, 510, 595, 680, 765, 767, 769, 771, 772, 773, 774, 776, 777, 780, 785, 786, 823, 824,
+    921, 925, 928, 944, 975,
 ];
-const FREE_META: &[u16] = &[982, 983, 984, 985, 988, 992, 994, 1000, 1003, 1007, 216];
+const FREE_META: &[u16] = &[982, 985, 992, 1003];
 /// Kept rolls, used later for free.
 const KEPT: &[u16] = &[414, 521];
 
 /// What a paid ability costs.
 fn price(id: u16) -> u32 {
     match id {
-        339 | 764 | 769 | 777 | 779 | 785 => 2,
-        767 | 772 | 773 | 774 | 775 | 784 | 786 => 3,
-        771 | 788 => 4,
+        339 | 764 | 769 | 777 | 785 => 2,
+        767 | 772 | 773 | 774 | 786 => 3,
+        771 => 4,
         765 | 776 | 780 => 5,
         _ => 0,
     }
@@ -43,8 +41,7 @@ impl Match {
     /// true if an ability is used without the roll.
     pub(super) fn is_free(&self, id: u16) -> bool {
         let kept = KEPT.contains(&id) && self.of(self.turn).any(|w| self.var(w, id) > 0);
-        let saved = id == 216 && !matches!(self.stage, Stage::Spend { bonus: true, .. });
-        kept || saved || !(WITH_ROLL.contains(&id) || id == CATAPULT)
+        kept || !(WITH_ROLL.contains(&id) || id == CATAPULT)
     }
 
     /// The abilities a pawn can use now: those that are free, or those that take
@@ -63,7 +60,7 @@ impl Match {
                 bonus: false,
             } = self.stage
             {
-                let five = value == SPAWN_ROLL && self.can_exit(who) && self.var(who, 185) == 0;
+                let five = value == SPAWN_ROLL && self.can_exit(who);
                 if self.bind.is_none() && (five || self.exit_by(who, value).is_some()) {
                     add(0);
                 }
@@ -108,77 +105,61 @@ impl Match {
             pawns
         };
         let mut pawns = match id {
-            62 | 78 | 297 | 925 | 994 | 1003 => foes(any),
+            62 | 297 | 925 | 1003 => foes(any),
             48 | 771 => lone(foes(6)),
-            83 | 198 | 769 => lone(foes(3)),
-            103 | 197 | 205 | 784 | 893 | 899 | 81 | 776 | 184 | 846 => lone_or_mate(self, who, id),
-            102 | 802 => foes(6),
+            83 | 769 => lone(foes(3)),
+            103 | 197 | 893 | 899 | 776 => lone(foes(any)),
+            102 => foes(6),
             985 => foes(0),
             47 | 305 | 421 => self.allies(who),
-            116 | 451 | 430 | 984 | 979 | 992 => self.allies(who),
+            116 | 430 | 992 => self.allies(who),
             463 => allies(3),
-            365 | 511 => self.of(who.0).filter(|&p| p != who).collect(),
-            476 => allies(12),
+            365 => self.of(who.0).filter(|&p| p != who).collect(),
             773 | 774 | 777 => allies(6),
             785 => self.allies(who),
             854 => allies(6),
-            775 => foes(1),
-            988 | 1000 => self.mates(who),
             975 => {
                 let mut near = foes(6);
                 near.extend(allies(6));
                 near
             }
-            203 | 780 | 536 => self.homebodies(who.0),
+            780 => self.homebodies(who.0),
             _ => Vec::new(),
         };
         let v = value as usize;
         let shut = |p: Who| self.under(Kind::Shield, p);
         pawns.retain(|&p| {
             let ahead = self.ahead(who, p).unwrap_or(0);
-            let clear = p.0 == who.0
-                || !(self.is_proof(p)
-                    || self.is_held(p) && [48, 62, 83, 103, 769, 925].contains(&id));
-            clear
-                && match id {
-                    47 => ahead > 0 && self.gap_of(who, p) <= v,
-                    48 => !self.is_loaded(p),
-                    81 => ahead == 1,
-                    83 => ahead > 1 || self.gap_of(who, p) > 1,
-                    102 | 802 | 365 => self.points(p) > 0,
-                    103 => {
-                        self.gap_of(who, p) <= v
-                            && !self.is_loaded(p)
-                            && !self.on_safe(p)
-                            && !self.on_safe(who)
-                    }
-                    116 | 305 => !self.has_key(p) && (id == 116 || self.on_safe(p)),
-                    184 => !shut(p),
-                    197 => !self.is_loaded(p) && self.cell(p) != Some(self.start(p.0)),
-                    198 => !shut(p),
-                    421 => ahead > 0 && self.gap_of(who, p) <= v && self.can_donate(who, p),
-                    451 => !self.has_key(p) && !self.team_key(p.0),
-                    476 => !self.with(p, who) && self.is_lone(p),
-                    511 => self.points(p) >= 3,
-                    774 => !self.with(p, who),
-                    775 => self.in_barrier(p) && !self.is_fortified(p),
-                    776 => ahead == 1 && !shut(p),
-                    777 => !self.has_key(p),
-                    785 => self.can_hop(p, 2),
-                    854 => ahead > 0 && ahead <= 6 && self.is_lone(p),
-                    893 => self.gap_of(who, p) == v && !self.on_safe(p) && !shut(p),
-                    899 => self.ahead(p, who) == Some(1) && !self.on_safe(p) && !shut(p),
-                    203 | 780 | 536 => self.can_exit(p),
-                    297 => !self.under(Kind::Marked, p),
-                    975 | 988 | 992 | 985 | 1000 | 1003 => {
-                        let lendable =
-                            |&id: &u16| id != 975 && catalog::get(id).limit != Some(Limit::Game);
-                        !self.kit(p).is_empty() && (id != 975 || self.kit(p).iter().any(lendable))
-                    }
-                    979 => self.game_spent(p).is_some(),
-                    984 => !self.kit(p).is_empty(),
-                    _ => true,
+            match id {
+                47 => ahead > 0 && self.gap_of(who, p) <= v,
+                48 => !self.is_loaded(p),
+                83 => ahead > 1 || self.gap_of(who, p) > 1,
+                102 | 365 => self.points(p) > 0,
+                103 => {
+                    self.gap_of(who, p) <= v
+                        && !self.is_loaded(p)
+                        && !self.on_safe(p)
+                        && !self.on_safe(who)
                 }
+                116 | 305 => !self.has_key(p) && (id == 116 || self.on_safe(p)),
+                197 => !self.is_loaded(p) && self.cell(p) != Some(self.start(p.0)),
+                421 => ahead > 0 && self.gap_of(who, p) <= v && self.can_donate(who, p),
+                774 => !self.with(p, who),
+                776 => ahead == 1 && !shut(p),
+                777 => !self.has_key(p),
+                785 => self.can_hop(p, 2),
+                854 => ahead > 0 && ahead <= 6 && self.is_lone(p),
+                893 => self.gap_of(who, p) == v && !self.on_safe(p) && !shut(p),
+                899 => self.ahead(p, who) == Some(1) && !self.on_safe(p) && !shut(p),
+                780 => self.can_exit(p),
+                297 => !self.under(Kind::Marked, p),
+                975 | 992 | 985 | 1003 => {
+                    let lendable =
+                        |&id: &u16| id != 975 && catalog::get(id).limit != Some(Limit::Game);
+                    !self.kit(p).is_empty() && (id != 975 || self.kit(p).iter().any(lendable))
+                }
+                _ => true,
+            }
         });
         pawns
     }
@@ -188,14 +169,6 @@ impl Match {
             (Some(a), Some(b)) => self.gap(a, b),
             _ => usize::MAX,
         }
-    }
-
-    /// An ability a pawn has used for the only time it could.
-    fn game_spent(&self, who: Who) -> Option<u16> {
-        self.kit(who)
-            .iter()
-            .copied()
-            .find(|&id| id != 979 && self.spent.get(&(who, id)) == Some(&Limit::Game))
     }
 
     fn can_use(&self, who: Who, id: u16, value: u32) -> bool {
@@ -213,17 +186,8 @@ impl Match {
                 return self.inside(who) && inside >= 2 && value >= 2;
             }
             706 => return self.inside(who) && self.var(who, 706) != i64::from(self.turns[team]),
-            722 => {
-                let near = |c: Who| {
-                    self.allies(c)
-                        .iter()
-                        .any(|&a| self.throw_from(c, a, 2).is_some_and(|t| t.is_short(2)))
-                };
-                return self.at_goal(who) && self.memory.passes == 0 && carrier.is_some_and(near);
-            }
-            144 | 147 | 139 | 982 => return !before || first,
-            978 => return true,
-            824 | 873 => return on && (id == 824 || first),
+            147 | 982 => return !before || first,
+            824 => return on,
             _ if !on => return false,
             _ => {}
         }
@@ -233,82 +197,30 @@ impl Match {
                 .is_some_and(|c| self.on_cell(c).is_empty())
         };
         match id {
-            25 | 55 | 101 | 164 | 315 => {
-                let free = match id {
-                    55 | 164 => self.var(who, id) == 0,
-                    _ => !key,
-                };
-                free && !self.under(Kind::Shield, who)
-            }
-            26 => {
-                value == SPAWN_ROLL
-                    && self
-                        .homebodies(team)
-                        .iter()
-                        .any(|&p| !self.under(Kind::NoExit, p))
-                    && !key
-            }
+            55 | 164 => self.var(who, id) == 0 && !self.under(Kind::Shield, who),
+            26 => value == SPAWN_ROLL && !self.homebodies(team).is_empty() && !key,
             42 => value >= 2 && !self.allies(who).is_empty(),
             51 => six && self.held.is_none(),
-            520 | 512 => six && key,
-            91 => six && self.var(who, 91) == 0,
             92 => value != AGAIN_ROLL,
             99 => value >= 2,
             100 | 104 | 764 => true,
-            105 => six,
             108 => value <= 6,
             132 => self.var(who, 132) == 0,
-            137 => self.before_last().is_some(),
-            48 | 47 | 103 | 893 | 899 | 102 | 802 | 846 | 854 | 476 | 421 | 365 => {
+            48 | 47 | 103 | 893 | 899 | 102 | 854 | 421 | 365 => {
                 let when = match id {
-                    846 => self.on_safe(who),
                     854 => self.is_rear(who),
-                    476 => key,
                     365 => !key && !self.team_key(team),
                     421 => self.points(who) > 0,
                     _ => true,
                 };
                 when && !self.targets(who, id, value).is_empty()
             }
-            81 | 305 => value == 1 && !key && !self.targets(who, id, value).is_empty(),
-            116 | 184 => {
-                value == AGAIN_ROLL
-                    && !(id != 184 && key)
-                    && !self.targets(who, id, value).is_empty()
-            }
-            202 => {
-                key && self
-                    .allies(who)
-                    .iter()
-                    .any(|&a| self.throw_from(who, a, value).is_some())
-            }
-            203 => !self.targets(who, id, 0).is_empty(),
-            205 | 210 | 236 | 216 | 209 => {
-                let bonus = self.bonus;
-                let earned = bonus.is_some_and(|b| b.capture && b.earner == who.1);
-                match id {
-                    205 => earned && !self.targets(who, id, 0).is_empty(),
-                    210 => {
-                        earned
-                            && self
-                                .team_on(team)
-                                .iter()
-                                .filter(|&&p| !self.has_key(p))
-                                .count()
-                                >= 2
-                    }
-                    236 => bonus.is_some_and(|b| b.capture) && value >= 20,
-                    209 => !self.memory.won_duel,
-                    _ if value == 0 => {
-                        let saved = self.var(who, 216);
-                        saved > 0 && saved % 1000 != i64::from(self.turns[team] % 1000)
-                    }
-                    _ => earned && self.var(who, 216) == 0,
-                }
-            }
+            305 => value == 1 && !key && !self.targets(who, id, value).is_empty(),
+            116 => value == AGAIN_ROLL && !key && !self.targets(who, id, value).is_empty(),
+            236 => self.bonus.is_some_and(|b| b.capture) && value >= 20,
             362 => {
                 let back = moves::Way::hop(true, false);
-                self.can_bank(who, value)
+                self.can_bank(who)
                     && self
                         .route(who, i64::from(value), back)
                         .is_some_and(|p| self.can_end(&p))
@@ -317,7 +229,7 @@ impl Match {
                 if value > 0 {
                     self.team_key(team) && self.var(who, id) == 0
                 } else {
-                    !self.team_key(team) && self.team_on(team).iter().any(|&p| self.can_bank(p, 1))
+                    !self.team_key(team) && self.team_on(team).iter().any(|&p| self.can_bank(p))
                 }
             }
             521 => {
@@ -332,32 +244,13 @@ impl Match {
                 }
             }
             534 => key && !self.drop_cells(who, value).is_empty(),
-            536 => {
-                let start = self.start(team);
-                key && !self.targets(who, id, 0).is_empty()
-                    && self.near_cell(who, start, value as usize)
-                    && self.cell(who) != Some(start)
-            }
-            931..=952 if id != 943 && id != 944 => !self.token_cells(who, id).is_empty(),
+            931..=952 if id != 944 => !self.token_cells(who, id).is_empty(),
             // The free ones.
-            128 | 129 | 136 | 142 | 143 | 595 => {
-                before
-                    && match id {
-                        129 => first && !self.team_key(team),
-                        142 => self.var(who, 142) == 0,
-                        143 => self.last_foe_roll().is_some(),
-                        595 => key && !self.allies(who).is_empty(),
-                        _ => true,
-                    }
-            }
+            595 => before && key && !self.allies(who).is_empty(),
             68 | 928 => !self.foes(team).is_empty() && (id == 68 || self.is_last(team)),
-            145 => self.var(who, 145) == 0,
-            199 => !key,
-            198 | 62 | 78 | 83 | 197 | 297 | 771 | 769 | 451 | 773 | 774 | 775 | 776 | 777
-            | 780 | 784 | 785 | 975 | 979 | 984 | 985 | 988 | 992 | 1000 | 1003 => {
-                !self.targets(who, id, 0).is_empty()
-            }
-            925 | 994 => self.foes(team).len() >= 2,
+            62 | 83 | 197 | 297 | 771 | 769 | 773 | 774 | 776 | 777 | 780 | 785 | 975 | 985
+            | 992 | 1003 => !self.targets(who, id, 0).is_empty(),
+            925 => self.foes(team).len() >= 2,
             292 => !self.spots().is_empty(),
             293 => !self.safe_near(who, 6).is_empty(),
             301 | 311 => true,
@@ -367,21 +260,10 @@ impl Match {
             }
             334 => empty(1) || empty(-1),
             339 => self.can_hop(who, 1),
-            380 => self.var(who, 380) == 1 && !self.team_key(team),
             397 | 680 => true,
-            400 => !self.team_key(team),
             402 => key && first,
             430 => self.var(who, 430) == 0 && !self.allies(who).is_empty(),
             441 => key,
-            438 => {
-                key && self.cell(who) == Some(self.start(team))
-                    && self.homebodies(team).iter().any(|&p| self.can_exit(p))
-            }
-            658 => {
-                self.cell(who) == Some(self.gate(team))
-                    && carrier
-                        .is_some_and(|c| c != who && self.near(c, who, 6) && !self.with(c, who))
-            }
             450 => self.points(who) > 0 && (empty(1) || empty(-1)),
             445 | 481 => carrier.is_some_and(|c| c != who && self.cell(c).is_some()),
             463 => key && !self.targets(who, id, 0).is_empty(),
@@ -391,40 +273,18 @@ impl Match {
                     .iter()
                     .any(|&a| self.throw_from(who, a, 1).is_some())
             }
-            511 => {
-                key && !self.targets(who, id, 0).is_empty()
-                    && self
-                        .allies(who)
-                        .iter()
-                        .any(|&a| self.throw_from(who, a, 3).is_some())
-            }
-            519 => {
-                self.memory.passes == 0
-                    && carrier.is_some_and(|c| self.throw_from(c, who, 3).is_some())
-            }
-            527 => key && !self.allies(who).is_empty(),
             765 => matches!(self.stage, Stage::Spend { .. } | Stage::End),
             767 => !self.under(Kind::Shield, who),
             772 => self
                 .cell(who)
                 .and_then(|c| self.next_safe(c, -1))
                 .is_some_and(|c| self.has_room(who, c)),
-            779 => carrier.is_some_and(|c| self.near(c, who, 2)),
             786 => carrier.is_some_and(|c| self.can_hop(c, 2)),
-            788 => self.next_cost[team].is_none(),
             823 => {
                 !self.tokens.iter().any(|t| t.ability == 823 && t.by == who) && !self.team_key(team)
             }
-            876 => {
-                !key && self
-                    .cell(who)
-                    .is_some_and(|c| self.ring() > 34 && self.has_room(who, self.shift(c, 34)))
-            }
             921 => self.allies(who).iter().any(|&a| self.can_hop(a, 3)),
-            943 => self.tokens.iter().any(|t| t.by.0 == team),
             944 => !self.tokens.is_empty(),
-            983 => self.var(who, 983) > 0,
-            1007 => true,
             _ => false,
         }
     }
@@ -442,8 +302,7 @@ impl Match {
         }
         let targets = self.targets(who, id, value);
         // Those with something else to choose are noted once it is chosen.
-        let turns_back = [128, 595].contains(&id);
-        if !turns_back && ![414, 521, 216].contains(&id) {
+        if ![414, 521, 595].contains(&id) {
             self.fire(who, id);
         }
         self.pay(who, price(id));
@@ -456,10 +315,6 @@ impl Match {
         };
         let step = Bind {
             what: Only::Move,
-            ..own
-        };
-        let throw = Bind {
-            what: Only::Pass,
             ..own
         };
         match id {
@@ -478,11 +333,6 @@ impl Match {
                     self.set(who, 706, i64::from(self.turns[team]));
                 }
             }
-            137 => {
-                if let Some(new) = self.before_last() {
-                    self.change_roll(new, true)?;
-                }
-            }
             108 => {
                 self.change_roll(7 - value.min(6), false)?;
                 self.bind = Some(own);
@@ -499,21 +349,6 @@ impl Match {
                     bonus: false,
                 };
                 self.bind = Some(own);
-            }
-            105 => {
-                let next = self.die()?;
-                self.encore = false;
-                if next == AGAIN_ROLL {
-                    self.sixth()?;
-                }
-                let labels = [format!("{value} first"), format!("{next} first")];
-                let i = self.pick_label(who, id, "in which order?", &labels)?;
-                let (now, later) = if i == 0 { (value, next) } else { (next, value) };
-                self.rests.push((later, None));
-                self.stage = Stage::Spend {
-                    value: now,
-                    bonus: false,
-                };
             }
             42 | 99 | 691 => {
                 let numbers: Vec<u32> = (1..value).collect();
@@ -545,18 +380,13 @@ impl Match {
             132 => self.set(who, 132, 1),
             // Rolls kept for later.
             51 => self.held = Some((value, step)),
-            520 => self.held = Some((value, throw)),
-            512 => {
-                self.held = Some((0, throw));
-                self.memory.clear_pass = true;
-            }
-            55 | 91 | 164 => self.set(who, id, i64::from(if id == 91 { 1 } else { value })),
+            55 | 164 => self.set(who, id, i64::from(value)),
             414 if !self.is_free(id) => self.set(who, id, i64::from(value)),
             521 if !self.is_free(id) => self.set(who, id, i64::from(value)),
             414 => {
                 let kept = self.var(who, id) as u32;
                 let mut pawns = self.team_on(team);
-                pawns.retain(|&p| self.can_bank(p, kept));
+                pawns.retain(|&p| self.can_bank(p));
                 if let Some(p) = self.pick(who, id, "bank it on whom?", &pawns, true)? {
                     self.fire(who, id);
                     self.set(who, id, 0);
@@ -569,34 +399,6 @@ impl Match {
                     self.fire(who, id);
                     self.set(who, id, 0);
                 }
-            }
-            // Before the roll.
-            128 => {
-                let sides: Vec<u32> = (1..=6).collect();
-                let n = self.pick_number(who, id, "which number?", &sides)?;
-                self.fire(who, id);
-                self.rolled(n)?;
-            }
-            143 => {
-                if let Some(n) = self.last_foe_roll() {
-                    self.rolled(n)?;
-                }
-            }
-            129 => {
-                self.gain((who, id), who, 4)?;
-                self.after_action()?;
-            }
-            136 => {
-                let sum = self.die()? + self.die()?;
-                self.memory.rolls += 1;
-                self.roll = Some(sum);
-                self.bind = Some(step);
-                self.wait_to_spend(sum, false);
-            }
-            142 => {
-                let labels = ["Odd", "Even"].map(String::from);
-                let call = self.pick_label(who, id, "odd or even?", &labels)?;
-                self.set(who, 142, call as i64 + 1);
             }
             595 => {
                 let allies = self.allies(who);
@@ -623,64 +425,17 @@ impl Match {
                     self.after_action()?;
                 }
             }
-            873 => {
-                self.affect(Kind::Shield, (team, TEAM), who, id, End::Start(team));
-                self.extra.clear();
-                self.memory.ended = true;
-                self.stage = Stage::End;
-                self.finish_turn()?;
-            }
-            // Bonuses spent on something else.
-            202 => return self.offer_throw(who, value, id, None),
-            203 | 780 => {
+            780 => {
                 if let Some(p) = self.pick(who, id, "who comes out?", &targets, false)? {
                     self.come_out(p, false)?;
                 }
             }
-            205 => self.push_foe(who, id, &targets, -10)?,
-            209 => self.memory.won_duel = true,
-            210 => {
-                self.offer_swap(who, id)?;
-            }
             236 => self.extra.extend([false; 2]),
-            216 if value > 0 => {
-                self.set(
-                    who,
-                    id,
-                    i64::from(value) * 1000 + i64::from(self.turns[team] % 1000),
-                );
-            }
-            216 => {
-                self.fire(who, id);
-                let n = (self.var(who, id) / 1000) as u32;
-                self.set(who, id, 0);
-                let bonus = Bonus {
-                    n,
-                    earner: who.1,
-                    capture: true,
-                    own: false,
-                };
-                if matches!(self.stage, Stage::Roll | Stage::End) {
-                    if self.stage == Stage::Roll {
-                        // The roll comes after it.
-                        self.extra.push(self.quiet);
-                    }
-                    self.start_bonus(bonus)?;
-                } else {
-                    self.bonuses.push(bonus);
-                }
-            }
-            // Moving itself or its allies.
-            25 => {
-                let points = self.points(who);
-                self.send_home(who);
-                self.pawn_mut(who).points = points;
-            }
             26 => {
                 let cell = self.cell(who);
                 self.send_home(who);
                 let mut others = self.homebodies(team);
-                others.retain(|&p| p != who && !self.under(Kind::NoExit, p));
+                others.retain(|&p| p != who);
                 if let (Some(p), Some(cell)) = (
                     self.pick(who, id, "who takes its place?", &others, false)?,
                     cell,
@@ -693,15 +448,15 @@ impl Match {
             }
             47 | 116 | 305 | 463 | 773 => {
                 if let Some(p) = self.pick(who, id, "swap places with whom?", &targets, false)? {
-                    self.swap_places(who, id, who, p)?;
+                    self.swap_places(who, p);
                 }
             }
-            481 | 658 => {
+            481 => {
                 if let Some(c) = self.carrier_of(team) {
-                    self.swap_places(who, id, who, c)?;
+                    self.swap_places(who, c);
                 }
             }
-            476 | 854 => {
+            854 => {
                 if let Some(cell) = self
                     .pick(who, id, "jump to whom?", &targets, false)?
                     .and_then(|p| self.cell(p))
@@ -720,11 +475,6 @@ impl Match {
             772 => {
                 if let Some(safe) = self.cell(who).and_then(|c| self.next_safe(c, -1)) {
                     self.jump(who, safe, false)?;
-                }
-            }
-            876 => {
-                if let Some(cell) = self.cell(who) {
-                    self.jump(who, self.shift(cell, 34), false)?;
                 }
             }
             339 => {
@@ -768,16 +518,14 @@ impl Match {
                 }
             }
             // Shields and walls.
-            101 | 767 => self.shield(who, id),
+            767 => self.shield(who, id),
             777 => {
                 if let Some(p) = self.pick(who, id, "protect whom?", &targets, false)? {
                     self.shield(p, id);
                 }
             }
-            315 => self.affect(Kind::Wall, who, who, id, End::Start(team)),
             // Foes that move.
             48 => self.push_foe(who, id, &targets, -i64::from(value))?,
-            81 => self.push_foe(who, id, &targets, 3)?,
             769 => self.push_foe(who, id, &targets, -1)?,
             68 | 928 => {
                 let steps = if id == 68 { -1 } else { -3 };
@@ -794,7 +542,7 @@ impl Match {
             }
             62 | 103 => {
                 if let Some(f) = self.pick(who, id, "swap places with whom?", &targets, false)? {
-                    self.swap_places(who, id, who, f)?;
+                    self.swap_places(who, f);
                 }
             }
             925 => {
@@ -802,79 +550,31 @@ impl Match {
                 if let Some(a) = self.pick(who, id, "swap which foe?", &foes, false)? {
                     foes.retain(|&f| f != a);
                     if let Some(b) = self.pick(who, id, "with which one?", &foes, false)? {
-                        self.swap_places(who, id, a, b)?;
+                        self.swap_places(a, b);
                     }
                 }
             }
             197 => {
                 if let Some(f) = self.pick(who, id, "send back whom?", &targets, false)? {
-                    if self.start_is_free(f) && self.hit(who, id, f)? {
+                    if self.start_is_free(f) {
                         self.jump_to(f, 0, false)?;
                     }
                 }
             }
-            775 => {
-                if let Some(f) = self.pick(who, id, "break which barrier?", &targets, false)? {
-                    self.break_barrier(who, id, f)?;
-                }
-            }
-            846 => {
-                if let Some(f) = self.pick(who, id, "duel whom?", &targets, false)? {
-                    self.dueled = true;
-                    let (ours, theirs) = (self.die()?, self.die()?);
-                    let loser = if ours > theirs { f } else { who };
-                    if ours != theirs {
-                        self.hop((who, id), loser, -2, false)?;
-                    }
-                }
-            }
             // Foes that go home.
-            184 | 776 | 893 | 899 => {
+            776 | 893 | 899 => {
                 if let Some(f) = self.pick(who, id, "capture whom?", &targets, false)? {
-                    self.strike(who, id, f)?;
-                }
-            }
-            198 => {
-                if let Some(f) = self.pick(who, id, "capture whom?", &targets, false)? {
-                    if self.die()? >= 5 {
-                        self.strike(who, id, f)?;
-                    } else {
-                        if self.has_key(who) {
-                            self.lose_key(who, None, 0)?;
-                        }
-                        self.send_home(who);
-                    }
-                }
-            }
-            199 => match self.die()? {
-                1 => self.send_home(who),
-                6 => {
-                    for f in self.foes_near(who, 6) {
-                        if self.is_lone(f) {
-                            self.strike(who, id, f)?;
-                        }
-                    }
-                }
-                _ => {}
-            },
-            // Foes that cannot do something.
-            78 => {
-                if let Some(f) = self.pick(who, id, "confuse whom?", &targets, false)? {
-                    if self.hit(who, id, f)? {
-                        let end = self.next_turn(f.0);
-                        self.affect(Kind::Backward, f, who, id, end);
-                    }
+                    self.strike(f)?;
                 }
             }
             771 => {
                 if let Some(f) = self.pick(who, id, "stop whom?", &targets, false)? {
-                    self.stun(who, id, f)?;
+                    self.stun(who, id, f);
                 }
             }
-            144 | 147 | 397 | 680 => {
+            147 | 397 | 680 => {
                 if let Some(foe) = self.pick_team(who, id)? {
                     match id {
-                        144 => self.skips[foe] += 1,
                         147 => self.set(who, id, foe as i64 + 1),
                         397 => self.surcharge[foe] += 3,
                         _ => {
@@ -889,23 +589,10 @@ impl Match {
                     self.affect(Kind::NoBank, (foe, TEAM), who, id, End::Start(team));
                 }
             }
-            297 | 784 => {
+            297 => {
                 if let Some(f) = self.pick(who, id, "mark whom?", &targets, false)? {
-                    if self.hit(who, id, f)? {
-                        let (kind, end) = if id == 297 {
-                            (Kind::Marked, End::Never)
-                        } else {
-                            (Kind::Prey, End::Start(team))
-                        };
-                        self.affect(kind, f, who, id, end);
-                    }
+                    self.affect(Kind::Marked, f, who, id, End::Never);
                 }
-            }
-            // Turns and rolls.
-            139 => self.extra_turns.push(team),
-            145 => {
-                let good = self.die()? >= 4;
-                self.set(who, id, if good { 1 } else { 2 });
             }
             765 => {
                 self.extra.push(false);
@@ -914,12 +601,9 @@ impl Match {
                 }
             }
             // Points.
-            102 | 802 => {
+            102 => {
                 if let Some(f) = self.pick(who, id, "take points from whom?", &targets, false)? {
-                    let taken = self.lose((who, id), f, 3)?;
-                    if id == 802 {
-                        self.gain((who, id), who, taken)?;
-                    }
+                    self.pay(f, 3);
                 }
             }
             365 => {
@@ -929,21 +613,6 @@ impl Match {
                     self.donate(a, who, Some(n))?;
                 }
             }
-            451 => {
-                if let Some(a) = self.pick(who, id, "who gets 5 points?", &targets, false)? {
-                    self.gain((who, id), a, 5)?;
-                }
-            }
-            400 => {
-                if self.die()? == 6 {
-                    self.gain((who, id), who, KEY_POINTS)?;
-                }
-            }
-            380 => {
-                self.pawn_mut(who).points = 0;
-                self.forge(who, 0, None)?;
-            }
-            788 => self.lower_cost(team, 10),
             421 => {
                 if let Some(a) = self.pick(who, id, "send its points to whom?", &targets, false)? {
                     let (Some(from), Some(to)) = (self.cell(who), self.cell(a)) else {
@@ -973,22 +642,8 @@ impl Match {
                     }
                 }
             }
-            // The key.
-            438 => {
-                let mut homebodies = self.homebodies(team);
-                homebodies.retain(|&p| self.can_exit(p));
-                if let Some(p) =
-                    self.pick(who, id, "who comes out with the key?", &homebodies, false)?
-                {
-                    self.come_out(p, false)?;
-                    if self.cell(p).is_some() && self.has_key(who) {
-                        self.pawn_mut(p).points = 0;
-                        self.move_key(who, p)?;
-                    }
-                }
-            }
             402 => {
-                self.lose_key(who, None, 0)?;
+                self.lose_key(who)?;
                 if !self.team_key(team) {
                     self.pawn_mut(who).points = 8;
                 }
@@ -999,41 +654,13 @@ impl Match {
                     self.mark(who, id, cell, 0, None);
                 }
             }
-            445 | 779 => {
+            445 => {
                 if let Some(c) = self.carrier_of(team) {
                     self.move_key(c, who)?;
                 }
             }
             510 => {
                 self.offer_throw(who, 1, id, None)?;
-            }
-            511 => {
-                if let Some(a) = self.pick(who, id, "who pays 3 points?", &targets, false)? {
-                    if self.offer_throw(who, 3, id, None)? {
-                        self.pay(a, 3);
-                    }
-                }
-            }
-            519 => {
-                if let Some(throw) = self
-                    .carrier_of(team)
-                    .and_then(|c| self.throw_from(c, who, 3))
-                {
-                    self.throw_key(throw)?;
-                }
-            }
-            722 => {
-                if let Some(c) = self.carrier_of(team) {
-                    self.offer_throw(c, 2, id, None)?;
-                }
-            }
-            527 => {
-                let n = self.die()?;
-                if n == 1 {
-                    self.lose_key(who, None, 0)?;
-                } else {
-                    self.offer_throw(who, n, id, None)?;
-                }
             }
             534 => {
                 let cells = self.drop_cells(who, value);
@@ -1045,23 +672,7 @@ impl Match {
                         self.pawn_mut(who).has_key = false;
                         self.mark(who, id, to, 0, None);
                     } else {
-                        self.lose_key(who, None, 0)?;
-                    }
-                }
-            }
-            536 => {
-                let start = self.start(team);
-                if let Some(from) = self.cell(who) {
-                    if !self.gauntlet(who, from, start, value)? {
-                        self.lose_key(who, None, 0)?;
-                    } else if let Some(p) =
-                        self.pick(who, id, "who comes out with the key?", &targets, false)?
-                    {
-                        self.come_out(p, false)?;
-                        if self.cell(p).is_some() {
-                            self.pawn_mut(p).points = 0;
-                            self.move_key(who, p)?;
-                        }
+                        self.lose_key(who)?;
                     }
                 }
             }
@@ -1105,91 +716,42 @@ impl Match {
                     }
                 }
             }
-            931..=952 if id != 943 && id != 944 => {
+            931..=952 if id != 944 => {
                 if id == 946 {
                     // Its limit is for the rolls.
                     self.spent.remove(&(who, id));
                 }
                 self.tokens.retain(|t| t.ability != id || t.by != who);
-                let many = if [931, 945].contains(&id) { 2 } else { 1 };
-                for i in 0..many {
+                let many = if id == 931 { 2 } else { 1 };
+                for _ in 0..many {
                     let cells = self.token_cells(who, id);
-                    let text = match (id, i) {
-                        (945, 0) => "where is the real one?",
-                        (945, _) => "where is the fake one?",
-                        _ => "where does the marker go?",
-                    };
+                    let text = "where does the marker go?";
                     if let Some(c) = self.pick_cell(who, id, text, &cells)? {
-                        let n = match id {
-                            935 => 4,
-                            945 => u32::from(i == 0),
-                            _ => 0,
-                        };
-                        self.mark(who, id, c, n, None);
+                        self.mark(who, id, c, 0, None);
                     }
                 }
             }
-            943 | 944 => {
-                let mut tokens = self.tokens.clone();
-                tokens.retain(|t| id == 944 || t.by.0 == team);
-                let labels: Vec<String> = tokens
+            944 => {
+                let labels: Vec<String> = self
+                    .tokens
                     .iter()
-                    .map(|t| format!("{}: {}", self.token_name(t, team), self.cell_name(t.cell)))
+                    .map(|t| format!("{}: {}", t.name(), self.cell_name(t.cell)))
                     .collect();
                 let i = self.pick_label(who, id, "which marker?", &labels)?;
-                let place = tokens
-                    .get(i)
-                    .and_then(|t| self.tokens.iter().position(|x| x == t));
-                if let Some(place) = place {
-                    if id == 944 {
-                        self.tokens.remove(place);
-                    } else {
-                        let ways = ["Forward", "Back"].map(String::from);
-                        let step = if self.pick_label(who, id, "which way?", &ways)? == 0 {
-                            1
-                        } else {
-                            -1
-                        };
-                        self.tokens[place].cell = self.shift(self.tokens[place].cell, step);
-                    }
+                if i < self.tokens.len() {
+                    self.tokens.remove(i);
                 }
             }
             // Abilities.
-            975 | 988 | 992 => {
+            975 | 992 => {
                 if let Some(p) = self.pick(who, id, "whose ability?", &targets, false)? {
                     let mut kit = self.kit(p).to_vec();
                     kit.retain(|&x| {
-                        ![975, 988, 992].contains(&x)
+                        ![975, 992].contains(&x)
                             && (id != 975 || catalog::get(x).limit != Some(Limit::Game))
                     });
                     if let Some(&ability) = kit.first() {
                         self.borrow_ability(who, ability);
-                    }
-                }
-            }
-            983 => {
-                let ability = self.var(who, id) as u16;
-                self.set(who, id, 0);
-                self.borrow_ability(who, ability);
-            }
-            1007 => {
-                let free = self.unpicked();
-                let i = self.random(free.len())?;
-                if let Some(&ability) = free.get(i) {
-                    self.news
-                        .push(format!("got {}", catalog::get(ability).name));
-                    self.borrow_ability(who, ability);
-                }
-            }
-            978 => {
-                if let Some(ability) = self.pick_unpicked(who, id)? {
-                    self.set_kit(who, vec![ability]);
-                }
-            }
-            979 => {
-                if let Some(p) = self.pick(who, id, "recharge whom?", &targets, false)? {
-                    if let Some(ability) = self.game_spent(p) {
-                        self.spent.remove(&(p, ability));
                     }
                 }
             }
@@ -1202,37 +764,16 @@ impl Match {
                     }
                 }
             }
-            984 => {
-                if let Some(p) = self.pick(who, id, "amplify whom?", &targets, false)? {
-                    self.set(p, 984, 1);
-                }
-            }
-            985 | 1000 => {
+            985 => {
                 if let Some(p) = self.pick(who, id, "swap abilities with whom?", &targets, false)? {
-                    if p.0 == team || (!self.keeps_kits(p.0) && self.hit(who, id, p)?) {
-                        self.swap_kits(who, p);
-                    }
-                }
-            }
-            994 => {
-                let mut foes = self.foes(team);
-                foes.retain(|&f| !self.keeps_kits(f.0));
-                if let Some(a) = self.pick(who, id, "swap whose ability?", &foes, false)? {
-                    foes.retain(|&f| f != a);
-                    if let Some(b) = self.pick(who, id, "with whose?", &foes, false)? {
-                        if self.hit(who, id, a)? && self.hit(who, id, b)? {
-                            self.swap_kits(a, b);
-                        }
-                    }
+                    self.swap_kits(who, p);
                 }
             }
             1003 => {
                 if let Some(f) = self.pick(who, id, "disarm whom?", &targets, false)? {
-                    if !self.keeps_kits(f.0) && self.hit(who, id, f)? {
-                        let end = self.next_turn(f.0);
-                        self.affect(Kind::Mute, f, who, id, end);
-                        self.affect(Kind::Mute, f, who, id, End::Now);
-                    }
+                    let end = self.next_turn(f.0);
+                    self.affect(Kind::Mute, f, who, id, end);
+                    self.affect(Kind::Mute, f, who, id, End::Now);
                 }
             }
             _ => {}
@@ -1242,7 +783,7 @@ impl Match {
 
     /// Brings a pawn out with a roll that is not a forced 5.
     fn exit_with(&mut self, who: Who, value: u32) -> Res {
-        let by = if value == SPAWN_ROLL && self.var(who, 185) == 0 {
+        let by = if value == SPAWN_ROLL {
             None
         } else {
             self.exit_by(who, value)
@@ -1250,12 +791,6 @@ impl Match {
         self.come_out(who, false)?;
         let Some((w, id)) = by else { return Ok(()) };
         self.fire(w, id);
-        if value == AGAIN_ROLL && [1, 20, 701, 901].contains(&id) {
-            self.encore = false;
-        }
-        if id == 1 && self.cell(who).is_some() {
-            self.hop((who, id), who, i64::from(value), false)?;
-        }
         if id == 31 {
             self.set(who, 31, 1);
         }
@@ -1280,18 +815,6 @@ impl Match {
             self.quiet = true;
         }
         Ok(())
-    }
-
-    /// The last roll of the player before this one.
-    fn before_last(&self) -> Option<u32> {
-        let players = self.pawns.len();
-        self.last_rolls[(self.turn + players - 1) % players]
-    }
-
-    /// The last roll of any foe, from the player before this one back.
-    fn last_foe_roll(&self) -> Option<u32> {
-        let players = self.pawns.len();
-        (1..players).find_map(|n| self.last_rolls[(self.turn + players - n) % players])
     }
 
     fn push_foe(&mut self, who: Who, id: u16, targets: &[Who], steps: i64) -> Res {
@@ -1375,7 +898,7 @@ impl Match {
                 .iter()
                 .any(|t| t.cell == c && (t.ability, t.by) != (id, who))
         };
-        let twin = |c: usize| [931, 945].contains(&id) && self.tokens.iter().any(|t| t.cell == c);
+        let twin = |c: usize| id == 931 && self.tokens.iter().any(|t| t.cell == c);
         (0..self.ring())
             .filter(|&c| {
                 !taken(c)
@@ -1391,11 +914,6 @@ impl Match {
             let next = self.shift(c, way);
             self.on_cell(next).is_empty() && self.can_stop(who, next)
         })
-    }
-
-    /// true if foe abilities cannot touch a team's abilities.
-    fn keeps_kits(&self, player: usize) -> bool {
-        self.on(989).iter().any(|w| w.0 == player)
     }
 
     /// A pawn has another ability until the end of the turn.
@@ -1423,18 +941,4 @@ impl Match {
         self.set_kit(a, kit_b);
         self.set_kit(b, kit_a);
     }
-}
-
-/// The lone foes of the abilities that look at one exact place.
-fn lone_or_mate(game: &Match, who: Who, id: u16) -> Vec<Who> {
-    let mut foes = game.foes(who.0);
-    foes.retain(|&f| {
-        if [184, 846].contains(&id) {
-            // The other pawn on its square.
-            game.with(f, who) && game.on_safe(who)
-        } else {
-            game.is_lone(f)
-        }
-    });
-    foes
 }

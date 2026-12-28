@@ -186,22 +186,10 @@ impl Match {
             .sum();
         for effect in self.effects.iter().filter(|e| self.is_active(e)) {
             let good = match effect.kind {
-                Kind::Shield
-                | Kind::AnyExit
-                | Kind::Wall
-                | Kind::Through
-                | Kind::Closed
-                | Kind::Strong
-                | Kind::Rally => 3.0,
+                Kind::Shield | Kind::AnyExit | Kind::Wall => 3.0,
                 _ => -3.0,
             };
             worth += share(effect.who.0) * good;
-        }
-        for (player, &skips) in self.skips.iter().enumerate() {
-            worth -= share(player) * 6.0 * f64::from(skips);
-        }
-        for &player in &self.extra_turns {
-            worth += share(player) * 6.0;
         }
         worth += self.tokens.iter().filter(|t| t.by.0 == me).count() as f64;
         // What is left to do in this turn.

@@ -110,7 +110,6 @@ impl Match {
             }
             _ => {}
         }
-        self.last_say();
         self.end_draft(die);
     }
 
@@ -153,21 +152,6 @@ impl Match {
         }
     }
 
-    /// The team with that ability makes its last pick after all the others.
-    fn last_say(&mut self) {
-        let Some(&(player, _)) = self.any(969).first() else {
-            return;
-        };
-        let queue = &mut self.draft.queue;
-        let left = queue.iter().filter(|&&p| p == player).count();
-        if let (1, Some(i)) = (left, queue.iter().position(|&p| p == player)) {
-            if !self.draft.banning {
-                queue.remove(i);
-                queue.push(player);
-            }
-        }
-    }
-
     fn end_draft(&mut self, die: Die) {
         // The pick that a ban held back is over with it.
         let full = |game: &Self, p: usize| game.kits[p].iter().all(|k| !k.is_empty());
@@ -204,56 +188,6 @@ impl Match {
 
     /// What some abilities do before the first turn.
     pub(super) fn set_up(&mut self) -> Res {
-        // Those about abilities go first: they can bring more of the others.
-        for w in self.any(956) {
-            let free = self.unpicked();
-            let i = self.random(free.len())?;
-            if let Some(&id) = free.get(i) {
-                self.fire(w, 956);
-                self.draft.taken.insert(id);
-                self.set_kit(w, vec![id]);
-                self.set(w, 956, 1);
-            }
-        }
-        for w in self.any(970) {
-            let mut ids: Vec<u16> = self
-                .others(w.0)
-                .flat_map(|p| self.kits[p].concat())
-                .collect();
-            ids.retain(|&id| id != 970);
-            if let Some(id) = self.pick_from(w, 970, "copy which ability?", &ids)? {
-                self.fire(w, 970);
-                self.set_kit(w, vec![id]);
-            }
-        }
-        for w in self.any(965) {
-            let others: Vec<Who> = self.of(w.0).filter(|&p| p != w).collect();
-            if let Some(p) = self.pick(w, 965, "change whose ability?", &others, true)? {
-                self.fire(w, 965);
-                if let Some(id) = self.pick_unpicked(w, 965)? {
-                    self.set_kit(p, vec![id]);
-                }
-            }
-        }
-        for w in self.any(991) {
-            let team: Vec<Who> = self.of(w.0).collect();
-            let Some(ours) = self.pick(w, 991, "trade whose ability?", &team, true)? else {
-                continue;
-            };
-            let foes: Vec<Who> = self.all_pawns().filter(|p| p.0 != w.0).collect();
-            if let Some(theirs) = self.pick(w, 991, "for whose?", &foes, true)? {
-                let (a, b) = (
-                    self.kits[ours.0][ours.1].clone(),
-                    self.kits[theirs.0][theirs.1].clone(),
-                );
-                let text = format!("trade {} for {}?", self.kit_name(&b), self.kit_name(&a));
-                if self.may(theirs, 991, &text)? {
-                    self.fire(w, 991);
-                    self.set_kit(ours, b);
-                    self.set_kit(theirs, a);
-                }
-            }
-        }
         for w in self.any(976) {
             let allies: Vec<Who> = self
                 .of(w.0)
@@ -265,47 +199,16 @@ impl Match {
                 self.set_kit(w, kit);
             }
         }
-        for w in self.any(986) {
-            let allies: Vec<Who> = self.of(w.0).filter(|&p| p != w).collect();
-            if let Some(a) = self.pick(w, 986, "whose ability does it take?", &allies, false)? {
-                self.fire(w, 986);
-                let mut kit = std::mem::take(&mut self.kits[a.0][a.1]);
-                kit.insert(0, 986);
-                self.set_kit(w, kit);
-            }
-        }
-        // What is chosen at the start.
-        for w in self.any(140) {
-            let sides: Vec<u32> = (1..=6).collect();
-            let n = self.pick_number(w, 140, "pick its number", &sides)?;
-            self.set(w, 140, i64::from(n));
-        }
         for w in self.any(214) {
             let foes: Vec<Who> = self.all_pawns().filter(|p| p.0 != w.0).collect();
             if let Some(f) = self.pick(w, 214, "pick its nemesis", &foes, false)? {
                 self.set(w, 214, self.code(f));
             }
         }
-        for w in self.any(218) {
-            let teams: Vec<usize> = self.others(w.0).collect();
-            let labels: Vec<String> = teams.iter().map(|t| format!("Player {}", t + 1)).collect();
-            let i = self.pick_label(w, 218, "pick the team of its feud", &labels)?;
-            self.set(w, 218, teams.get(i).map_or(0, |&t| t as i64 + 1));
-        }
-        for id in [594, 915] {
-            for w in self.any(id) {
-                let allies: Vec<Who> = self.of(w.0).filter(|&p| p != w).collect();
-                if let Some(a) = self.pick(w, id, "pick its partner", &allies, false)? {
-                    self.set(w, id, self.code(a));
-                }
-            }
-        }
-        // Squares.
-        for w in self.any(959) {
-            let cells: Vec<usize> = (0..self.ring()).filter(|&c| !self.is_safe(c)).collect();
-            if let Some(c) = self.pick_cell(w, 959, "which square is safe?", &cells)? {
-                self.fire(w, 959);
-                self.mark(w, 959, c, 0, None);
+        for w in self.any(915) {
+            let allies: Vec<Who> = self.of(w.0).filter(|&p| p != w).collect();
+            if let Some(a) = self.pick(w, 915, "pick its partner", &allies, false)? {
+                self.set(w, 915, self.code(a));
             }
         }
         for w in self.any(966) {
@@ -318,32 +221,13 @@ impl Match {
                 self.mark(w, 966, c, 0, None);
             }
         }
-        // Who starts, and from where.
-        for w in self.any(955).into_iter().take(1) {
-            self.fire(w, 955);
-            self.turn = w.0;
-        }
-        let players = self.pawns.len();
-        let last = (self.turn + players - 1) % players;
-        for (id, more) in [(953, 0), (962, 1), (964, 1), (967, 0)] {
-            for w in self.any(id) {
-                if id == 967 && w.0 != last {
-                    continue;
-                }
-                self.fire(w, id);
-                self.enter_at(w, 0);
-                if more > 0 {
-                    let mut others = self.homebodies(w.0);
-                    others.retain(|&p| p != w);
-                    if let Some(p) =
-                        self.pick(w, id, "who starts on the board too?", &others, false)?
-                    {
-                        self.enter_at(p, 0);
-                    }
-                }
-                if id == 964 {
-                    self.skips[w.0] += 1;
-                }
+        for w in self.any(962) {
+            self.fire(w, 962);
+            self.enter_at(w, 0);
+            let mut others = self.homebodies(w.0);
+            others.retain(|&p| p != w);
+            if let Some(p) = self.pick(w, 962, "who starts on the board too?", &others, false)? {
+                self.enter_at(p, 0);
             }
         }
         for w in self.any(972) {
@@ -353,12 +237,6 @@ impl Match {
                 self.fire(w, 972);
                 self.enter_at(w, self.progress_after_exit(w, c));
             }
-        }
-        // The first turn, or the one after a team that misses it.
-        while self.skips[self.turn] > 0 {
-            self.skips[self.turn] -= 1;
-            self.turns[self.turn] += 1;
-            self.turn = (self.turn + 1) % players;
         }
         self.news_player = self.turn;
         Ok(())
@@ -375,21 +253,5 @@ impl Match {
         if self.at_home(who) && self.pawns_at(who.0, progress, None).len() < SQUARE_CAPACITY {
             self.put(who, Some(progress), &[]);
         }
-    }
-
-    /// The name of a marker for a player: some are a secret.
-    pub fn token_name(&self, token: &Token, player: usize) -> &'static str {
-        let seer = self.any(996).iter().any(|w| w.0 == player);
-        match token.ability {
-            945 if (seer || token.by.0 == player) && token.n == 0 => "Shell Game (fake)",
-            945 if seer || token.by.0 == player => "Shell Game (real)",
-            id => catalog::get(id).name,
-        }
-    }
-
-    /// true while only the owner of a pawn knows its ability.
-    pub fn is_secret(&self, who: Who, player: usize) -> bool {
-        let seer = self.any(996).iter().any(|w| w.0 == player);
-        self.var(who, 956) == 1 && who.0 != player && !seer
     }
 }
