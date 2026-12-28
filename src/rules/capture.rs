@@ -42,98 +42,64 @@ impl Match {
     }
 
     /// Whether a pawn on a square can be captured there by an attacker, and if
-    /// so, the ability that makes it possible, which gives no bonus, or 0.
-    pub(super) fn is_open(&self, foe: Who, who: Who, cell: usize) -> Option<u16> {
-        let key = self.has_key(foe);
-        let homestead = self
-            .tokens
-            .iter()
-            .any(|t| t.ability == 966 && t.cell == cell && t.by.0 == foe.0);
-        let safe = self.is_safe(cell) || homestead;
-        if key {
-            let kept = self.has(foe, 454);
-            if !(safe && kept) {
-                return Some(0);
-            }
+    /// so, the ability that makes it possible, which gives no bonus, or 0, and
+    /// whose it is.
+    pub(super) fn is_open(&self, foe: Who, who: Who, cell: usize) -> Option<(Who, u16)> {
+        let plain = Some((who, 0));
+        let safe = self.is_safe(cell) || self.team_marker(foe.0, cell, Marker::TeamSafe).is_some();
+        if self.has_key(foe) && !(safe && self.has(foe, Rule::SafeWithKey).is_some()) {
+            return plain;
         }
         if !safe {
-            return Some(0);
+            return plain;
         }
         let exposed = self
-            .on(310)
-            .iter()
-            .any(|&w| w.0 != foe.0 && self.near_cell(w, cell, 1));
+            .theirs_on(foe.0, Rule::ExposeFoes)
+            .find(|s| self.near_cell(s.who, cell, s.reach));
         // The foe has lost the square's protection.
         let lost = self.under(Kind::Marked, foe)
             && self.effects.iter().any(|e| {
                 e.kind == Kind::Marked
                     && e.who == foe
-                    && (e.by == who || (e.ability != 246 && e.by.0 == who.0))
+                    && (e.by == who
+                        // A grudge is nobody else's.
+                        || (catalog::change(e.ability, Rule::Grudge).is_none()
+                            && e.by.0 == who.0))
             });
         if lost {
-            return Some(0);
+            return plain;
         }
-        if exposed {
-            return Some(310);
-        }
-        self.has(who, 296).then_some(296)
+        exposed
+            .or_else(|| self.has(who, Rule::CaptureOnSafe))
+            .map(Source::by)
     }
 
     /// true if an ability or an effect makes a capture impossible.
     pub(super) fn is_shielded(&self, foe: Who, plan: &Plan) -> bool {
-        let Some(cell) = self.cell(foe) else {
-            return true;
-        };
-        let key = self.has_key(foe);
-        let points = self.points(foe);
-        let steps = plan.path.len();
-        let beside = |id: u16| {
-            self.on(id)
-                .iter()
-                .any(|&w| w.0 == foe.0 && self.next_to(w, foe))
-        };
-        let has = |id| self.has(foe, id);
-        if self.under(Kind::Shield, foe) {
+        if self.cell(foe).is_none() || self.under(Kind::Shield, foe) {
             return true;
         }
-        let ally_beside = self.allies(foe).iter().any(|&a| self.next_to(a, foe));
-        let sides = |reach: usize| {
-            let side = |ahead: bool| {
-                self.allies(foe).iter().any(|&a| {
-                    let steps = if ahead {
-                        self.ahead(foe, a)
-                    } else {
-                        self.ahead(a, foe)
-                    };
-                    steps.is_some_and(|d| d > 0 && d <= reach)
-                })
-            };
-            side(true) && side(false)
-        };
-        let behind_barrier = self
-            .barrier_on(self.shift(cell, 1))
-            .is_some_and(|b| b[0].0 == foe.0);
+        let steps = plan.path.len() as i64;
         // Its own abilities.
-        let own = [
-            (478, key && plan.roll < 5),
-            (742, points > 0 && steps <= 3),
-            (834, !key && ally_beside && steps <= 2),
-            (841, !key && sides(3)),
-            (888, !key && behind_barrier),
-            (923, !key && self.in_line(foe)),
-        ];
-        if own.iter().any(|&(id, when)| when && has(id)) {
+        let slow = |s: Source| steps <= s.n;
+        let low = |s: Source| i64::from(plan.roll) < s.n;
+        if self.has(foe, Rule::Guard).is_some()
+            || self.has(foe, Rule::GuardFromSteps).is_some_and(slow)
+            || self.has(foe, Rule::GuardFromRolls).is_some_and(low)
+        {
             return true;
         }
         // Its allies'.
-        !key && ((steps <= 2 && beside(834))
-            || self
-                .on(840)
-                .iter()
-                .any(|&w| w.0 == foe.0 && self.ahead(foe, w) == Some(1))
-            || self.on(923).iter().any(|&w| {
-                w.0 == foe.0 && self.in_line(w) && self.in_line(foe) && self.near(w, foe, 2)
-            }))
+        !self.has_key(foe)
+            && (self
+                .ours_on(foe.0, Rule::GuardBeside)
+                .any(|s| slow(s) && self.next_to(s.who, foe))
+                || self
+                    .ours_on(foe.0, Rule::GuardBehind)
+                    .any(|s| self.ahead(foe, s.who) == Some(1))
+                || self
+                    .ours_on(foe.0, Rule::GuardLine)
+                    .any(|s| self.in_line(foe) && self.near(s.who, foe, 2)))
     }
 
     /// Asks a pawn about to be captured, and its team, what they do.
@@ -143,63 +109,55 @@ impl Match {
             return Ok(Reply::None);
         };
         let key = self.has_key(foe);
-        let team = |game: &Self, id: u16| {
-            let mut pawns = game.on(id);
-            pawns.retain(|w| w.0 == foe.0);
-            pawns
-        };
         if key {
-            for w in team(self, 456) {
-                if self.with(w, foe) {
-                    self.fire(w, 456);
-                    self.shield(foe, 456);
-                    self.capture(plan, w)?;
+            for s in self.ours_on(foe.0, Rule::Bodyguard) {
+                if self.with(s.who, foe) {
+                    self.fire(s.who, s.id);
+                    self.shield(foe, s.id);
+                    self.capture(plan, s.who)?;
                     // Only from this capture.
-                    self.effects.retain(|e| e.ability != 456);
+                    self.effects.retain(|e| e.ability != s.id);
                     self.shorten(plan);
                     return Ok(Reply::None);
                 }
             }
-            if self.has(foe, 490) {
-                let near = self.allies_near(foe, 2);
-                if let Some(ally) = self.pick(foe, 490, "who takes the key?", &near, true)? {
-                    self.fire(foe, 490);
+            if let Some(s) = self.has(foe, Rule::SaveKeyOnCapture) {
+                let near = self.allies_near(foe, s.reach);
+                if let Some(ally) = self.pick(foe, s.id, "who takes the key?", &near, true)? {
+                    self.fire(foe, s.id);
                     self.move_key(foe, ally)?;
                 }
             }
         } else {
-            for w in team(self, 157) {
+            for s in self.ours_on(foe.0, Rule::JoinToProtect) {
+                let w = s.who;
                 if w != foe
                     && self.is_lone(foe)
-                    && !self.has_key(w)
-                    && self.near(w, foe, 2)
-                    && self.may(w, 157, "move next to your pawn to protect it?")?
+                    && self.near(w, foe, s.reach)
+                    && self.may(w, s.id, "move next to your pawn to protect it?")?
                 {
-                    self.fire(w, 157);
+                    self.fire(w, s.id);
                     self.jump(w, cell, false)?;
                     return Ok(Reply::Again);
                 }
             }
         }
-        if self.has(foe, 257)
-            && self.can_hop(foe, 1)
-            && self.may(foe, 257, "dodge to the next square?")?
-        {
-            self.fire(foe, 257);
-            self.hop((foe, 257), foe, 1, false)?;
-            return Ok(Reply::None);
+        if let Some(s) = self.has(foe, Rule::Dodge) {
+            if self.can_hop(foe, s.n) && self.may(foe, s.id, "dodge to the next square?")? {
+                self.fire(foe, s.id);
+                self.hop(s.by(), foe, s.n, false)?;
+                return Ok(Reply::None);
+            }
         }
-        for (id, when) in [(240, !key), (830, !key && self.is_alone_but(foe, who))] {
-            if when && self.has(foe, id) {
-                self.fire(foe, id);
+        if !key {
+            for s in self.all_own(foe, Rule::DuelCaptor) {
+                if s.reach > 0 && !self.is_alone_but(foe, who, s.reach) {
+                    continue;
+                }
+                self.fire(foe, s.id);
                 self.dueled = true;
                 let (ours, theirs) = (self.die()?, self.die()?);
-                let held = if id == 830 {
-                    ours >= theirs
-                } else {
-                    ours > theirs
-                };
-                if held {
+                if ours + s.count() > theirs {
                     self.shorten(plan);
                     return Ok(Reply::None);
                 }
@@ -208,9 +166,10 @@ impl Match {
         Ok(Reply::None)
     }
 
-    fn is_alone_but(&self, foe: Who, who: Who) -> bool {
+    /// true if a pawn has no other within some steps but its captor.
+    fn is_alone_but(&self, foe: Who, who: Who, reach: usize) -> bool {
         self.all_pawns()
-            .all(|p| p == foe || p == who || !self.near(foe, p, 3))
+            .all(|p| p == foe || p == who || !self.near(foe, p, reach))
     }
 
     /// Sends a pawn home, or wherever its abilities say, because another one
@@ -220,21 +179,12 @@ impl Match {
         let Some(cell) = self.cell(foe) else {
             return Ok(());
         };
-        let pierced = self.is_open(foe, who, cell).unwrap_or(0);
+        let (holder, pierced) = self.is_open(foe, who, cell).unwrap_or((who, 0));
         self.effects
             .retain(|e| !(e.who == foe && e.kind == Kind::Marked));
-        if pierced != 0 {
-            let holder = if pierced == 310 {
-                let mut near = self.on(310);
-                near.retain(|&w| w.0 != foe.0 && self.near_cell(w, cell, 1));
-                near.first().copied().unwrap_or(who)
-            } else {
-                who
-            };
-            self.fire(holder, pierced);
-        }
+        self.fire(holder, pierced);
         // Some ways to capture earn nothing.
-        let pays = pierced == 0 && plan.by != 188;
+        let pays = pierced == 0 && catalog::change(plan.by, Rule::TuneCapture).is_none();
         self.capture_from(who, foe, pays)
     }
 
@@ -261,11 +211,11 @@ impl Match {
             self.lose_key(foe)?;
         }
 
-        let soft = self.has(foe, 241);
-        if soft {
-            self.fire(foe, 241);
+        let soft = self.has(foe, Rule::SoftLanding);
+        if let Some(s) = soft {
+            self.fire(foe, s.id);
         }
-        let home = !(soft && self.start_has_room(foe, 0));
+        let home = !(soft.is_some() && self.start_has_room(foe, 0));
         if home {
             self.send_home(foe);
         } else {
@@ -293,13 +243,13 @@ impl Match {
 
     /// What the abilities of the captor and its team do.
     fn captor_effects(&mut self, who: Who, worth: u32) -> Res {
-        if self.has(who, 171) && worth > 0 && !self.team_key(who.0) {
-            self.fire(who, 171);
-            self.gain(who, worth.min(5))?;
+        if let Some(s) = self.has(who, Rule::StealPoints).filter(|_| worth > 0) {
+            self.fire(who, s.id);
+            self.gain(who, worth.min(s.count()))?;
         }
-        for w in self.on(193) {
-            if w.0 == who.0 && w != who {
-                self.offer((w, 193), w, 5)?;
+        for s in self.ours_on(who.0, Rule::MoveOnCapture) {
+            if s.who != who {
+                self.offer(s.by(), s.who, s.n)?;
             }
         }
         Ok(())
@@ -308,32 +258,26 @@ impl Match {
     /// What the abilities of the captured pawn and its team do.
     fn victim_effects(&mut self, who: Who, foe: Who, cell: usize, was: &Pawn, home: bool) -> Res {
         // The pawn's own work though it is at home now.
-        let own = |game: &Self, id: u16| game.own(foe, id);
-        let team = |game: &Self, id: u16| {
-            let mut pawns = game.any(id);
-            pawns.retain(|w| w.0 == foe.0);
-            pawns
-        };
-        for w in team(self, 369) {
-            self.set(w, 369, 1);
+        for s in self.ours(foe.0, Rule::BankAfterLoss) {
+            self.set(s.who, s.id, 1);
         }
-        if own(self, 246) {
-            self.fire(foe, 246);
-            self.effects.retain(|e| e.ability != 246 || e.by != foe);
-            self.affect(Kind::Marked, who, foe, 246, End::Never);
+        if let Some(s) = self.own(foe, Rule::Grudge) {
+            self.fire(foe, s.id);
+            self.effects.retain(|e| e.ability != s.id || e.by != foe);
+            self.affect(Kind::Marked, who, foe, s.id, End::Never);
         }
-        if own(self, 247) {
-            self.stun(foe, 247, who);
+        if let Some(s) = self.own(foe, Rule::StunCaptor) {
+            self.stun(foe, s.id, who);
         }
-        for w in team(self, 33) {
-            if w != foe && home {
-                self.fire(w, 33);
+        for s in self.ours(foe.0, Rule::FreeCaptured) {
+            if s.who != foe && home {
+                self.fire(s.who, s.id);
                 let end = self.next_turn(foe.0);
-                self.affect(Kind::AnyExit, foe, w, 33, end);
+                self.affect(Kind::AnyExit, foe, s.who, s.id, end);
             }
         }
-        if own(self, 245) {
-            self.fire(foe, 245);
+        if let Some(s) = self.own(foe, Rule::Retribution) {
+            self.fire(foe, s.id);
             let points = self.points(who);
             if self.cell(who).is_some() {
                 self.strike(who)?;
@@ -342,11 +286,12 @@ impl Match {
                 }
             }
         }
-        for w in team(self, 477) {
-            let at = self.cell(who);
-            if let (true, Some(at)) = (was.has_key && w != foe && self.near_cell(w, cell, 6), at) {
-                if self.may(w, 477, "capture that pawn at once?")? {
-                    self.fire(w, 477);
+        for s in self.ours(foe.0, Rule::Avenger) {
+            let w = s.who;
+            let near = was.has_key && w != foe && self.near_cell(w, cell, s.reach);
+            if let (true, Some(at)) = (near, self.cell(who)) {
+                if self.may(w, s.id, "capture that pawn at once?")? {
+                    self.fire(w, s.id);
                     self.strike(who)?;
                     self.jump(w, at, false)?;
                 }
@@ -358,30 +303,19 @@ impl Match {
     /// The bonus of a capture.
     fn pay_capture(&mut self, who: Who, foe: Who) -> Res {
         let mut n = CAPTURE_BONUS;
-        let team = |game: &Self, id: u16| {
-            let mut pawns = game.any(id);
-            pawns.retain(|w| w.0 == foe.0);
-            pawns
-        };
         // More, by the captor: the best one.
-        for (id, when, worth) in [
-            (214, self.var(who, 214) == self.code(foe), 40),
-            (
-                847,
-                self.foes(who.0).iter().any(|&f| self.next_to(f, who)),
-                25,
-            ),
-        ] {
-            if when && self.own(who, id) {
-                self.fire(who, id);
-                n = n.max(worth);
-            }
+        let nemesis = self
+            .own(who, Rule::NemesisBonus)
+            .filter(|s| self.var(who, s.id) == self.code(foe));
+        for s in nemesis.into_iter().chain(self.own(who, Rule::CaptureBonus)) {
+            self.fire(who, s.id);
+            n = n.max(s.count());
         }
         // Less, by the captured team.
-        for w in self.den(256) {
-            if w.0 == foe.0 && self.at_home(foe) {
-                self.fire(w, 256);
-                n = n.min(10);
+        for s in self.den(Rule::FoeCaptureBonus) {
+            if s.who.0 == foe.0 && self.at_home(foe) {
+                self.fire(s.who, s.id);
+                n = n.min(s.count());
             }
         }
         let mut bonus = Bonus {
@@ -390,11 +324,12 @@ impl Match {
             capture: true,
             own: false,
         };
-        for w in team(self, 230) {
+        for s in self.ours(foe.0, Rule::PickBonusUser) {
             let mut pawns: Vec<Who> = self.of(who.0).collect();
             pawns.retain(|&p| self.can_hop(p, i64::from(n)));
-            if let Some(p) = self.pick(w, 230, "which foe uses the bonus?", &pawns, false)? {
-                self.fire(w, 230);
+            let text = "which foe uses the bonus?";
+            if let Some(p) = self.pick(s.who, s.id, text, &pawns, false)? {
+                self.fire(s.who, s.id);
                 (bonus.earner, bonus.own) = (p.1, true);
             }
         }
@@ -403,20 +338,13 @@ impl Match {
 
     /// Gives a team a bonus.
     pub(super) fn award(&mut self, player: usize, mut bonus: Bonus) -> Res {
-        let team = |game: &Self, id: u16| {
-            let mut pawns = game.any(id);
-            pawns.retain(|w| w.0 == player);
-            pawns
-        };
-        for w in team(self, 222) {
-            self.fire(w, 222);
+        for s in self.ours(player, Rule::BonusDie) {
+            self.fire(s.who, s.id);
             bonus.n += self.die()?;
         }
-        for w in team(self, 233) {
-            if self.cell(w).is_some() {
-                self.fire(w, 233);
-                self.gain(w, 1)?;
-            }
+        for s in self.ours_on(player, Rule::BonusPoints) {
+            self.fire(s.who, s.id);
+            self.gain(s.who, s.count())?;
         }
         if bonus.n == 0 {
             return Ok(());
@@ -478,7 +406,8 @@ impl Match {
             .retain(|&(w, _), limit| w != who || *limit != Limit::Home);
         // A pen pal has to be marked again.
         let code = self.code(who);
-        self.vars.retain(|&(_, id), n| id != 430 || *n != code);
+        self.vars
+            .retain(|&(_, id), n| catalog::change(id, Rule::PenPal).is_none() || *n != code);
     }
 
     /// Takes points a pawn spends.

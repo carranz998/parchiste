@@ -10,24 +10,17 @@ impl Match {
         let team = self.turn;
         let mut value = value;
         self.memory.rolls += 1;
-        let friends = |game: &Self, id: u16| {
-            let mut pawns = game.any(id);
-            pawns.retain(|w| w.0 == team);
-            pawns
-        };
-        for w in friends(self, 148) {
-            if self.var(w, 148) >= 3 && self.cell(w).is_some() {
-                self.fire(w, 148);
-                self.set(w, 148, 0);
+        for s in self.ours_on(team, Rule::PitySix) {
+            if self.var(s.who, s.id) >= s.n {
+                self.fire(s.who, s.id);
+                self.set(s.who, s.id, 0);
                 value = AGAIN_ROLL;
             }
         }
-        for w in self.on(163) {
-            if w.0 != team {
-                let sides: Vec<u32> = (0..=6).collect();
-                if self.pick_number(w, 163, "guess this roll (0 for no)", &sides)? == value {
-                    self.offer((w, 163), w, 6)?;
-                }
+        for s in self.theirs_on(team, Rule::GuessRoll) {
+            let sides: Vec<u32> = (0..=6).collect();
+            if self.pick_number(s.who, s.id, "guess this roll (0 for no)", &sides)? == value {
+                self.offer(s.by(), s.who, s.n)?;
             }
         }
         value = self.foes_meddle(value)?;
@@ -35,10 +28,10 @@ impl Match {
         if value == AGAIN_ROLL && !self.quiet {
             self.sixth()?;
         }
-        if value == 1 && !self.quiet {
-            let lucky = friends(self, 87).into_iter().find(|&w| self.on_safe(w));
-            if let Some(w) = lucky {
-                self.fire(w, 87);
+        if !self.quiet {
+            let mut lucky = self.ours(team, Rule::LuckyRoll);
+            if let Some(s) = lucky.find(|s| s.count() == value) {
+                self.fire(s.who, s.id);
                 self.again += 1;
                 self.encore = self.again < AGAIN_LIMIT;
             }
@@ -54,14 +47,13 @@ impl Match {
             return self.after_action();
         }
         self.wait_to_spend(value, false);
-        for w in self.on(166) {
+        for s in self.theirs_on(team, Rule::ChooseRollUser) {
             let mut pawns = self.team_on(team);
             pawns.retain(|p| !self.plans(*p, value, false).is_empty());
-            if w.0 != team && pawns.len() > 1 {
-                if let Some(p) =
-                    self.pick(w, 166, "which pawn has to use this roll?", &pawns, true)?
-                {
-                    self.fire(w, 166);
+            if pawns.len() > 1 {
+                let text = "which pawn has to use this roll?";
+                if let Some(p) = self.pick(s.who, s.id, text, &pawns, true)? {
+                    self.fire(s.who, s.id);
                     self.bind = Some(Bind {
                         pawn: Some(p.1),
                         what: Only::Any,
@@ -76,35 +68,28 @@ impl Match {
     /// Foes that change a roll.
     fn foes_meddle(&mut self, mut value: u32) -> Res<u32> {
         let team = self.turn;
-        let foes = |game: &Self, id: u16| {
-            let mut pawns = game.any(id);
-            pawns.retain(|w| w.0 != team);
-            pawns
-        };
-        for w in foes(self, 147) {
-            if value == AGAIN_ROLL && self.var(w, 147) == team as i64 + 1 {
-                self.set(w, 147, 0);
+        for s in self.any(Rule::Hex) {
+            // The team it chose.
+            if value == AGAIN_ROLL && self.var(s.who, s.id) == team as i64 + 1 {
+                self.set(s.who, s.id, 0);
                 self.news.push("lost a 6 to a hex".into());
-                value = 1;
+                value = s.count();
             }
         }
-        for w in self.on(161) {
-            if w.0 != team {
-                let numbers = [value, value.saturating_sub(1).max(1), value + 1];
-                let new = self.pick_number(w, 161, "change this roll?", &numbers)?;
-                if new != value {
-                    self.fire(w, 161);
-                    value = new;
-                }
+        for s in self.theirs_on(team, Rule::ShiftFoeRoll) {
+            let less = value.saturating_sub(s.count()).max(1);
+            let numbers = [value, less, value + s.count()];
+            let new = self.pick_number(s.who, s.id, "change this roll?", &numbers)?;
+            if new != value {
+                self.fire(s.who, s.id);
+                value = new;
             }
         }
-        for w in self.on(781) {
-            if w.0 != team
-                && self.points(w) >= 3
-                && self.may(w, 781, &format!("pay 3 points to reroll their {value}?"))?
-            {
-                self.fire(w, 781);
-                self.pay(w, 3);
+        for s in self.theirs_on(team, Rule::RerollFoe) {
+            let text = format!("pay {} points to reroll their {value}?", s.n);
+            if self.points(s.who) >= s.count() && self.may(s.who, s.id, &text)? {
+                self.fire(s.who, s.id);
+                self.pay(s.who, s.count());
                 value = self.die()?;
             }
         }
@@ -117,11 +102,9 @@ impl Match {
         self.again += 1;
         self.memory.six = true;
         self.encore = self.again < AGAIN_LIMIT;
-        for w in self.on(117) {
-            if w.0 == team {
-                self.fire(w, 117);
-                self.gain(w, 1)?;
-            }
+        for s in self.ours_on(team, Rule::PointsOnSix) {
+            self.fire(s.who, s.id);
+            self.gain(s.who, s.count())?;
         }
         Ok(())
     }
@@ -129,11 +112,9 @@ impl Match {
     /// Sends the last pawn used home, unless it is already at the goal.
     pub(super) fn punish(&mut self) -> Res {
         let team = self.turn;
-        for w in self.on(112) {
-            if w.0 == team {
-                self.fire(w, 112);
-                return Ok(());
-            }
+        if let Some(s) = self.ours_on(team, Rule::CancelPenalty).next() {
+            self.fire(s.who, s.id);
+            return Ok(());
         }
         let Some(who) = self.last_used.map(|p| (team, p)) else {
             return Ok(());
@@ -161,32 +142,32 @@ impl Match {
         let mut exits = Vec::new();
         let start = self.start(team);
         exits.push((start, 0, who));
-        if self.own(who, 3) {
-            for n in 1..=20 {
+        if let Some(s) = self.own(who, Rule::ExitToSafe) {
+            for n in 1..=s.reach as i64 {
                 let cell = self.shift(start, n);
                 if self.barrier_on(cell).is_some() {
                     break;
                 }
                 if self.is_safe(cell) {
-                    exits.push((cell, 3, who));
+                    exits.push((cell, s.id, who));
                 }
             }
         }
-        for w in self.on(863) {
-            if let (true, Some(cell)) = (w.0 == team && self.on_safe(w), self.cell(w)) {
-                exits.push((cell, 863, w));
+        for s in self.ours(team, Rule::ExitHere) {
+            if let Some(cell) = self.cell(s.who) {
+                exits.push((cell, s.id, s.who));
             }
         }
-        for w in self.on(883) {
-            if let (true, Some(cell)) = (w.0 == team, self.cell(w)) {
-                if self.dist(start, cell) <= 12 && cell != start {
-                    exits.push((cell, 883, w));
+        for s in self.ours(team, Rule::ExitHereWithin) {
+            if let Some(cell) = self.cell(s.who) {
+                if self.dist(start, cell) <= s.reach && cell != start {
+                    exits.push((cell, s.id, s.who));
                 }
             }
         }
-        for w in self.hall(709) {
-            if let (true, Some(cell)) = (w.0 == team, self.next_safe(start, 1)) {
-                exits.push((cell, 709, w));
+        for s in self.hall(Rule::ExitToFirstSafe) {
+            if let (true, Some(cell)) = (s.who.0 == team, self.next_safe(start, 1)) {
+                exits.push((cell, s.id, s.who));
             }
         }
         exits.retain(|&(cell, _, _)| self.exit_plan(who, cell, cell == start).is_some());
@@ -226,24 +207,27 @@ impl Match {
         if self.under(Kind::AnyExit, who) {
             return self.effect(Kind::AnyExit, who).map(|e| (e.by, e.ability));
         }
-        ((4..=6).contains(&value) && self.own(who, 31)).then_some((who, 31))
+        self.own(who, Rule::ExitOn)
+            .filter(|s| (s.count()..=AGAIN_ROLL).contains(&value))
+            .map(Source::by)
     }
 
     /// true if a 5 leaves the choice of not bringing a pawn out.
     pub(super) fn is_five_free(&self) -> bool {
-        self.on(26).iter().any(|w| w.0 == self.turn)
+        self.ours_on(self.turn, Rule::FreeFive).next().is_some()
     }
 
     /// Brings a pawn out with a roll that forces it. true if it did.
     fn try_exit(&mut self, value: u32) -> Res<bool> {
         if value != SPAWN_ROLL {
-            for w in self.den(38) {
+            for s in self.den(Rule::ExitRoll) {
+                let w = s.who;
                 if w.0 == self.turn
                     && self.can_exit(w)
-                    && self.may(w, 38, "roll once more to bring it out?")?
+                    && self.may(w, s.id, "roll once more to bring it out?")?
                 {
-                    self.fire(w, 38);
-                    if self.die()? >= 5 {
+                    self.fire(w, s.id);
+                    if self.die()? >= s.count() {
                         self.come_out(w, false)?;
                     }
                 }
@@ -251,9 +235,9 @@ impl Match {
             return Ok(false);
         }
         let team = self.turn;
-        for w in self.den(2) {
-            if w.0 == team {
-                self.fire(w, 2);
+        for s in self.den(Rule::ExtraRollOnFive) {
+            if s.who.0 == team {
+                self.fire(s.who, s.id);
                 self.again += 1;
                 self.encore = self.again < AGAIN_LIMIT;
             }
@@ -262,7 +246,7 @@ impl Match {
             return Ok(false);
         }
         let mut pawns = self.homebodies(team);
-        pawns.retain(|&p| self.can_exit(p) && !self.own(p, 2));
+        pawns.retain(|&p| self.can_exit(p) && self.own(p, Rule::ExtraRollOnFive).is_none());
         // Without abilities they are all the same.
         let same = pawns
             .iter()
@@ -330,33 +314,27 @@ impl Match {
     pub(super) fn after_exit(&mut self, who: Who, five: bool) -> Res {
         let team = who.0;
         let start = self.start(team);
-        let has = |game: &Self, id: u16| game.has(who, id);
-        let friends = |game: &Self, id: u16| {
-            let mut pawns = game.any(id);
-            pawns.retain(|w| w.0 == team);
-            pawns
-        };
         // Its ability is chosen now.
-        if has(self, 971) {
-            self.fire(who, 971);
-            if let Some(id) = self.pick_unpicked(who, 971)? {
+        if let Some(s) = self.has(who, Rule::PickOnExit) {
+            self.fire(who, s.id);
+            if let Some(id) = self.pick_unpicked(who, s.id)? {
                 self.set_kit(who, vec![id]);
             }
         }
-        if has(self, 7) && !self.team_key(team) {
-            self.fire(who, 7);
-            self.gain(who, 10)?;
+        if let Some(s) = self.has(who, Rule::ExitPoints) {
+            self.fire(who, s.id);
+            self.gain(who, s.count())?;
         }
-        if has(self, 5) {
+        if let Some(s) = self.has(who, Rule::ExitAmbush) {
             let mut foes = self.foes(team);
             foes.retain(|&f| {
                 let ahead = self.cell(f).map(|c| self.dist(start, c));
                 self.is_lone(f)
-                    && ahead.is_some_and(|d| d > 0 && d <= 6)
+                    && ahead.is_some_and(|d| d > 0 && d <= s.reach)
                     && !self.under(Kind::Shield, f)
             });
-            if let Some(f) = self.pick(who, 5, "jump onto which foe?", &foes, true)? {
-                self.fire(who, 5);
+            if let Some(f) = self.pick(who, s.id, "jump onto which foe?", &foes, true)? {
+                self.fire(who, s.id);
                 let cell = self.cell(f);
                 if let (Some(cell), true) = (cell, self.strike(f)?) {
                     self.jump(who, cell, false)?;
@@ -370,34 +348,40 @@ impl Match {
                 }
             }
         }
-        if has(self, 8) {
+        if let Some(s) = self.has(who, Rule::ExitSwap) {
             let mut others = self.allies(who);
             others.extend(self.foes(team));
-            if let Some(p) = self.pick(who, 8, "swap places with whom?", &others, true)? {
-                self.fire(who, 8);
+            if let Some(p) = self.pick(who, s.id, "swap places with whom?", &others, true)? {
+                self.fire(who, s.id);
                 self.swap_places(who, p);
             }
         }
-        for w in friends(self, 11) {
-            if self.cell(w).is_some() {
-                self.offer((w, 11), w, 10)?;
+        for s in self.ours(team, Rule::ExitMovesIt) {
+            if self.cell(s.who).is_some() {
+                self.offer(s.by(), s.who, s.n)?;
             }
         }
-        for w in self.goal(727) {
-            if w.0 == team {
-                self.offer((w, 727), who, 2)?;
+        for s in self.goal(Rule::ExitMovesPawn) {
+            if s.who.0 == team {
+                self.offer(s.by(), who, s.n)?;
             }
         }
-        if five && has(self, 4) {
+        if let Some(s) = self.has(who, Rule::ExitTogether).filter(|_| five) {
             for p in self.homebodies(team) {
                 if self.can_exit(p) {
-                    self.fire(who, 4);
-                    self.come_out(p, false)?;
-                    let turn = self.turns[team];
-                    self.affect(Kind::NoMove, p, who, 4, End::Turn(team, turn));
+                    self.bring_out(s, p)?;
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Brings a pawn out thanks to an ability. It does not move in this turn.
+    fn bring_out(&mut self, by: Source, who: Who) -> Res {
+        self.fire(by.who, by.id);
+        self.come_out(who, false)?;
+        let end = End::Turn(who.0, self.turns[who.0]);
+        self.affect(Kind::NoMove, who, by.who, by.id, end);
         Ok(())
     }
 
@@ -407,10 +391,10 @@ impl Match {
     pub(super) fn next_player(&mut self) -> Res {
         let old = self.turn;
         // Foes that watched the turn.
-        for w in self.on(890) {
-            if w.0 != old && self.var(w, 890) == 1 {
-                self.set(w, 890, 0);
-                self.offer((w, 890), w, 1)?;
+        for s in self.theirs_on(old, Rule::StepWhenChased) {
+            if self.var(s.who, s.id) == 1 {
+                self.set(s.who, s.id, 0);
+                self.offer(s.by(), s.who, s.n)?;
             }
         }
         let turn = self.turns[old];
@@ -454,160 +438,146 @@ impl Match {
 
     /// What abilities do when the turn of their team starts.
     fn start_effects(&mut self, team: usize) -> Res {
-        let friends = |game: &Self, id: u16| {
-            let mut pawns = game.on(id);
-            pawns.retain(|w| w.0 == team);
-            pawns
-        };
-        for w in self.any(149) {
-            if w.0 == team && self.team_on(team).is_empty() {
-                self.fire(w, 149);
+        for s in self.ours(team, Rule::RollIfNoneOut) {
+            if self.team_on(team).is_empty() {
+                self.fire(s.who, s.id);
                 self.extra.push(false);
             }
         }
-        for w in self.goal(726) {
+        for s in self.goal(Rule::TurnPointsForAlly) {
             let mut rich = self.team_on(team);
             rich.retain(|&p| self.points(p) > 0);
-            if w.0 == team && !self.team_key(team) {
-                if let Some(p) = self.pick(w, 726, "who gets 1 point?", &rich, false)? {
-                    self.fire(w, 726);
-                    self.gain(p, 1)?;
+            if s.who.0 == team {
+                let text = format!("who gets {} point?", s.n);
+                if let Some(p) = self.pick(s.who, s.id, &text, &rich, false)? {
+                    self.fire(s.who, s.id);
+                    self.gain(p, s.count())?;
                 }
             }
         }
         if !self.team_key(team) {
-            for w in friends(self, 818) {
-                if (5..=9).contains(&self.points(w)) {
-                    self.fire(w, 818);
-                    self.gain(w, 1)?;
-                }
-            }
-            for w in friends(self, 867) {
-                if self.on_safe(w) {
-                    self.fire(w, 867);
-                    self.gain(w, 1)?;
-                }
+            for s in self.ours_on(team, Rule::TurnPoints) {
+                self.fire(s.who, s.id);
+                self.gain(s.who, s.count())?;
             }
         }
-        for w in friends(self, 423) {
-            let mut near = self.allies_near(w, 3);
+        for s in self.ours_on(team, Rule::DripFeed) {
+            let w = s.who;
+            let mut near = self.allies_near(w, s.reach);
             near.retain(|&a| self.can_donate(w, a));
-            if let Some(a) = self.pick(w, 423, "who gets up to 2 points?", &near, true)? {
-                let numbers: Vec<u32> = (1..=self.points(w).min(2)).rev().collect();
-                let n = self.pick_number(w, 423, "how many?", &numbers)?;
-                self.fire(w, 423);
+            let text = format!("who gets up to {} points?", s.n);
+            if let Some(a) = self.pick(w, s.id, &text, &near, true)? {
+                let most = self.points(w).min(s.count());
+                let numbers: Vec<u32> = (1..=most).rev().collect();
+                let n = self.pick_number(w, s.id, "how many?", &numbers)?;
+                self.fire(w, s.id);
                 self.donate(w, a, Some(n))?;
             }
         }
-        for (id, reach) in [(314, 6), (889, 1)] {
-            for w in friends(self, id) {
-                let barrier = self
-                    .foes_near(w, reach)
-                    .into_iter()
-                    .filter(|&f| id == 314 || self.ahead(w, f) == Some(1))
-                    .find(|&f| self.in_barrier(f));
-                if let Some(f) = barrier {
-                    self.fire(w, id);
-                    self.break_barrier(w, id, f)?;
-                }
+        for s in self.ours_on(team, Rule::BreakBarrier) {
+            let foes = self.foes_near(s.who, s.reach);
+            if let Some(f) = foes.into_iter().find(|&f| self.in_barrier(f)) {
+                self.fire(s.who, s.id);
+                self.break_barrier(s.who, s.id, f)?;
             }
         }
-        for w in friends(self, 180) {
+        for s in self.ours_on(team, Rule::BreakBarrierAhead) {
+            let foes = self.foes_near(s.who, 1);
+            let mut ahead = foes
+                .into_iter()
+                .filter(|&f| self.ahead(s.who, f) == Some(1));
+            if let Some(f) = ahead.find(|&f| self.in_barrier(f)) {
+                self.fire(s.who, s.id);
+                self.break_barrier(s.who, s.id, f)?;
+            }
+        }
+        for s in self.ours_on(team, Rule::MarkPrey) {
             let mut foes = self.foes(team);
             foes.retain(|&f| self.is_lone(f));
-            if let Some(f) = self.pick(w, 180, "mark which foe?", &foes, true)? {
-                self.affect(Kind::Prey, f, w, 180, End::Start(team));
+            if let Some(f) = self.pick(s.who, s.id, "mark which foe?", &foes, true)? {
+                self.affect(Kind::Prey, f, s.who, s.id, End::Start(team));
             }
         }
-        for w in friends(self, 55) {
-            let n = self.var(w, 55);
+        for s in self.ours_on(team, Rule::MoveStoredRoll) {
+            let n = self.var(s.who, s.id);
             if n > 0 {
-                self.set(w, 55, 0);
-                self.hop((w, 55), w, n, true)?;
+                self.set(s.who, s.id, 0);
+                self.hop(s.by(), s.who, n, true)?;
             }
         }
-        for w in friends(self, 865) {
-            let near: Vec<Who> = self
-                .allies_near(w, 1)
-                .into_iter()
-                .filter(|&a| self.next_to(a, w))
-                .collect();
-            if let Some(a) = self.pick(w, 865, "swap places with whom?", &near, true)? {
-                self.fire(w, 865);
-                self.swap_places(w, a);
+        for s in self.ours_on(team, Rule::SwapBeside) {
+            let mut near = self.allies_near(s.who, 1);
+            near.retain(|&a| self.next_to(a, s.who));
+            if let Some(a) = self.pick(s.who, s.id, "swap places with whom?", &near, true)? {
+                self.fire(s.who, s.id);
+                self.swap_places(s.who, a);
             }
         }
-        for w in friends(self, 866) {
-            let mut near = self.allies_near(w, 1);
-            near.retain(|&a| self.next_to(a, w) && !self.has_key(a));
-            if let Some(a) = self.pick(w, 866, "protect whom?", &near, false)? {
-                self.fire(w, 866);
-                self.shield(a, 866);
+        for s in self.ours_on(team, Rule::ShieldBeside) {
+            let mut near = self.allies_near(s.who, 1);
+            near.retain(|&a| self.next_to(a, s.who) && !self.has_key(a));
+            if let Some(a) = self.pick(s.who, s.id, "protect whom?", &near, false)? {
+                self.fire(s.who, s.id);
+                self.shield(a, s.id);
             }
         }
-        for w in friends(self, 909) {
-            let mut carriers = self.foes_near(w, 6);
+        for s in self.ours_on(team, Rule::StalkCarrier) {
+            let mut carriers = self.foes_near(s.who, s.reach);
             carriers.retain(|&f| self.has_key(f));
             if let Some(&f) = carriers.first() {
-                let step = self.toward(w, f);
+                let step = self.toward(s.who, f);
                 if step != 0 {
-                    self.offer((w, 909), w, step)?;
+                    self.offer(s.by(), s.who, step)?;
                 }
             }
         }
-        for w in friends(self, 462) {
-            if self.has_key(w) {
-                for a in self.allies_near(w, 6) {
-                    let step = self.toward(a, w);
-                    if step != 0 {
-                        self.offer((w, 462), a, step)?;
-                    }
+        for s in self.ours_on(team, Rule::RallyAllies) {
+            for a in self.allies_near(s.who, s.reach) {
+                let step = self.toward(a, s.who);
+                if step != 0 {
+                    self.offer(s.by(), a, step)?;
                 }
             }
         }
-        for w in friends(self, 12) {
+        for s in self.ours_on(team, Rule::ExitEachTurn) {
             let mut homebodies = self.homebodies(team);
             homebodies.retain(|&p| self.can_exit(p));
-            if let Some(p) = self.pick(w, 12, "who comes out?", &homebodies, false)? {
-                self.fire(w, 12);
-                self.come_out(p, false)?;
-                let turn = self.turns[team];
-                self.affect(Kind::NoMove, p, w, 12, End::Turn(team, turn));
+            if let Some(p) = self.pick(s.who, s.id, "who comes out?", &homebodies, false)? {
+                self.bring_out(s, p)?;
             }
         }
-        for w in self.on(153) {
-            if w.0 != team && self.may(w, 153, "roll a die to move it?")? {
-                self.fire(w, 153);
+        // The other teams.
+        for s in self.theirs_on(team, Rule::RollOnFoeTurn) {
+            if self.may(s.who, s.id, "roll a die to move it?")? {
+                self.fire(s.who, s.id);
                 let n = self.die()?;
-                self.hop((w, 153), w, i64::from(n), false)?;
+                self.hop(s.by(), s.who, i64::from(n), false)?;
             }
         }
-        for w in self.on(164) {
-            let n = self.var(w, 164);
-            if w.0 != team && n > 0 && self.offer((w, 164), w, n)? {
-                self.set(w, 164, 0);
+        for s in self.theirs_on(team, Rule::MoveStoredRollOnFoeTurn) {
+            let n = self.var(s.who, s.id);
+            if n > 0 && self.offer(s.by(), s.who, n)? {
+                self.set(s.who, s.id, 0);
             }
         }
-        for w in self.on(168) {
-            let mut allies = self.allies(w);
+        for s in self.theirs_on(team, Rule::SwapOnFoeTurn) {
+            let mut allies = self.allies(s.who);
             allies.retain(|&a| !self.has_key(a));
-            if w.0 != team && !self.has_key(w) {
-                if let Some(a) = self.pick(w, 168, "swap places with whom?", &allies, true)? {
-                    self.fire(w, 168);
-                    self.swap_places(w, a);
-                }
+            if let Some(a) = self.pick(s.who, s.id, "swap places with whom?", &allies, true)? {
+                self.fire(s.who, s.id);
+                self.swap_places(s.who, a);
             }
         }
-        for w in self.on(787) {
-            if w.0 != team
-                && self.team_key(team)
-                && self.points(w) >= 4
-                && self.may(w, 787, "pay 4 points to duel the next pass twice?")?
+        for s in self.theirs_on(team, Rule::BribeDuel) {
+            let text = format!("pay {} points to duel the next pass twice?", s.n);
+            if self.team_key(team)
+                && self.points(s.who) >= s.count()
+                && self.may(s.who, s.id, &text)?
             {
-                self.fire(w, 787);
-                self.pay(w, 4);
-                self.spent.remove(&(w, 787));
-                self.set(w, 787, 1);
+                self.fire(s.who, s.id);
+                self.pay(s.who, s.count());
+                self.spent.remove(&s.by());
+                self.set(s.who, s.id, 1);
             }
         }
         Ok(())
@@ -630,53 +600,49 @@ impl Match {
         if self.known == [0; 16] {
             return Ok(());
         }
-        let friends = |game: &Self, id: u16| {
-            let mut pawns = game.on(id);
-            pawns.retain(|w| w.0 == team);
-            pawns
-        };
-        for w in friends(self, 872) {
-            if self.memory.captors.contains(&w.1) {
-                self.fire(w, 872);
+        for s in self.ours_on(team, Rule::CaptureRoll) {
+            if self.memory.captors.contains(&s.who.1) {
+                self.fire(s.who, s.id);
                 self.extra.push(true);
             }
         }
-        for w in friends(self, 141) {
-            if !self.memory.six {
-                self.offer((w, 141), w, 1)?;
+        if !self.memory.six {
+            for s in self.ours_on(team, Rule::MoveIfNoSix) {
+                self.offer(s.by(), s.who, s.n)?;
+            }
+            for s in self.ours(team, Rule::PitySix) {
+                let turns = self.var(s.who, s.id) + 1;
+                self.set(s.who, s.id, turns.min(s.n));
             }
         }
-        for w in self.any(148) {
-            if w.0 == team && !self.memory.six {
-                self.set(w, 148, (self.var(w, 148) + 1).min(3));
+        for s in self.ours_on(team, Rule::PointsWithKey) {
+            if self.team_key(team) && (self.points(s.who) as usize) < s.reach {
+                self.fire(s.who, s.id);
+                self.pawn_mut(s.who).points += s.count();
             }
         }
-        for w in friends(self, 404) {
-            if self.team_key(team) && !self.has_key(w) && self.points(w) < 6 {
-                self.fire(w, 404);
-                self.pawn_mut(w).points += 1;
+        for s in self.ours_on(team, Rule::ShieldIdle) {
+            if !self.memory.moved.contains(&s.who.1) {
+                self.fire(s.who, s.id);
+                self.shield(s.who, s.id);
             }
         }
-        for w in friends(self, 280) {
-            if !self.memory.moved.contains(&w.1) && !self.is_loaded(w) {
-                self.fire(w, 280);
-                self.shield(w, 280);
-            }
-        }
-        for w in friends(self, 173) {
-            if let Some(cell) = self.cell(w) {
+        for s in self.ours_on(team, Rule::MarkBeside) {
+            if let Some(cell) = self.cell(s.who) {
                 let mut cells = vec![self.shift(cell, 1), self.shift(cell, -1)];
                 cells.retain(|&c| self.on_cell(c).is_empty() && !self.is_safe(c));
-                if let Some(c) = self.may_pick_cell(w, 173, "leave a snare where?", &cells)? {
-                    self.mark(w, 173, c, 0, Some(team));
+                let text = "leave a snare where?";
+                if let Some(c) = self.may_pick_cell(s.who, s.id, text, &cells)? {
+                    self.mark(s.who, s.id, c, 0, Some(team));
                 }
             }
         }
-        for w in friends(self, 868) {
+        for s in self.ours_on(team, Rule::Retrace) {
+            let w = s.who;
             let start = self.memory.start[w.1].and_then(|p| self.board.track_index(team, p));
             if let Some(start) = start.filter(|&c| Some(c) != self.cell(w) && self.has_room(w, c)) {
-                if self.may(w, 868, "go back to where it started the turn?")? {
-                    self.fire(w, 868);
+                if self.may(w, s.id, "go back to where it started the turn?")? {
+                    self.fire(w, s.id);
                     self.jump(w, start, false)?;
                 }
             }

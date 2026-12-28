@@ -14,6 +14,7 @@ impl Match {
             self.paused = Some(paused);
         }
         self.board = board;
+        self.learn();
         self
     }
 }

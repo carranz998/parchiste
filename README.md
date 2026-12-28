@@ -168,6 +168,13 @@ can be used ("Once per turn", "Once per key"...). During the match:
 - Markers are tiles on the board with the colour of their team.
 - The "Abilities" button lists what every pawn can do.
 
+What each ability changes is data, in `src/rules/changes.rs`: the rules it
+alters, by how much, how far away and when; its power, if the player starts it;
+and its marker, if it leaves one. The code of the rules never looks for an
+ability by its number: it asks who changes the rule it is applying. A new ability
+needs a line in each text file and one in that table, and code only if it changes
+a rule that no other does.
+
 Where the texts leave room, this is how it plays:
 
 - "Move N with any of your pawns" is used at once. The 20 for a capture and the

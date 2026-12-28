@@ -92,23 +92,21 @@ impl Match {
         self.set_kit((player, pawn), vec![ability]);
         self.draft.queue.remove(0);
         let queue = &mut self.draft.queue;
-        match ability {
+        let changes = |rule| catalog::change(ability, rule).is_some();
+        if changes(Rule::PickAgain) {
             // Its next pick is now.
-            957 => {
-                if let Some(i) = queue.iter().position(|&p| p == player) {
-                    queue.remove(i);
-                    queue.insert(0, player);
-                }
-            }
-            958 => {
+            if let Some(i) = queue.iter().position(|&p| p == player) {
+                queue.remove(i);
                 queue.insert(0, player);
-                self.draft.banning = true;
             }
-            973 if !self.draft.spare.contains(&player) => {
-                queue.push(player);
-                self.draft.spare.push(player);
-            }
-            _ => {}
+        }
+        if changes(Rule::BanAbility) {
+            queue.insert(0, player);
+            self.draft.banning = true;
+        }
+        if changes(Rule::SparePick) && !self.draft.spare.contains(&player) {
+            queue.push(player);
+            self.draft.spare.push(player);
         }
         self.end_draft(die);
     }
@@ -188,54 +186,55 @@ impl Match {
 
     /// What some abilities do before the first turn.
     pub(super) fn set_up(&mut self) -> Res {
-        for w in self.any(976) {
+        for s in self.any(Rule::CopyAlly) {
+            let w = s.who;
             let allies: Vec<Who> = self
                 .of(w.0)
-                .filter(|&p| p != w && !self.own(p, 976))
+                .filter(|&p| p != w && self.own(p, Rule::CopyAlly).is_none())
                 .collect();
-            if let Some(a) = self.pick(w, 976, "copy whose ability?", &allies, false)? {
-                self.fire(w, 976);
+            if let Some(a) = self.pick(w, s.id, "copy whose ability?", &allies, false)? {
+                self.fire(w, s.id);
                 let kit = self.kits[a.0][a.1].clone();
                 self.set_kit(w, kit);
             }
         }
-        for w in self.any(214) {
-            let foes: Vec<Who> = self.all_pawns().filter(|p| p.0 != w.0).collect();
-            if let Some(f) = self.pick(w, 214, "pick its nemesis", &foes, false)? {
-                self.set(w, 214, self.code(f));
+        for s in self.any(Rule::NemesisBonus) {
+            let foes: Vec<Who> = self.all_pawns().filter(|p| p.0 != s.who.0).collect();
+            if let Some(f) = self.pick(s.who, s.id, "pick its nemesis", &foes, false)? {
+                self.set(s.who, s.id, self.code(f));
             }
         }
-        for w in self.any(915) {
-            let allies: Vec<Who> = self.of(w.0).filter(|&p| p != w).collect();
-            if let Some(a) = self.pick(w, 915, "pick its partner", &allies, false)? {
-                self.set(w, 915, self.code(a));
+        for s in self.any(Rule::Partner) {
+            let allies: Vec<Who> = self.of(s.who.0).filter(|&p| p != s.who).collect();
+            if let Some(a) = self.pick(s.who, s.id, "pick its partner", &allies, false)? {
+                self.set(s.who, s.id, self.code(a));
             }
         }
-        for w in self.any(966) {
-            let mut cells = self.quarter(w.0);
+        for s in self.any(Rule::MarkRow) {
+            let mut cells = self.quarter(s.who.0);
             cells.retain(|&c| !self.is_safe(c));
-            if let Some(c) =
-                self.pick_cell(w, 966, "which square is safe for your pawns?", &cells)?
-            {
-                self.fire(w, 966);
-                self.mark(w, 966, c, 0, None);
+            let text = "which square is safe for your pawns?";
+            if let Some(c) = self.pick_cell(s.who, s.id, text, &cells)? {
+                self.fire(s.who, s.id);
+                self.mark(s.who, s.id, c, 0, None);
             }
         }
-        for w in self.any(962) {
-            self.fire(w, 962);
+        for s in self.any(Rule::StartOut) {
+            let w = s.who;
+            self.fire(w, s.id);
             self.enter_at(w, 0);
             let mut others = self.homebodies(w.0);
             others.retain(|&p| p != w);
-            if let Some(p) = self.pick(w, 962, "who starts on the board too?", &others, false)? {
+            if let Some(p) = self.pick(w, s.id, "who starts on the board too?", &others, false)? {
                 self.enter_at(p, 0);
             }
         }
-        for w in self.any(972) {
-            let mut cells = self.quarter(w.0);
+        for s in self.any(Rule::StartOnSafe) {
+            let mut cells = self.quarter(s.who.0);
             cells.retain(|&c| self.is_safe(c) && self.on_cell(c).len() < SQUARE_CAPACITY);
-            if let Some(c) = self.pick_cell(w, 972, "where does it start?", &cells)? {
-                self.fire(w, 972);
-                self.enter_at(w, self.progress_after_exit(w, c));
+            if let Some(c) = self.pick_cell(s.who, s.id, "where does it start?", &cells)? {
+                self.fire(s.who, s.id);
+                self.enter_at(s.who, self.progress_after_exit(s.who, c));
             }
         }
         self.news_player = self.turn;

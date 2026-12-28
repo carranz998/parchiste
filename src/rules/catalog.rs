@@ -4,8 +4,12 @@
 //! its group, its name, its effect and its limits. How often an ability works
 //! is read from its limits, so that the text and the game never disagree. The
 //! line of a deleted ability is left empty, so that the others keep their number.
+//! What each one changes in the match is in [`super::changes`].
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
+
+use super::changes::{Change, Parts, Power, Rule, ABILITIES};
 
 /// The highest number of an ability. Some below it were deleted: see [`numbers`].
 pub const COUNT: usize = 1004;
@@ -39,9 +43,6 @@ pub const GROUPS: [&str; 25] = [
     "Setup, the Draft and Abilities",
 ];
 
-/// The ability used before a roll: with it, the dice waits for the player.
-pub const BEFORE_ROLL: u16 = 595;
-
 /// When an ability that was used works again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Limit {
@@ -68,6 +69,8 @@ pub struct Ability {
     pub limit: Option<Limit>,
     /// What it can be searched by, from [`super::tags::DIMENSIONS`].
     pub tags: Vec<&'static str>,
+    /// What it does.
+    pub parts: Parts,
 }
 
 fn limit_of(nerf: &str) -> Option<Limit> {
@@ -92,6 +95,7 @@ fn limit_of(nerf: &str) -> Option<Limit> {
 pub fn all() -> &'static [Ability] {
     static ALL: OnceLock<Vec<Ability>> = OnceLock::new();
     ALL.get_or_init(|| {
+        let parts: HashMap<_, _> = ABILITIES.iter().copied().collect();
         let parse = |(line, tags): (&'static str, &'static str)| {
             let mut fields = line.split('|');
             let mut next = || fields.next().unwrap_or_default();
@@ -103,6 +107,7 @@ pub fn all() -> &'static [Ability] {
                 nerf,
                 limit: limit_of(nerf),
                 tags: tags.split(' ').collect(),
+                parts: parts.get(name).copied().unwrap_or_default(),
             }
         };
         let tags = include_str!("tags.txt").lines();
@@ -127,7 +132,37 @@ pub fn exists(number: u16) -> bool {
     (1..=COUNT).contains(&usize::from(number)) && !get(number).name.is_empty()
 }
 
+/// How an ability changes a rule, if it does. Number 0 is no ability.
+pub(super) fn change(number: u16, rule: Rule) -> Option<&'static Change> {
+    let place = usize::from(number).checked_sub(1)?;
+    all()[place].parts.changes.iter().find(|c| c.rule == rule)
+}
+
+/// What a player can start with an ability. Number 0 is no ability.
+pub(super) fn power(number: u16) -> Option<Power> {
+    let place = usize::from(number).checked_sub(1)?;
+    all()[place].parts.power
+}
+
 /// An ability by its number, from 1 to [`COUNT`].
 pub fn get(number: u16) -> &'static Ability {
     &all()[usize::from(number) - 1]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every ability does something, and nothing is written for one that does
+    /// not exist.
+    #[test]
+    fn every_ability_has_its_parts() {
+        let names: Vec<&str> = numbers().map(|n| get(n).name).collect();
+        let parts: Vec<&str> = ABILITIES.iter().map(|a| a.0).collect();
+        assert_eq!(names, parts);
+        for (name, parts) in ABILITIES {
+            let does = !parts.changes.is_empty() || parts.power.is_some();
+            assert!(does, "{name} does nothing");
+        }
+    }
 }
