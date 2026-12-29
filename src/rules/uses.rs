@@ -564,6 +564,7 @@ impl Match {
         let n = self.die()?;
         self.memory.rolls += 1;
         self.roll = Some(n);
+        self.roller = Some(self.turn);
         if n == AGAIN_ROLL {
             self.sixth();
         }
@@ -602,6 +603,7 @@ impl Match {
             self.encore = false;
         }
         self.roll = Some(value);
+        self.roller = Some(self.turn);
         self.stage = Stage::Spend {
             value,
             bonus: false,

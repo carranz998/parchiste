@@ -209,10 +209,15 @@ pub struct GameView {
     pub draft: Option<DraftView>,
     /// The colour of the player who has to do something: the one whose turn it
     /// is, one who is asked something, or the winner once the game is over, as
-    /// #rrggbb.
+    /// #rrggbb. When a turn starts and the dice is about to roll by itself, it
+    /// is still that of the last player, so that it changes with the roll.
     pub turn_color: String,
-    /// The last roll, whoever rolled it, or `None` before the first.
+    /// The last roll, or `None` before the first and while a player has
+    /// something to do before their own.
     pub roll: Option<u32>,
+    /// The same two while the pawns in `moves` are on their way: who moved them.
+    pub moving_color: String,
+    pub moving_roll: Option<u32>,
     /// true when the apps have to call [`Game::go_on`], `delay_ms` after showing
     /// this view and the moves in it: to roll, or for an automatic player to do
     /// something. false while a player has to choose, once the game is over, and
@@ -534,6 +539,15 @@ impl Game {
             });
         }
         let can_ever_spawn = self.dice_sides >= SPAWN_ROLL;
+        let goes_on = can_ever_spawn
+            && state.asking().is_none()
+            && match state.stage {
+                Stage::Draft | Stage::Over => false,
+                _ if !by_hand => true,
+                stage => stage == Stage::Roll && !state.may_wait(),
+            };
+        let (shown, roll) = state.shown_resting(goes_on);
+        let (mover, moving_roll) = state.shown_moving();
         GameView {
             pawns,
             moves,
@@ -546,15 +560,11 @@ impl Game {
             tokens: tokens_of(state),
             squares: squares_of(state),
             draft: draft_of(state),
-            turn_color: Board::player_color(to_act).into(),
-            roll: state.roll,
-            goes_on: can_ever_spawn
-                && state.asking().is_none()
-                && match state.stage {
-                    Stage::Draft | Stage::Over => false,
-                    _ if !by_hand => true,
-                    stage => stage == Stage::Roll && !state.may_wait(),
-                },
+            turn_color: Board::player_color(shown).into(),
+            roll,
+            moving_color: Board::player_color(mover).into(),
+            moving_roll,
+            goes_on,
             delay_ms: if state.dueled {
                 DUEL_DELAY_MS
             } else {
@@ -1153,8 +1163,8 @@ mod tests {
         let g = Game::new(BoardConfig::default(), 6).unwrap();
         for player in 0..12 {
             assert_eq!(turn(&g), player % 6);
-            assert_eq!(g.view().turn_color, Board::player_color(player % 6));
-            g.play(5);
+            let v = g.play(5);
+            assert_eq!(v.turn_color, Board::player_color(player % 6));
         }
         let v = g.view();
         assert_eq!((v.pawns.len(), cells(&v).len()), (24, 12));
@@ -1811,6 +1821,40 @@ mod tests {
         assert_eq!(g.click_pawn(0), v);
         assert_eq!(g.act(action_id(Action::Move(0))), v);
         assert_eq!(turn(&g), 0);
-        assert_eq!(g.go_on().turn_color, Board::player_color(1));
+        g.go_on();
+        assert_eq!(turn(&g), 1);
+    }
+
+    #[test]
+    fn the_color_changes_with_the_roll() {
+        let g = game();
+        let shown = |v: &GameView| (v.turn_color.clone(), v.roll);
+        let moving = |v: &GameView| (v.moving_color.clone(), v.moving_roll);
+        let of = |player, roll| (Board::player_color(player).to_string(), roll);
+        assert_eq!(shown(&g.view()), of(0, None));
+        // Nothing to do with it: the turn passes, but the dice does not roll yet.
+        let v = g.play(3);
+        assert_eq!((turn(&g), v.goes_on), (1, true));
+        assert_eq!((shown(&v), moving(&v)), (of(0, Some(3)), of(0, Some(3))));
+        // The same number again.
+        assert_eq!(shown(&g.play(3)), of(1, Some(3)));
+        // A pawn that comes out moves with the color of who rolled.
+        let v = g.play(5);
+        assert_eq!((turn(&g), v.moves.len()), (1, 1));
+        assert_eq!((shown(&v), moving(&v)), (of(0, Some(5)), of(0, Some(5))));
+        assert_eq!(shown(&reopened(&g).view()), of(0, Some(5)));
+    }
+
+    #[test]
+    fn a_player_with_something_to_do_before_the_roll_has_no_roll_yet() {
+        let g = game();
+        g.play(3);
+        let mut state = g.state.lock().unwrap();
+        // The dice waits for the second player.
+        assert_eq!(state.shown_resting(false), (1, None));
+        // The turn has just passed, so what moves is still of the first.
+        assert_eq!(state.shown_moving(), (0, Some(3)));
+        state.roll(4, &mut || 1);
+        assert_eq!(state.shown_moving(), (1, Some(4)));
     }
 }

@@ -18,6 +18,7 @@ impl Match {
         }
         value = self.foes_meddle(value)?;
         self.roll = Some(value);
+        self.roller = Some(team);
         if value == AGAIN_ROLL && !self.quiet {
             self.sixth();
         }

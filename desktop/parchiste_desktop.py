@@ -686,9 +686,11 @@ class DiceBar(Gtk.Box):
         self._show_actions(view.actions)
 
     def show_moving(self, view):
-        """While a pawn moves: the new roll, but still the player who rolled
-        it, and nothing to press."""
-        self._show_roll(view.roll)
+        """While a pawn moves: who moved it, with their roll, and nothing to
+        press."""
+        self.turn_color = rgba(view.moving_color)
+        self.turn.queue_draw()
+        self._show_roll(view.moving_roll)
         self._show_actions([])
 
     def _show_abilities(self):

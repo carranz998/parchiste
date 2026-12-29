@@ -42,12 +42,14 @@ GTK and librsvg. Scroll to zoom, drag to move, double-click to zoom in on a
 spot or back out to the whole board, Escape or the back arrow to return to the
 start screen.
 
-Under the board, both apps show the dice: a random number from 1 to N. It rolls by
+Both apps show the dice, Android at the top of the screen and the desktop app under
+the board: a random number from 1 to N. It rolls by
 itself, a second after each turn starts, so there is nothing to press. N is the "Dice sides" field of the start screen, 6 by default;
 with fewer than 5 no pawn could ever come out, so the dice is not rolled.
 
 The players take turns on the same device, in the order of their rows; a
-coloured dot next to the dice shows whose turn it is. Each player's home is the
+coloured dot next to the dice shows whose turn it is, and changes together with the
+roll. Each player's home is the
 wide cell at the left end of their row, where their pawns wait. A pawn has its
 player's colour and a number no other pawn of that colour has. A white badge on
 a pawn shows its points, and a gold one the key.

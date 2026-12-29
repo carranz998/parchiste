@@ -126,7 +126,16 @@ fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
                     }
                 }
 
+                // While a pawn moves: who moved it, with their roll, and nothing
+                // to press.
+                val shown = moving?.before?.copy(
+                    turnColor = view.movingColor,
+                    roll = view.movingRoll,
+                    actions = emptyList(),
+                ) ?: view
+
                 Column {
+                    DiceResult(shown)
                     ZoomableBoard(
                         image = s.image,
                         pawns = view.pawns,
@@ -139,9 +148,7 @@ fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                     DiceBar(
-                        // While a pawn moves: the new roll, but still the
-                        // player who rolled it, and nothing to press.
-                        view = moving?.before?.copy(roll = view.roll, actions = emptyList()) ?: view,
+                        view = shown,
                         onAction = { action -> act { s.game.act(action) } },
                         onAbilities = { showAbilities = true },
                         saveButton = { SaveButton(s.game) },

@@ -263,6 +263,9 @@ struct TurnMemory {
     start: Vec<Option<usize>>,
     /// What was done at the end of the turn is done.
     ended: bool,
+    /// Its team has done something, even before rolling.
+    #[serde(default)]
+    acted: bool,
     /// Things an automatic player has done.
     choices: u32,
 }
@@ -296,6 +299,9 @@ pub struct Match {
     pub turn: usize,
     /// The last roll, whoever rolled it.
     pub roll: Option<u32>,
+    /// Who rolled it.
+    #[serde(default)]
+    roller: Option<usize>,
     pub stage: Stage,
     /// The pawn clicked last, of the player whose turn it is.
     pub selected: Option<usize>,
@@ -393,6 +399,7 @@ impl Match {
             board: Arc::new(board),
             turn: 0,
             roll: None,
+            roller: None,
             stage: Stage::Roll,
             selected: None,
             confirming: false,
@@ -469,6 +476,7 @@ impl Match {
                 _ => self.options().contains(&action) || self.extras().contains(&action),
             };
         if possible {
+            self.memory.acted = true;
             self.go(Todo::Act(action), die);
         }
     }
@@ -838,6 +846,32 @@ impl Match {
     }
 
     // What to tell the players.
+
+    /// The player and the roll to show while the pawns of the last action move:
+    /// who did it, with their roll if they have made one. A turn that has just
+    /// started does not show yet.
+    pub fn shown_moving(&self) -> (usize, Option<u32>) {
+        if self.stage != Stage::Roll || self.roller == Some(self.turn) {
+            return (self.turn, self.roll);
+        }
+        match self.roller {
+            Some(roller) if !self.memory.acted => (roller, self.roll),
+            _ => (self.turn, None),
+        }
+    }
+
+    /// The player and the roll to show after that. Both change at once: with
+    /// `rolls_next`, when the dice is about to roll by itself, the last roll
+    /// stays with who made it until then. Otherwise somebody has to do something
+    /// first, so it is that player, with no roll if it is not theirs.
+    pub fn shown_resting(&self, rolls_next: bool) -> (usize, Option<u32>) {
+        if rolls_next {
+            return self.shown_moving();
+        }
+        let to_act = self.to_act();
+        let old = self.stage == Stage::Roll && self.roller != Some(to_act);
+        (to_act, self.roll.filter(|_| !old))
+    }
 
     /// What the player has to do, as short as possible, or who won. Empty when
     /// there is nothing to do or an automatic player does it.
