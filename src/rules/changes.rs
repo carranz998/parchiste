@@ -81,7 +81,7 @@ pub enum Rule {
     SixAs,
     /// A 6 used as that gives no other roll.
     SixAsEndsRolls,
-    /// Any roll can move it `n`.
+    /// Any roll can move it `n`, or more on a long track.
     RollAs,
     /// It can capture a lone foe it goes past.
     CapturePast,
@@ -167,7 +167,7 @@ pub enum Rule {
     CapturePushes,
     /// Its points double when it captures.
     CaptureDoubles,
-    /// It builds the key when it captures with at least `n` points.
+    /// It builds the key when it captures with at least `n` % of its points.
     ForgeOnCapture,
     /// It can have the ability of who it captures.
     TakeAbility,
@@ -264,7 +264,7 @@ pub enum Rule {
     BankTimes,
     /// A 6 banked on it is worth `n`.
     BankSix,
-    /// It holds at most `n` points.
+    /// It holds at most `n` % of the points of a key.
     PointsCap,
     /// It loses all it has if the roll after a bank is a 1.
     LoseOnOne,
@@ -280,7 +280,7 @@ pub enum Rule {
     BankAgain,
     /// Its team can bank up to `n` on other pawns while it has the key.
     BankBesideKey,
-    /// It can build a second key, and hold up to `n` points for it.
+    /// It can build a second key, for `n` % of one.
     TwinKey,
     /// Foes within `reach` cannot bank.
     BanBankNear,
@@ -298,9 +298,9 @@ pub enum Rule {
     PenPal,
 
     // The key.
-    /// The first key of its team costs `n`.
+    /// The first key of its team costs `n` % of one.
     FirstKeyCost,
-    /// The next key costs `n` once one is destroyed.
+    /// The next key costs `n` % of one, once one is destroyed.
     KeyCostAfterLoss,
     /// It may move the points it has over the key's cost.
     MoveOverflow,
@@ -313,9 +313,9 @@ pub enum Rule {
     ShieldOnHandOver,
     /// Its team rolls again when it gives the key.
     RollOnHandOver,
-    /// It builds the key with `n` points.
+    /// It builds the key with `n` % of its points.
     KeyCost,
-    /// Its team builds the key with `n` points.
+    /// Its team builds the key with `n` % of its points.
     TeamKeyCost,
     /// Its key cannot be passed nor given.
     KeepKey,
@@ -561,8 +561,6 @@ pub enum Side {
     Foes(usize),
     Allies(usize),
     Both(usize),
-    /// Its team, wherever they are.
-    Team,
 }
 
 /// What a target has to be.
@@ -584,10 +582,8 @@ pub enum Fit {
     OffStart,
 
     HasAbility,
-    /// It has an ability that is not for once per game.
+    /// It has an ability that can be borrowed.
     HasLendable,
-    /// It has used up an ability for once per game.
-    Spent,
 }
 
 /// Who uses the second part of a roll.
@@ -667,7 +663,7 @@ pub enum Deed {
     Bench,
     /// The next 6 of a team is something else: see [`Rule::Hex`].
     Hex,
-    /// The next key of a team costs more.
+    /// The next key of a team costs this percentage of a key more.
     RaiseCost(u32),
     /// No other team can bank.
     BanBanks,
@@ -675,12 +671,12 @@ pub enum Deed {
     // To points and the key.
     /// Up to this many points come from a foe.
     TakePoints(u32),
-    /// The target gets this many points.
-    GivePoints(u32),
-    /// The next key costs this.
+    /// The target gets points: see [`Match::gift`].
+    GivePoints,
+    /// The next key costs this percentage of one.
     LowerCost(u32),
     ChoosePenPal,
-    /// It destroys the key, for this many points.
+    /// It destroys the key, for this percentage of its points.
     DestroyKey(u32),
     /// The key comes to it.
     CallKey,
@@ -707,16 +703,12 @@ pub enum Deed {
 
     // To abilities.
     /// It has the target's until the end of the turn.
-    Borrow {
-        once_per_game: bool,
-    },
+    Borrow,
     /// Two pawns of its team swap theirs.
     SwapTeamKits,
     Disarm,
     /// It swaps its ability for one that nobody has.
     Shift,
-    /// The target can use its abilities for once per game again.
-    Recharge,
 }
 
 /// What a player can start with an ability.
@@ -814,7 +806,7 @@ pub enum Marker {
     Roll,
     /// Its team cannot be captured.
     Shield,
-    /// Its team builds the key there with this many points.
+    /// Its team builds the key there with this percentage of its points.
     KeyCost(u32),
     /// No pass goes past it.
     Fog,
@@ -863,7 +855,7 @@ const fn power(power: Power) -> Parts {
 }
 
 use Cost::{BeforeRoll, Bonus, ChangesRoll, Free, Roll};
-use Side::{Allies, Both, Foes, Team};
+use Side::{Allies, Both, Foes};
 use When::*;
 
 /// What every ability does, by its name in `abilities.txt`.
@@ -1009,7 +1001,7 @@ pub(super) static ABILITIES: &[(&str, Parts)] = &[
     ("Armor Plating", changes(&[on(Rule::PayCaptor).n(6).when(&[NotCarrier])])),
     ("Capital Gains", changes(&[on(Rule::CaptureDoubles)])),
     ("Salvager", changes(&[on(Rule::SalvagePoints).n(5).reach(3)])),
-    ("Double Banker", changes(&[on(Rule::BankTimes).n(2), on(Rule::PointsCap).n(10)])),
+    ("Double Banker", changes(&[on(Rule::BankTimes).n(2), on(Rule::PointsCap).n(65)])),
     ("Deposit Guard", changes(&[on(Rule::ShieldAfterBank).when(&[NotCarrier])])),
     ("Fallback", power(can(Roll, Deed::BackAndBank))),
     ("Mutual Fund", changes(&[on(Rule::BankElsewhere).n(1)])),
@@ -1019,16 +1011,16 @@ pub(super) static ABILITIES: &[(&str, Parts)] = &[
     // The Cap and Forging the Key
     ("Overflow Sprint", changes(&[on(Rule::MoveOverflow)])),
     ("Forge Anywhere", changes(&[on(Rule::GiveOnKey).reach(3)])),
-    ("Personal Key", changes(&[on(Rule::KeyCost).n(12), on(Rule::KeepKey)])),
+    ("Personal Key", changes(&[on(Rule::KeyCost).n(80), on(Rule::KeepKey)])),
     ("Forge Leap", changes(&[on(Rule::SafeOnKey).reach(6)])),
     ("Hot Start", changes(&[on(Rule::RollOnKey)])),
-    ("Trophy Key", changes(&[on(Rule::ForgeOnCapture).n(10).when(&[TeamKeyless])])),
-    ("Sabotage", power(can(Free, Deed::RaiseCost(3)))),
-    ("Final Key", changes(&[on(Rule::TeamKeyCost).n(8).when(&[OneLeft])])),
+    ("Trophy Key", changes(&[on(Rule::ForgeOnCapture).n(65).when(&[TeamKeyless])])),
+    ("Sabotage", power(can(Free, Deed::RaiseCost(20)))),
+    ("Final Key", changes(&[on(Rule::TeamKeyCost).n(55).when(&[OneLeft])])),
 
     // One Key per Team
-    ("Discard", power(can(Free, Deed::DestroyKey(8)).when(&[Carrier, TurnStart]))),
-    ("Twin Key", changes(&[on(Rule::TwinKey).n(20)])),
+    ("Discard", power(can(Free, Deed::DestroyKey(55)).when(&[Carrier, TurnStart]))),
+    ("Twin Key", changes(&[on(Rule::TwinKey).n(125)])),
     ("Bursar", changes(&[on(Rule::BankBesideKey).n(5)])),
 
     // Donating and Handing Over
@@ -1040,7 +1032,7 @@ pub(super) static ABILITIES: &[(&str, Parts)] = &[
     ("Dead Drop", power(can(Free, Deed::DropKey).when(&[Carrier])).marker(Marker::Key)),
     ("Baton", changes(&[on(Rule::RollOnHandOver)])),
     ("Homing Key", power(can(Free, Deed::CallKey).when(&[AllyCarrier]))),
-    ("Care Package", power(can(Free, Deed::GivePoints(5)).when(&[TeamKeyless]).on(Allies(ANY), &[]))),
+    ("Care Package", power(can(Free, Deed::GivePoints).when(&[TeamKeyless]).on(Allies(ANY), &[]))),
 
     // The Exposed Carrier
     ("Heavy Key", changes(&[on(Rule::StrideCap).n(4).when(&[Carrier]), on(Rule::SafeWithKey)])),
@@ -1059,7 +1051,7 @@ pub(super) static ABILITIES: &[(&str, Parts)] = &[
     ("Salvage", changes(&[on(Rule::PointsOnLostKey).n(5)])),
     ("Last Breath", changes(&[on(Rule::SaveKeyOnCapture).reach(2)])),
     ("Boomerang", changes(&[on(Rule::ReturnLostKey)])),
-    ("Second Forge", changes(&[on(Rule::KeyCostAfterLoss).n(12)])),
+    ("Second Forge", changes(&[on(Rule::KeyCostAfterLoss).n(80)])),
     ("Self-Destruct", changes(&[on(Rule::BreakKey)])),
     ("Backup Key", changes(&[on(Rule::BackupKey)])),
 
@@ -1119,7 +1111,7 @@ pub(super) static ABILITIES: &[(&str, Parts)] = &[
     ("Contract", power(can(Free, Deed::SendHome).price(5)
         .on(Foes(ANY), &[Fit::Lone, Fit::Ahead(1), Fit::Unshielded]))),
     ("Second Opinion", changes(&[on(Rule::RerollFoe).n(3)])),
-    ("Down Payment", power(can(Free, Deed::LowerCost(10)).price(4))),
+    ("Down Payment", power(can(Free, Deed::LowerCost(65)))),
     ("Spoilsport", changes(&[on(Rule::CancelSix).n(3)])),
     ("Shakedown", power(can(Roll, Deed::TakePoints(3)).on(Foes(6), &[Fit::HasPoints]))),
     ("Greed Trap", changes(&[on(Rule::LoadedTrap)])),
@@ -1154,7 +1146,7 @@ pub(super) static ABILITIES: &[(&str, Parts)] = &[
     ("Wormhole", power(can(Roll, Deed::MarkEmpty(2))).marker(Marker::Wormhole)),
     ("Mile Marker", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Mile(1))),
     ("Bonfire", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Fire)),
-    ("Altar", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::KeyCost(12))),
+    ("Altar", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::KeyCost(80))),
     ("Fountain", power(can(Roll, Deed::MarkEmpty(1)).unlimited()).marker(Marker::Roll)),
     ("Fog Bank", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Fog)),
     ("Tent", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Shield)),
@@ -1165,12 +1157,11 @@ pub(super) static ABILITIES: &[(&str, Parts)] = &[
     ("Double Pick", changes(&[on(Rule::PickAgain)])),
     ("Veto", changes(&[on(Rule::BanAbility)])),
     ("Garrison", changes(&[on(Rule::StartOut)])),
-    ("Starter Key", changes(&[on(Rule::FirstKeyCost).n(10)])),
+    ("Starter Key", changes(&[on(Rule::FirstKeyCost).n(65)])),
     ("Spare Pick", changes(&[on(Rule::SparePick)])),
-    ("Mimic", power(can(Free, Deed::Borrow { once_per_game: false }).on(Both(6), &[Fit::HasLendable]))),
+    ("Mimic", power(can(Free, Deed::Borrow).on(Both(6), &[Fit::HasLendable]))),
     ("Apprentice", changes(&[on(Rule::CopyAlly)])),
     ("Shapeshifter", power(can(Free, Deed::Shift).place(Place::Anywhere).when(&[NotBetweenRolls]))),
-    ("Recharge", power(can(Free, Deed::Recharge).place(Place::Anywhere).on(Team, &[Fit::Spent]))),
     ("Absorb", changes(&[on(Rule::TakeAbility)])),
     ("Immune", changes(&[on(Rule::Immune)])),
     ("Juggler", power(can(Free, Deed::SwapTeamKits).place(Place::Anywhere).when(&[NotBetweenRolls]))),

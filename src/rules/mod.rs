@@ -2,7 +2,7 @@
 //! what a roll can be spent on and what comes of it.
 //!
 //! A pawn enters its hallway only while it carries its team's key, and each key
-//! opens it once. A team builds a key by banking [`KEY_POINTS`] points of dice
+//! opens it once. A team builds a key by banking [`Match::key_points`] points of dice
 //! on a pawn that has done a full lap. So a roll buys one action: a move, a bank
 //! or a pass of the key.
 //!
@@ -27,6 +27,7 @@ mod landing;
 mod moves;
 mod pass;
 mod points;
+mod prices;
 mod query;
 mod save;
 mod setup;
@@ -55,8 +56,6 @@ const AGAIN_ROLL: u32 = 6;
 const FULL_WORTH: u32 = 7;
 /// This many [`AGAIN_ROLL`]s in one turn send the last pawn used home.
 const AGAIN_LIMIT: u32 = 3;
-/// N: the points that make a key.
-pub const KEY_POINTS: u32 = 15;
 /// Squares to move after capturing a pawn.
 const CAPTURE_BONUS: u32 = 20;
 /// Squares to move after getting a pawn to the goal.
@@ -76,7 +75,8 @@ pub type Who = (usize, usize);
 pub struct Pawn {
     /// Steps from its start square (see [`Board::advance`]); `None` at home.
     pub progress: Option<usize>,
-    /// Points banked on it. Only some abilities let it hold [`KEY_POINTS`].
+    /// Points banked on it. Only some abilities let it hold as many as
+    /// the key costs.
     pub points: u32,
     /// true for the carrier. A team has at most one, but for one ability.
     pub has_key: bool,
@@ -251,6 +251,8 @@ struct Effect {
 struct TurnMemory {
     /// Its team plays again after this turn.
     again: bool,
+    /// This is a turn an ability gave.
+    gifted: bool,
     /// Turn rolls so far.
     rolls: u32,
     /// Pawns a roll was used on.
@@ -611,7 +613,7 @@ impl Match {
             Todo::Start => {
                 self.start_news();
                 self.set_up()?;
-                self.begin()?;
+                self.begin(false)?;
             }
             Todo::Roll(value) => {
                 self.start_news();
@@ -721,8 +723,8 @@ impl Match {
         };
         if done {
             // The same roll again, for another kind of action.
-            for (w, id) in self.ours(self.turn, Rule::UseRollTwice).map(Source::by) {
-                if self.var(w, id) == 1 && !bonus {
+            for (w, id) in self.armed(Rule::UseRollTwice).iter().map(|s| s.by()) {
+                if w.0 == self.turn && !bonus {
                     self.set(w, id, 0);
                     let what = match action {
                         Action::Bank(_) => Only::NoBank,

@@ -231,7 +231,11 @@ impl Match {
             return Ok(());
         };
         let was = self.pawn(foe);
-        let worth = if was.has_key { KEY_POINTS } else { was.points };
+        let worth = if was.has_key {
+            self.key_points()
+        } else {
+            was.points
+        };
         self.memory.captors.insert(who.1);
         let lost = if was.has_key {
             " and destroyed its key"
@@ -292,11 +296,11 @@ impl Match {
             let points = self.points(who);
             if points > 0 {
                 self.fire(who, s.id);
-                self.pawn_mut(who).points = (2 * points).min(KEY_POINTS - 1).max(points);
+                self.pawn_mut(who).points = (2 * points).min(self.key_points() - 1).max(points);
             }
         }
         if let Some(s) = self.has(who, Rule::ForgeOnCapture) {
-            if self.points(who) >= s.count() && !self.waits_for_lap(who) {
+            if self.points(who) >= self.key_share(s.count()) && !self.waits_for_lap(who) {
                 self.fire(who, s.id);
                 self.gain(who, self.key_cost(who))?;
             }
@@ -565,8 +569,6 @@ impl Match {
         self.put(who, None, &[]);
         self.effects
             .retain(|e| e.who != who || e.kind == Kind::Mute);
-        self.spent
-            .retain(|&(w, _), limit| w != who || *limit != Limit::Home);
         // A pen pal has to be marked again.
         let code = self.code(who);
         self.vars

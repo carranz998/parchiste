@@ -30,7 +30,7 @@ pub use config::BoardConfig;
 pub use dice::{default_dice_sides, roll_dice};
 pub use ffi::{default_board_config, player_colors, render_board_svg, BoardSvg, ParchisteError};
 pub use game::{
-    all_abilities, all_tags, search_abilities, AbilityInfo, ActionView, DraftPawn, DraftView, Game,
-    GameView, PathPoint, PawnMove, PawnView, SquareView, TagGroup, TargetView, TokenView,
+    all_tags, search_abilities, AbilityInfo, ActionView, DraftPawn, DraftView, Game, GameView,
+    PathPoint, PawnMove, PawnView, SquareView, TagGroup, TargetView, TokenView,
 };
 pub use rules::tags::{TagFilter, TagMatch};

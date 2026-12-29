@@ -154,7 +154,13 @@ impl Match {
 
     /// Asks whether to use an ability.
     pub(super) fn may(&mut self, who: Who, id: u16, text: &str) -> Res<bool> {
-        let labels = ["Yes".to_string(), "No".to_string()];
+        let labels = [
+            match self.price(id) {
+                0 => "Yes".to_string(),
+                n => format!("Yes, for {n} points"),
+            },
+            "No".to_string(),
+        ];
         Ok(self.pick_label(who, id, text, &labels)? == 0)
     }
 

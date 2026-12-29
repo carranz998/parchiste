@@ -449,8 +449,11 @@ impl Match {
                 add(self.route(who, s.n, way.clone()), s.by());
             }
         }
-        if let Some(s) = has(Rule::RollAs).filter(|s| value != s.count()) {
-            add(self.route(who, s.n, quiet), s.by());
+        if let Some(s) = has(Rule::RollAs) {
+            let far = self.long(s.n);
+            if i64::from(value) != far {
+                add(self.route(who, far, quiet), s.by());
+            }
         }
         // Capturing foes it goes past.
         let mut past = Vec::new();
@@ -591,7 +594,7 @@ impl Match {
             for t in self.tokens.clone() {
                 if let (Some(Marker::Mile(n)), true) = (t.marker(), t.cell == c && t.by.0 == who.0)
                 {
-                    self.fire(t.by, t.ability);
+                    self.tell(t.by, t.ability);
                     self.gain(who, n)?;
                 }
             }

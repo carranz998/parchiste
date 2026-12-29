@@ -227,7 +227,7 @@ pub struct GameView {
 /// The format of [`Game::save`], and the rules it is about. A match saved with
 /// another number cannot be resumed: add one when a field of the state changes
 /// what it means, or an ability changes its number or is deleted.
-const SAVE_VERSION: u32 = 5;
+const SAVE_VERSION: u32 = 6;
 
 /// Only the version of a saved match, to check it before reading the rest.
 #[derive(Deserialize)]
@@ -315,6 +315,24 @@ impl Game {
             state: &*state,
         };
         Some(serde_json::to_string(&saved).expect("a match can always be written"))
+    }
+
+    /// Every ability there is, in order, with what it costs on this board. It is
+    /// always the same for a game.
+    pub fn abilities(&self) -> Vec<AbilityInfo> {
+        let state = self.state.lock().unwrap();
+        let info = |number: u16| {
+            let ability = catalog::get(number);
+            AbilityInfo {
+                number: number.into(),
+                name: ability.name.into(),
+                group: catalog::GROUPS[ability.group - 1].into(),
+                effect: state.effect_text(number),
+                nerf: state.nerf_text(number),
+                tags: ability.tags.iter().map(|&t| t.into()).collect(),
+            }
+        };
+        catalog::numbers().map(info).collect()
     }
 
     /// The parameters of its board, to draw it.
@@ -656,23 +674,6 @@ fn draft_of(state: &Match) -> Option<DraftView> {
     })
 }
 
-/// Every ability there is, in order.
-#[uniffi::export]
-pub fn all_abilities() -> Vec<AbilityInfo> {
-    let info = |number: u16| {
-        let ability = catalog::get(number);
-        AbilityInfo {
-            number: number.into(),
-            name: ability.name.into(),
-            group: catalog::GROUPS[ability.group - 1].into(),
-            effect: ability.effect.into(),
-            nerf: ability.nerf.into(),
-            tags: ability.tags.iter().map(|&t| t.into()).collect(),
-        }
-    };
-    catalog::numbers().map(info).collect()
-}
-
 /// Every tag an ability can have, by what it is about.
 #[uniffi::export]
 pub fn all_tags() -> Vec<TagGroup> {
@@ -778,7 +779,11 @@ fn label_of(state: &Match, action: Action) -> String {
         }
         Action::Use { pawn, ability: 0 } => format!("Bring out {}", name(pawn)),
         Action::Use { pawn, ability } => {
-            format!("{} ({})", catalog::get(ability).name, name(pawn))
+            let ability_name = catalog::get(ability).name;
+            match state.cost_to_use(ability) {
+                0 => format!("{ability_name} ({})", name(pawn)),
+                n => format!("{ability_name} ({}, {n} points)", name(pawn)),
+            }
         }
         Action::Continue if state.stage == Stage::End => "End turn".into(),
         Action::Continue => "Go on".into(),
@@ -1425,9 +1430,9 @@ mod tests {
 
     #[test]
     fn there_are_as_many_abilities_as_in_the_rules() {
-        let all = all_abilities();
+        let all = game().abilities();
         // The others were deleted.
-        assert_eq!(all.len(), 250);
+        assert_eq!(all.len(), 249);
         assert_eq!((all[0].number, &all[0].name[..]), (3, "Side Door"));
         assert!(all
             .iter()
@@ -1491,7 +1496,10 @@ mod tests {
         let view = game.click_pawn(foe);
         // The third pawn starts on the board too.
         assert!(view.pawns[2].selectable);
-        let view = game.click_pawn(view.pawns[2].id);
+        game.click_pawn(view.pawns[2].id);
+        // Enough to pay for it.
+        game.state.lock().unwrap().pawns[0][2].points = 14;
+        let view = game.view();
         let named = |a: &&ActionView| a.label.starts_with("Trapper");
         let view = game.act(view.actions.iter().find(named).unwrap().id);
         assert!(view.squares.len() > 3);
