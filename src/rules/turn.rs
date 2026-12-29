@@ -83,7 +83,7 @@ impl Match {
     /// Foes that change a roll.
     fn foes_meddle(&mut self, mut value: u32) -> Res<u32> {
         let team = self.turn;
-        for s in self.any(Rule::Hex) {
+        for s in self.armed(Rule::Hex) {
             // The team it chose.
             if value == AGAIN_ROLL && self.var(s.who, s.id) == team as i64 + 1 {
                 self.set(s.who, s.id, 0);
@@ -367,7 +367,8 @@ impl Match {
         let turn = self.turns[old];
         self.expire(|e| e == End::Now || matches!(e, End::Turn(p, n) if p == old && n <= turn));
         self.return_loans();
-        if !self.memory.again {
+        let again = self.memory.again;
+        if !again {
             self.turn = (old + 1) % self.pawns.len();
         }
         while self.skips(self.turn) {
@@ -380,7 +381,7 @@ impl Match {
             self.expire(|e| matches!(e, End::Turn(p, n) if p == team && n <= turn));
             self.turn = (team + 1) % self.pawns.len();
         }
-        self.begin()
+        self.begin(again && self.turn == old)
     }
 
     fn expire(&mut self, over: impl Fn(End) -> bool) {
@@ -403,8 +404,8 @@ impl Match {
             .retain(|&(w, _), limit| w.0 != team || *limit != Limit::Turn);
     }
 
-    /// Starts the turn of a player.
-    pub(super) fn begin(&mut self) -> Res {
+    /// Starts the turn of a player, `gifted` if an ability gave it.
+    pub(super) fn begin(&mut self, gifted: bool) -> Res {
         let team = self.turn;
         self.stage = Stage::Roll;
         self.selected = None;
@@ -417,7 +418,10 @@ impl Match {
         self.bind = None;
         self.rests.clear();
         self.barred.clear();
-        self.memory = TurnMemory::default();
+        self.memory = TurnMemory {
+            gifted,
+            ..TurnMemory::default()
+        };
         self.turns[team] += 1;
         self.renew(team);
         self.memory.start = self.pawns[team].iter().map(|p| p.progress).collect();

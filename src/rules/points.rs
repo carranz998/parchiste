@@ -6,15 +6,18 @@ impl Match {
     /// The points that make a pawn the carrier.
     pub fn key_cost(&self, who: Who) -> u32 {
         let team = who.0;
+        if let Some(s) = self.second_key(who) {
+            return self.key_share(s.count()) + self.surcharge[team];
+        }
         let cheapest = self
             .has(who, Rule::KeyCost)
             .into_iter()
             .chain(self.ours(team, Rule::TeamKeyCost))
-            .map(Source::count)
+            .map(|s| self.key_share(s.count()))
             .chain(self.altar(who).map(|(_, cost)| cost))
             .chain(self.next_cost[team])
             .min()
-            .unwrap_or(KEY_POINTS);
+            .unwrap_or(self.key_points());
         cheapest + self.surcharge[team]
     }
 
@@ -23,14 +26,23 @@ impl Match {
     fn altar(&self, who: Who) -> Option<(Token, u32)> {
         let cell = self.cell(who)?;
         self.tokens.iter().find_map(|t| match t.marker() {
-            Some(Marker::KeyCost(cost)) if t.cell == cell && t.by.0 == who.0 => Some((*t, cost)),
+            Some(Marker::KeyCost(cost)) if t.cell == cell && t.by.0 == who.0 => {
+                Some((*t, self.key_share(cost)))
+            }
             _ => None,
         })
     }
 
-    /// What lets a pawn hold points while its team has a key.
+    /// What lets a pawn build a key while its team has one, but not two.
+    fn second_key(&self, who: Who) -> Option<Source> {
+        let keys = self.of(who.0).filter(|&p| self.has_key(p)).count();
+        self.has(who, Rule::TwinKey)
+            .filter(|_| keys == 1 && !self.has_key(who))
+    }
+
+    /// The most points a pawn can hold while its team has a key, and what lets it.
     fn side_savings(&self, who: Who) -> Option<Source> {
-        self.has(who, Rule::TwinKey).or_else(|| {
+        self.second_key(who).or_else(|| {
             let carrier = self.carrier_of(who.0).filter(|&c| c != who)?;
             self.has(carrier, Rule::BankBesideKey)
         })
@@ -58,9 +70,12 @@ impl Match {
             return 0;
         }
         let most = if self.team_key(who.0) {
-            self.side_savings(who).map_or(0, Source::count)
+            match (self.second_key(who), self.side_savings(who)) {
+                (Some(_), _) => self.key_cost(who),
+                (None, savings) => savings.map_or(0, Source::count),
+            }
         } else {
-            KEY_POINTS + 6
+            self.key_cost(who).max(self.key_points()) + 6
         };
         most.min(self.cap(who))
     }
@@ -68,7 +83,7 @@ impl Match {
     /// The most points an ability lets a pawn hold.
     fn cap(&self, who: Who) -> u32 {
         self.has(who, Rule::PointsCap)
-            .map_or(u32::MAX, Source::count)
+            .map_or(u32::MAX, |s| self.key_share(s.count()))
     }
 
     /// true if a foe's ability keeps a pawn from banking.
@@ -184,12 +199,12 @@ impl Match {
         }
         let cost = self.key_cost(who);
         let total = before.saturating_add(n);
-        let second = self.team_key(who.0) && self.has(who, Rule::TwinKey).is_none();
+        let second = self.team_key(who.0) && self.second_key(who).is_none();
         let builds = self.cell(who).is_some() && !second && room >= cost;
         if total >= cost && builds {
             let more = self.own(who, Rule::MoveOverflow);
             if let Some((token, _)) = self.altar(who) {
-                self.fire(token.by, token.ability);
+                self.tell(token.by, token.ability);
             }
             self.forge(who)?;
             if let Some(s) = more.filter(|_| total > cost) {
@@ -212,7 +227,7 @@ impl Match {
     /// Makes a pawn the carrier.
     fn forge(&mut self, who: Who) -> Res {
         let team = who.0;
-        if let Some(s) = self.has(who, Rule::TwinKey).filter(|_| self.team_key(team)) {
+        if let Some(s) = self.second_key(who) {
             self.fire(who, s.id);
         }
         let pawn = self.pawn_mut(who);
@@ -353,11 +368,11 @@ impl Match {
     pub(super) fn can_donate(&self, from: Who, to: Who) -> bool {
         // Points cannot make a second key, nor add to the one there is.
         let sum = self.points(from) + self.points(to);
-        let second_key = self.team_key(from.0) && sum >= KEY_POINTS;
+        let second_key = self.team_key(from.0) && sum >= self.key_points();
         self.points(from) > 0
             && !self.has_key(to)
             && !second_key
-            && self.points(to) < KEY_POINTS
+            && self.points(to) < self.key_points()
             // They would be lost.
             && !(self.waits_for_lap(to) && self.points(to) + 1 >= self.key_cost(to))
             && self.points(to) < self.cap(to)
@@ -393,7 +408,7 @@ impl Match {
         let double = self.has(from, Rule::DoubleGift);
         self.receive(to, given)?;
         // The rest only as much as does not build the key.
-        let spare = (KEY_POINTS - 1).saturating_sub(self.points(to));
+        let spare = (self.key_points() - 1).saturating_sub(self.points(to));
         if let Some(s) = double.filter(|_| spare > 0 && !self.has_key(to)) {
             self.fire(from, s.id);
             self.receive(to, given.min(spare))?;
@@ -407,7 +422,7 @@ impl Match {
         if !self.team_key(who.0) {
             return self.deposit(who, n);
         }
-        let most = (KEY_POINTS - 1).min(self.cap(who));
+        let most = (self.key_points() - 1).min(self.cap(who));
         let pawn = self.pawn_mut(who);
         pawn.points = (pawn.points + n).min(most).max(pawn.points);
         Ok(())
@@ -463,7 +478,7 @@ impl Match {
         self.key_gone(team);
         for s in self.ours(team, Rule::KeyCostAfterLoss) {
             self.fire(s.who, s.id);
-            self.lower_cost(team, s.count());
+            self.lower_cost(team, self.key_share(s.count()));
         }
     }
 
@@ -475,7 +490,7 @@ impl Match {
 
     /// Makes a team's next key cheaper.
     pub(super) fn lower_cost(&mut self, team: usize, cost: u32) {
-        let now = self.next_cost[team].unwrap_or(KEY_POINTS);
+        let now = self.next_cost[team].unwrap_or(self.key_points());
         self.next_cost[team] = Some(now.min(cost));
     }
 }

@@ -114,8 +114,8 @@ with all its pawns at the goal wins.
   is captured anywhere on the track, and alone if it shares its square.
 - **Bonus moves**: 20 for a capture and 10 for reaching the goal. They only
   move, and are lost if no pawn can.
-- **Banking**: adds the roll to the points of a pawn on the track. At 15 they
-  become the key; the rest is lost. A team with a key cannot bank.
+- **Banking**: adds the roll to the points of a pawn on the track. With as many
+  as the key costs (see [Prices](#prices)) they become the key; the rest is lost. A team with a key cannot bank.
 - **The first lap**: only a pawn that has done a full lap since it came out can
   build the key. Until then it holds at most one point less than the key costs.
   The lap is done when it is back on its start square or past it, and still
@@ -132,6 +132,28 @@ with all its pawns at the goal wins.
 - **The gate**: a pawn needs two things to enter its hallway, and no ability
   changes that: it has done a full lap, and it carries a key that its team built.
   It uses up the key as it enters. Any other pawn does another lap.
+
+### Prices
+
+The key costs more on the boards with longer matches:
+
+```
+trip = N·L + (L − 1 − S) + G
+key  = max(15, trip · √P / 13, rounded to the nearest 5)
+```
+
+N is the number of teams, P the pawns of each, L the squares of the track per
+team, S the start square and G the steps from the entry to the goal. `trip` is
+what a pawn walks from its start to its goal. With 6 teams of 6 pawns and 51
+squares per team the key costs 60; on the default board, 15.
+
+The strongest abilities are paid with the points of their pawn each time they do
+something. Most cost a part of the key, at least 6 points, and their distances
+grow with the track too. Those that give a roll, a turn or a bonus cost the same
+on every board, because that is worth the same on all. The list is in
+`src/rules/prices.rs`, and the apps show the texts with the numbers of the board
+being played: `{key:80}` in `abilities.txt` is a percentage of the key and
+`{far:20}` a distance.
 
 ### Abilities
 
@@ -156,7 +178,7 @@ The tags are in `src/rules/tags.txt`, one line per ability in the order of
 `abilities.txt`, and `src/rules/tags.rs` lists them all and does the search for
 both apps.
 
-There are 250, in 25 groups of different sizes: of those that did almost the same,
+There are 249, in 25 groups of different sizes: of those that did almost the same,
 only the strongest one stays. Their texts are in `src/rules/abilities.txt`,
 one per line as `group|name|effect|nerf` (a deleted one leaves its line empty,
 so that the others keep their number), and the nerf also says how often each

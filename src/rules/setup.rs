@@ -206,7 +206,7 @@ impl Match {
         }
         for s in self.any(Rule::FirstKeyCost) {
             self.fire(s.who, s.id);
-            self.lower_cost(s.who.0, s.count());
+            self.lower_cost(s.who.0, self.key_share(s.count()));
         }
         for s in self.any(Rule::StartOut) {
             let w = s.who;

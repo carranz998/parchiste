@@ -260,8 +260,7 @@ mod tests {
             let tag = match ability.limit {
                 Some(Limit::Turn) => "once-per-turn",
                 Some(Limit::Key) => "once-per-key",
-                Some(Limit::Game) => "once-per-game",
-                Some(Limit::KeySpent | Limit::Home) => "recharges",
+                Some(Limit::KeySpent) => "recharges",
                 None => continue,
             };
             assert!(ability.tags.contains(&tag), "{number} is not {tag}");

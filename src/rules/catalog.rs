@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use super::changes::{Change, Parts, Power, Rule, ABILITIES};
+use super::prices::{Price, PRICES};
 
 /// The highest number of an ability. Some below it were deleted: see [`numbers`].
 pub const COUNT: usize = 1004;
@@ -52,10 +53,6 @@ pub enum Limit {
     Key,
     /// When its team spends or loses a key.
     KeySpent,
-    /// When its pawn is sent home.
-    Home,
-    /// Never.
-    Game,
 }
 
 #[derive(Clone, Debug)]
@@ -69,23 +66,20 @@ pub struct Ability {
     pub limit: Option<Limit>,
     /// What it can be searched by, from [`super::tags::DIMENSIONS`].
     pub tags: Vec<&'static str>,
+    /// What its pawn pays for it, if it does.
+    pub price: Option<Price>,
     /// What it does.
     pub parts: Parts,
 }
 
 fn limit_of(nerf: &str) -> Option<Limit> {
     let nerf = nerf.to_lowercase();
-    if nerf.contains("recharging each time it is sent home") {
-        Some(Limit::Home)
-    } else if nerf.contains("each time your team spends a key") {
+    if nerf.contains("each time your team spends a key") {
         Some(Limit::KeySpent)
     } else if nerf.contains("once per turn") {
         Some(Limit::Turn)
     } else if nerf.contains("once per key") {
         Some(Limit::Key)
-    } else if nerf.contains("once per game") || nerf.contains("first time it is captured each game")
-    {
-        Some(Limit::Game)
     } else {
         None
     }
@@ -96,6 +90,7 @@ pub fn all() -> &'static [Ability] {
     static ALL: OnceLock<Vec<Ability>> = OnceLock::new();
     ALL.get_or_init(|| {
         let parts: HashMap<_, _> = ABILITIES.iter().copied().collect();
+        let prices: HashMap<_, _> = PRICES.iter().copied().collect();
         let parse = |(line, tags): (&'static str, &'static str)| {
             let mut fields = line.split('|');
             let mut next = || fields.next().unwrap_or_default();
@@ -107,6 +102,7 @@ pub fn all() -> &'static [Ability] {
                 nerf,
                 limit: limit_of(nerf),
                 tags: tags.split(' ').collect(),
+                price: prices.get(name).copied(),
                 parts: parts.get(name).copied().unwrap_or_default(),
             }
         };
@@ -163,6 +159,12 @@ mod tests {
         for (name, parts) in ABILITIES {
             let does = !parts.changes.is_empty() || parts.power.is_some();
             assert!(does, "{name} does nothing");
+        }
+        for (name, _) in PRICES {
+            assert!(
+                names.contains(name),
+                "{name} has a price and does not exist"
+            );
         }
     }
 }

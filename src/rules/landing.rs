@@ -48,7 +48,7 @@ impl Match {
                     if self.team_key(who.0) {
                         gone = false;
                     } else {
-                        self.fire(by, id);
+                        self.tell(by, id);
                         self.news.push("picked the key up".into());
                         self.take_key(who);
                     }
@@ -58,12 +58,12 @@ impl Match {
                     self.key_destroyed(by.0);
                 }
                 Marker::Snare if !ours && self.is_lone(who) => {
-                    self.fire(by, id);
+                    self.tell(by, id);
                     self.strike(who)?;
                 }
                 Marker::Net if !ours => self.stun(by, id, who),
                 Marker::Treasure { points, reach } if who == by && !self.team_key(who.0) => {
-                    self.fire(by, id);
+                    self.tell(by, id);
                     self.gain(who, points)?;
                     let mut cells: Vec<usize> = (0..self.ring())
                         .filter(|&c| self.is_safe(c) && c != cell)
@@ -93,7 +93,7 @@ impl Match {
                         if self.has_room(who, other.cell)
                             && self.may(who, id, "jump to the other end?")?
                         {
-                            self.fire(by, id);
+                            self.tell(by, id);
                             // It does not jump back at once.
                             let depth = std::mem::replace(&mut self.depth, MAX_DEPTH + 1);
                             self.jump(who, other.cell, false)?;
@@ -102,16 +102,16 @@ impl Match {
                     }
                 }
                 Marker::Fire if self.points(who) > 0 => {
-                    self.fire(by, id);
+                    self.tell(by, id);
                     let n = self.points(who);
                     self.pay(who, n);
                 }
                 Marker::Roll if ours && who.0 == self.turn && self.works(by, id) => {
-                    self.fire(by, id);
+                    self.tell(by, id);
                     self.extra.push(false);
                 }
                 Marker::Shield if ours && !self.has_key(who) => {
-                    self.fire(by, id);
+                    self.tell(by, id);
                     self.shield(who, id);
                 }
                 _ => {}

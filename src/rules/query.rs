@@ -398,9 +398,13 @@ impl Match {
                     .any(|&f| self.holds(f, Rule::Dazzle).is_some() && self.next_to(f, who)))
     }
 
-    /// true if a pawn can use an ability of its own now, wherever it is.
+    /// true if a pawn can use an ability of its own now, wherever it is: it also
+    /// needs the points it costs.
     pub(super) fn works(&self, who: Who, id: u16) -> bool {
-        self.kit(who).contains(&id) && !self.spent.contains_key(&(who, id)) && !self.is_mute(who)
+        self.kit(who).contains(&id)
+            && !self.spent.contains_key(&(who, id))
+            && self.points(who) >= self.price(id)
+            && !self.is_mute(who)
     }
 
     /// Adds to `found` how a pawn's abilities change a rule now.
@@ -448,6 +452,27 @@ impl Match {
                 self.find(who, rule, &mut found);
             }
             found.sort_by_key(|s| s.id);
+        }
+        found
+    }
+
+    /// Those a player used before and are still to do something, even if they
+    /// could not be used again now.
+    pub(super) fn armed(&self, rule: Rule) -> Vec<Source> {
+        let mut found = Vec::new();
+        if self.is_changed(rule) {
+            for who in self.all_pawns() {
+                for &id in self.kit(who) {
+                    if let Some(c) = catalog::change(id, rule).filter(|_| self.var(who, id) != 0) {
+                        found.push(Source {
+                            who,
+                            id,
+                            n: c.n,
+                            reach: c.reach,
+                        });
+                    }
+                }
+            }
         }
         found
     }
@@ -546,12 +571,18 @@ impl Match {
         (who.0 * self.pawn_count() + who.1 + 1) as i64
     }
 
-    /// Notes that an ability did something: it is told, and counts for its
-    /// limit.
+    /// Notes that an ability did something: its pawn pays for it, it is told, and
+    /// it counts for its limit.
     pub(super) fn fire(&mut self, who: Who, id: u16) {
         if id == 0 {
             return;
         }
+        self.pay(who, self.price(id));
+        self.tell(who, id);
+    }
+
+    /// The same for what an ability left on the board, already paid for.
+    pub(super) fn tell(&mut self, who: Who, id: u16) {
         #[cfg(test)]
         self.fired.insert(id);
         let ability = catalog::get(id);

@@ -676,7 +676,7 @@ fn random_games_keep_the_rules_and_end() {
             for (player, team) in g.pawns.iter().enumerate() {
                 assert!(team.iter().filter(|p| p.has_key).count() <= 1);
                 for (pawn, p) in team.iter().enumerate() {
-                    assert!(p.points < KEY_POINTS);
+                    assert!(p.points < g.key_points());
                     let loaded = p.has_key || p.points > 0;
                     assert!(!loaded || g.on_track(player, pawn).is_some());
                     let Some(progress) = p.progress else { continue };

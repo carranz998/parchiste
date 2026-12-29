@@ -20,7 +20,6 @@ The library is reached through its UniFFI Python bindings, `parchiste.py`,
 which load `libparchiste.so` from the folder they are in.
 """
 
-import functools
 import math
 import random
 import threading
@@ -37,7 +36,6 @@ from parchiste import (  # noqa: E402
     Game,
     TagFilter,
     TagMatch,
-    all_abilities,
     all_tags,
     default_board_config,
     default_dice_sides,
@@ -120,10 +118,9 @@ def load_board(config, dice_sides, automatic):
         return str(e)
 
 
-@functools.cache
-def abilities():
-    """Every ability, by its number. They never change."""
-    return {a.number: a for a in all_abilities()}
+def abilities_of(game):
+    """Every ability, by its number, with what it costs in a game."""
+    return {a.number: a for a in game.abilities()}
 
 
 def ability_markup(ability):
@@ -646,9 +643,10 @@ class DiceBar(Gtk.Box):
     """Whose turn it is, the last roll, what to do next and the buttons to do
     it."""
 
-    def __init__(self, on_action):
+    def __init__(self, abilities, on_action):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.set_border_width(8)
+        self.abilities = abilities
         self.on_action = on_action
         status = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER)
         self.pack_start(status, False, False, 0)
@@ -703,7 +701,7 @@ class DiceBar(Gtk.Box):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.set_border_width(12)
         for pawn in self.pawns:
-            texts = [ability_markup(abilities()[n]) for n in pawn.abilities]
+            texts = [ability_markup(self.abilities[n]) for n in pawn.abilities]
             label = Gtk.Label(xalign=0, wrap=True)
             label.set_markup(
                 f"<span background='{pawn.color}' foreground='{pawn.number_color}'>"
@@ -737,10 +735,11 @@ class AbilityScreen(Gtk.Box):
     """The team that picks, its pawns, and the abilities that nobody has: pick a
     pawn, an ability from the list, and confirm. Then it is the next team's turn."""
 
-    def __init__(self, game, on_view):
+    def __init__(self, game, abilities, on_view):
         super().__init__(spacing=16)
         self.set_border_width(16)
         self.game = game
+        self.abilities = abilities
         # Called with the game after each pick.
         self.on_view = on_view
         self.draft = None
@@ -786,7 +785,7 @@ class AbilityScreen(Gtk.Box):
         self.list.set_filter_func(lambda row: self._is_shown(row.ability))
         self.list.connect("row-selected", lambda _l, _row: self._show_chosen())
         self.list.connect("row-activated", lambda _l, _row: self._show_chosen())
-        for ability in abilities().values():
+        for ability in self.abilities.values():
             row = Gtk.ListBoxRow()
             row.ability = ability
             label = Gtk.Label(xalign=0, wrap=True, margin=8)
@@ -850,7 +849,7 @@ class AbilityScreen(Gtk.Box):
             child.destroy()
         group = None
         for pawn in draft.pawns:
-            name = "no ability yet" if pawn.ability is None else abilities()[pawn.ability].name
+            name = "no ability yet" if pawn.ability is None else self.abilities[pawn.ability].name
             slot = Gtk.RadioButton.new_with_label_from_widget(group, f"Pawn {pawn.number}: {name}")
             group = group or slot
             slot.set_active(pawn.index == self.pawn)
@@ -861,7 +860,7 @@ class AbilityScreen(Gtk.Box):
         self.keep.set_visible(draft.can_skip)
         self.search.set_text("")
         self._clear_tags()
-        left = len(abilities()) - len(self.taken)
+        left = len(self.abilities) - len(self.taken)
         self.search.set_placeholder_text(f"Search {left} abilities")
         self.list.unselect_all()
         self._filter()
@@ -904,7 +903,7 @@ class AbilityScreen(Gtk.Box):
             self.on_view(self.game.pick_ability(self.pawn, ability.number))
 
     def _pick_random(self):
-        shown = [a for a in abilities().values() if self._is_shown(a)]
+        shown = [a for a in self.abilities.values() if self._is_shown(a)]
         if shown:
             self._pick(random.choice(shown))
 
@@ -946,12 +945,13 @@ class BoardScreen(Gtk.Stack):
             child = scroller
         else:
             game, drawing = result
+            abilities = abilities_of(game)
             board = ZoomableBoard(
                 *drawing,
                 on_pawn=lambda pawn: click(pawn),
                 on_square=lambda square: act(square),
             )
-            dice = DiceBar(on_action=lambda action: act(action))
+            dice = DiceBar(abilities, on_action=lambda action: act(action))
             timer = None  # until the game goes on by itself, if it does
 
             def go_on():
@@ -1000,7 +1000,7 @@ class BoardScreen(Gtk.Stack):
             child.pack_start(board, True, True, 0)
             child.pack_start(dice, False, False, 0)
             # Where abilities are picked, before the match and during it.
-            picker = AbilityScreen(game, on_view=show)
+            picker = AbilityScreen(game, abilities, on_view=show)
             self.add_named(picker, "picker")
         self.add_named(child, "result")
         child.show_all()

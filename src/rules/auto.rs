@@ -228,7 +228,9 @@ impl Match {
         let mut worth = OUT + progress as f64;
         worth += f64::from(pawn.points) * (0.3 + near);
         if pawn.has_key {
-            worth += 8.0 + 40.0 * near;
+            // Never less than the points it took.
+            let more = f64::from(self.key_points() - prices::LEAST_KEY);
+            worth += 8.0 + 40.0 * near + more * (0.3 + near);
         }
         worth * (1.0 - 0.6 * self.danger(who, cells))
     }

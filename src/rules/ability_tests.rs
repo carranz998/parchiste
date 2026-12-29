@@ -74,7 +74,7 @@ fn scatter(g: &mut Match, luck: &mut Luck) {
             g.pawns[who.0][who.1].has_key = true;
         } else {
             for who in on {
-                g.pawns[who.0][who.1].points = luck.below(KEY_POINTS as usize) as u32;
+                g.pawns[who.0][who.1].points = luck.below(g.key_points() as usize) as u32;
             }
         }
     }
@@ -274,11 +274,12 @@ fn crowd(g: &mut Match, luck: &mut Luck) {
         let on = g.team_on(team);
         let key = luck.below(3) > 0;
         for (i, &who) in on.iter().enumerate() {
+            let most = g.key_points() as usize;
             let pawn = &mut g.pawns[who.0][who.1];
             if key && i == 0 {
                 pawn.has_key = true;
             } else if luck.below(3) > 0 {
-                pawn.points = luck.below(KEY_POINTS as usize) as u32;
+                pawn.points = luck.below(most) as u32;
             }
         }
         // The carrier can be any of them.
@@ -649,6 +650,7 @@ fn rendezvous_stops_early_with_an_ally_or_on_a_safe_square() {
 fn captured_pawns_have_the_last_word() {
     // Tough stays, without its points.
     let (mut g, to) = duel_ground(3, &[], &[265], [&[], &[]]);
+    g.pawns[1][0].points = 14;
     g.roll(3, &mut never);
     g.act(Action::Move(0), &mut never);
     assert_eq!(g.pawns[1][0].progress, Some(across(to)));
@@ -680,6 +682,7 @@ fn captured_pawns_have_the_last_word() {
 #[test]
 fn a_stopped_capture_leaves_the_roll() {
     let (mut g, _) = duel_ground(3, &[], &[281], [&[], &[]]);
+    g.pawns[1][0].points = 14;
     g.pawns[0][1].progress = Some(1);
     g.roll(3, &mut never);
     g.act(Action::Move(0), &mut never);
@@ -692,10 +695,11 @@ fn a_stopped_capture_leaves_the_roll() {
 
 #[test]
 fn turns_are_added_and_skipped() {
-    let team = |id| [(20, 0, false, id), NOBODY, NOBODY, NOBODY];
+    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
     // Extra Time: player 1 plays again, once.
     let mut g = set([team(&[139]), team(&[])]);
     g.act(using(0, 139), &mut never);
+    g.pawns[0][0].points = 0;
     for turn in [0, 1, 0] {
         g.roll(1, &mut never);
         g.act(Action::Move(0), &mut never);
@@ -704,6 +708,8 @@ fn turns_are_added_and_skipped() {
     // Benched: player 2 does not play, once.
     let mut g = set([team(&[144]), team(&[])]);
     g.act(using(0, 144), &mut never);
+    // Without points for more.
+    g.pawns[0][0].points = 0;
     for turn in [0, 1] {
         g.roll(1, &mut never);
         g.act(Action::Move(0), &mut never);
@@ -718,7 +724,7 @@ fn turns_are_added_and_skipped() {
 
 #[test]
 fn a_roll_can_be_chosen_or_turned_against_a_foe() {
-    let team = |id| [(20, 0, false, id), NOBODY, NOBODY, NOBODY];
+    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
     let mut g = set([team(&[128]), team(&[])]);
     g.act(using(0, 128), &mut never);
     // The fourth side.
@@ -796,26 +802,119 @@ fn a_captured_pawn_can_come_out_where_it_was() {
 }
 
 #[test]
-fn abilities_can_be_used_again_and_changed() {
-    let kits = |a, b| {
-        set([
-            [(20, 0, false, a), (30, 0, false, b), NOBODY, NOBODY],
-            [(20, 0, false, &[]), NOBODY, NOBODY, NOBODY],
-        ])
-    };
-    // Recharge gives the other one back its once per game.
-    let mut g = kits(&[979], &[128]);
-    assert!(!g.extras().contains(&using(0, 979)));
-    g.fire((0, 1), 128);
-    assert!(!g.extras().contains(&using(1, 128)));
-    g.act(using(0, 979), &mut never);
-    assert!(g.extras().contains(&using(1, 128)));
-    // Shapeshifter takes one that nobody has.
-    let mut g = kits(&[978], &[]);
+fn an_ability_can_be_swapped_for_a_new_one() {
+    let mut g = set([
+        [(20, 14, false, &[978]), NOBODY, NOBODY, NOBODY],
+        [(20, 0, false, &[]), NOBODY, NOBODY, NOBODY],
+    ]);
     g.act(using(0, 978), &mut never);
     let ability = g.asking().unwrap().choices[2].ability.unwrap();
     g.answer(2, &mut never);
     assert_eq!(g.kit((0, 0)), [ability]);
+}
+
+#[test]
+fn abilities_are_paid_with_points() {
+    let one = |points, id| {
+        set([
+            [(20, points, false, id), NOBODY, NOBODY, NOBODY],
+            [(20, 0, false, &[]), NOBODY, NOBODY, NOBODY],
+        ])
+    };
+    // Teleporter: not with a point less than it costs.
+    let price = one(0, &[62]).price(62);
+    assert!(!one(price - 1, &[62]).extras().contains(&using(0, 62)));
+    let mut g = one(price + 2, &[62]);
+    g.act(using(0, 62), &mut never);
+    assert_eq!((g.points((0, 0)), g.on_track(0, 0)), (2, g.on_track(0, 0)));
+    // Once per turn, even if it could pay again.
+    g.pawns[0][0].points = 14;
+    assert!(!g.extras().contains(&using(0, 62)));
+    // Trapper is paid when it is placed, not when it works, and is only one.
+    let mut g = one(14, &[301]);
+    g.act(using(0, 301), &mut never);
+    g.answer(0, &mut never);
+    let left = g.points((0, 0));
+    assert_eq!(left, 14 - g.price(301));
+    g.tell((0, 0), 301);
+    assert_eq!(g.points((0, 0)), left);
+    g.spent.clear();
+    g.pawns[0][0].points = 14;
+    g.act(using(0, 301), &mut never);
+    g.answer(1, &mut never);
+    assert_eq!(g.tokens.len(), 1);
+}
+
+#[test]
+fn an_extra_turn_cannot_buy_another() {
+    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
+    let mut g = set([team(&[139]), team(&[])]);
+    g.act(using(0, 139), &mut never);
+    g.roll(1, &mut never);
+    g.act(Action::Move(0), &mut never);
+    g.pawns[0][0].points = 14;
+    assert_eq!((g.turn, g.stage), (0, Stage::Roll));
+    assert!(!g.extras().contains(&using(0, 139)));
+}
+
+#[test]
+fn what_was_bought_works_later() {
+    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
+    // Hex: the next 6 of the foe is a 1, though its pawn has no points left.
+    let mut g = set([team(&[147]), team(&[])]);
+    g.act(using(0, 147), &mut never);
+    if g.asking().is_some() {
+        g.answer(0, &mut never);
+    }
+    g.pawns[0][0].points = 0;
+    g.roll(1, &mut never);
+    g.act(Action::Move(0), &mut never);
+    g.roll(6, &mut never);
+    assert_eq!((g.turn, g.roll), (1, Some(1)));
+    // Encore: the roll that banked also moves.
+    let mut g = set([team(&[132]), team(&[])]);
+    g.pawns[0][0].lapped = false;
+    g.pawns[0][0].points = 5;
+    g.roll(3, &mut never);
+    g.act(using(0, 132), &mut never);
+    g.act(Action::Bank(0), &mut never);
+    // Moving is all that is left, so it is done at once.
+    let pawn = g.pawn((0, 0));
+    let paid = g.price(132);
+    assert_eq!((pawn.progress, pawn.points), (Some(23), 5 - paid + 3));
+    assert_eq!(g.turn, 1);
+}
+
+#[test]
+fn a_team_can_be_sabotaged_once_for_each_key() {
+    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
+    let mut g = set([team(&[397]), team(&[])]);
+    let before = g.key_cost((1, 0));
+    g.act(using(0, 397), &mut never);
+    if g.asking().is_some() {
+        g.answer(0, &mut never);
+    }
+    assert_eq!(g.key_cost((1, 0)), before + 3);
+    g.spent.clear();
+    g.pawns[0][0].points = 14;
+    assert!(!g.extras().contains(&using(0, 397)));
+}
+
+#[test]
+fn a_twin_key_is_dearer_and_never_a_third() {
+    let mut g = set([
+        [(20, 0, true, &[]), (30, 18, false, &[407]), NOBODY, NOBODY],
+        [NOBODY; PAWN_COUNT],
+    ]);
+    assert_eq!(g.key_cost((0, 1)), 19);
+    g.roll(1, &mut never);
+    g.act(Action::Bank(1), &mut never);
+    assert!(g.has_key((0, 0)) && g.has_key((0, 1)));
+    // Not another one after giving it away.
+    g.move_key((0, 1), (0, 0));
+    g.pawns[0][2] = g.pawns[0][1];
+    g.pawns[0][2].has_key = true;
+    assert!(!g.can_bank((0, 1)));
 }
 
 // The draft.
