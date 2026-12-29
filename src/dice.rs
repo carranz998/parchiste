@@ -1,5 +1,4 @@
-//! The simple dice: a random number from 1 to N, rolled on this machine alone.
-//! Games between peers use [`crate::protocol::dice`] instead.
+//! The dice: a random number from 1 to N.
 
 /// The dice sides the apps start from.
 #[uniffi::export]

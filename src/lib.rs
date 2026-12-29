@@ -10,10 +10,6 @@
 //! document. The board never changes after it is built, so the app can cache
 //! that drawing. The pawns do change: [`Game`] holds them, rolls the dice and
 //! returns where to draw them on top.
-//!
-//! [`protocol`] runs a game between peers with no trusted machine: each
-//! player keeps the full state, peers exchange signed moves and dice
-//! contributions, and every peer checks every move.
 
 uniffi::setup_scaffolding!();
 
@@ -23,7 +19,6 @@ mod dice;
 mod error;
 mod ffi;
 mod game;
-pub mod protocol;
 mod rules;
 
 pub use config::BoardConfig;
