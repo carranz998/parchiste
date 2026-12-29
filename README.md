@@ -200,7 +200,7 @@ can be used ("Once per turn", "Once per key"...). During the match:
 - When one needs a decision, also in another player's turn, the game asks: the
   dot shows who answers, with a button, a pawn or a highlighted square.
 - Markers are tiles on the board with the colour of their team.
-- The "Abilities" button shows what every pawn can do, all on one screen.
+- The "Abilities" button lists what every pawn can do, over the whole screen.
 
 What each ability changes is data, in `src/rules/changes.rs`: the rules it
 alters, by how much, how far away and when; its power, if the player starts it;
