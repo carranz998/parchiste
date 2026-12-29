@@ -30,7 +30,7 @@ import uniffi.parchiste.GameView
 import uniffi.parchiste.MatchInfo
 
 /**
- * Shows what the key costs on this board and, when tapped, every variable of the
+ * Shows, when tapped, what the key costs on this board and every variable of the
  * match. What it costs each team changes during the match, so it is read again
  * with every [view].
  */
@@ -38,7 +38,7 @@ import uniffi.parchiste.MatchInfo
 fun MatchInfoButton(game: Game, view: GameView) {
     var open by remember { mutableStateOf(false) }
     val info = remember(game, view) { game.info() }
-    OutlinedButton(onClick = { open = true }) { Text("Key: ${info.keyPrice}") }
+    OutlinedButton(onClick = { open = true }) { Text("Match variables") }
     if (open) MatchInfoDialog(info) { open = false }
 }
 
