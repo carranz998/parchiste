@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,7 +60,7 @@ private val MinPawnReach = 24.dp
 /** Size of the halo of a pawn that can move, relative to the pawn. */
 private const val HaloScale = 1.35f
 
-/** Size of the dark ring of the selected pawn, relative to the pawn. */
+/** Size of the ring of the selected pawn, relative to the pawn. */
 private const val SelectedScale = 1.6f
 
 /** How much bigger a pawn looks in the middle of a hop. */
@@ -108,6 +109,8 @@ fun ZoomableBoard(
     val currentOnSquare by rememberUpdatedState(onSquare)
     val minReachPx = with(LocalDensity.current) { MinPawnReach.toPx() }
     val maxCellPx = with(LocalDensity.current) { MaxCellSize.toPx() }
+    // Dark on the white theme and light on the black one.
+    val highlight = MaterialTheme.colorScheme.onSurface
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     // Screen position = offset + board position × scale. 0 = not fitted yet.
     var scale by remember { mutableFloatStateOf(0f) }
@@ -224,15 +227,15 @@ fun ZoomableBoard(
             }) {
                 tokens.forEach { drawToken(it) }
                 squares.forEach { drawSquare(it) }
-                if (target != null) drawTarget(target)
+                if (target != null) drawTarget(target, highlight)
                 val moves = moving?.moves.orEmpty().groupBy { it.id }
                 val (onTheirWay, still) = pawns.partition { it.id in moves }
-                still.forEach { drawPawn(it, Offset(it.x, it.y), it.radius) }
+                still.forEach { drawPawn(it, Offset(it.x, it.y), it.radius, highlight) }
                 // Last, so they pass over the others.
                 if (moving != null) {
                     onTheirWay.forEach {
                         val (center, size) = positionAt(moves.getValue(it.id), moving.elapsed.value)
-                        drawPawn(it, center, it.radius * size)
+                        drawPawn(it, center, it.radius * size, highlight)
                     }
                 }
             }
@@ -266,12 +269,12 @@ private fun pawnOnPath(path: List<PathPoint>, t: Float): Pair<Offset, Float> {
     return center to 1f + HopGrowth * sin(PI.toFloat() * f)
 }
 
-private fun DrawScope.drawTarget(target: TargetView) {
+private fun DrawScope.drawTarget(target: TargetView, highlight: Color) {
     val line = target.size * 0.12f
     val corner = Offset(target.x + line / 2, target.y + line / 2)
     val size = Size(target.size - line, target.size - line)
     drawRect(parseColor(target.color).copy(alpha = 0.45f), corner, size)
-    drawRect(PawnOutline, corner, size, style = Stroke(line))
+    drawRect(highlight, corner, size, style = Stroke(line))
 }
 
 /** A marker: a tile of its team's colour with the first letter of its ability. */
@@ -293,8 +296,8 @@ private fun DrawScope.drawSquare(square: SquareView) {
     drawRect(HaloColor, corner, size, style = Stroke(line))
 }
 
-private fun DrawScope.drawPawn(pawn: PawnView, center: Offset, radius: Float) {
-    if (pawn.selected) drawCircle(PawnOutline, radius * SelectedScale, center)
+private fun DrawScope.drawPawn(pawn: PawnView, center: Offset, radius: Float, highlight: Color) {
+    if (pawn.selected) drawCircle(highlight, radius * SelectedScale, center)
     if (pawn.movable || pawn.selected) drawCircle(HaloColor, radius * HaloScale, center)
     drawCircle(parseColor(pawn.color), radius, center)
     drawCircle(PawnOutline, radius, center, style = Stroke(radius * 0.2f))

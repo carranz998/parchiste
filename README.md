@@ -74,6 +74,13 @@ reads it. A change that gives another meaning to a saved field, or another numbe
 to an ability, or deletes one, must raise `SAVE_VERSION` in `src/game.rs`: older matches are then
 refused with a message. The desktop app does not save matches.
 
+### Themes
+
+The first screen of the Android app also chooses the theme, white or black, and
+the app remembers it. Until one is chosen, it takes that of the phone. The board
+has colours for each: `render_board_svg` draws those for a black background with
+`dark`. The desktop app only has the white board.
+
 ### Automatic teams
 
 The start screen has a button for each team, to choose who plays it: a person

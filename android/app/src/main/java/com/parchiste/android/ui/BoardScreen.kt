@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.parchiste.android.AbilityActivity
+import com.parchiste.android.AppTheme
 import com.parchiste.android.BoardState
 import com.parchiste.android.CurrentMatch
 import com.parchiste.android.SavedMatch
@@ -58,7 +59,7 @@ class MovingPawns(val moves: List<PawnMove>, val before: GameView) {
 @Composable
 fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
     val state by produceState<BoardState>(BoardState.Loading, open) {
-        value = withContext(Dispatchers.Default) { loadBoard(open) }
+        value = withContext(Dispatchers.Default) { loadBoard(AppTheme.dark, open) }
     }
 
     BackHandler(onBack = onBack)

@@ -22,11 +22,12 @@ sealed interface BoardState {
  * Opens a game, new or saved, builds its board in Rust, which returns it as
  * SVG, and records that SVG into a [Picture]. Slow for big boards: call it off
  * the main thread. Parameters that break the design rules, and saved matches
- * that cannot be read, come back as [BoardState.Failed], never as a crash.
+ * that cannot be read, come back as [BoardState.Failed], never as a crash. With
+ * [dark], the colours of the board are for a black background.
  */
-fun loadBoard(open: () -> Game): BoardState = try {
+fun loadBoard(dark: Boolean, open: () -> Game): BoardState = try {
     val game = open()
-    val board = renderBoardSvg(game.config())
+    val board = renderBoardSvg(game.config(), dark)
     val picture = SVG.getFromString(board.svg)
         .renderToPicture(ceil(board.width).toInt(), ceil(board.height).toInt())
     BoardState.Ready(BoardImage(picture, board.cellSize), game)

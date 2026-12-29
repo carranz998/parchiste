@@ -50,14 +50,14 @@ pub fn player_colors(count: u32) -> Vec<String> {
 }
 
 /// Checks the parameters against the design rules, builds the board and
-/// draws it as SVG.
-#[uniffi::export]
-pub fn render_board_svg(config: BoardConfig) -> Result<BoardSvg, ParchisteError> {
+/// draws it as SVG, with colours for a black background if `dark`.
+#[uniffi::export(default(dark = false))]
+pub fn render_board_svg(config: BoardConfig, dark: bool) -> Result<BoardSvg, ParchisteError> {
     let board = Board::build(&config)
         .map_err(|errors| ParchisteError::Build(describe_build_errors(&errors)))?;
     let (width, height) = board.svg_size();
     Ok(BoardSvg {
-        svg: board.to_svg(),
+        svg: board.to_svg(dark),
         width: width as f32,
         height: height as f32,
         cell_size: CELL_SIZE as f32,

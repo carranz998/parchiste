@@ -23,10 +23,30 @@ const TILE: usize = 64;
 /// Space around the board so its outer lines are not cut in half.
 pub const MARGIN: usize = 1;
 
-const REGULAR_FILL: &str = "#eeeeee";
-const REGULAR_BORDER: &str = "#bdbdbd";
-const SAFE_FILL: &str = "#c8e6c9";
-const SAFE_BORDER: &str = "#66bb6a";
+/// Colours of the track. The players' are the same on every background.
+struct TrackColors {
+    regular_fill: &'static str,
+    regular_border: &'static str,
+    safe_fill: &'static str,
+    safe_border: &'static str,
+}
+
+/// For a white background.
+const LIGHT: TrackColors = TrackColors {
+    regular_fill: "#eeeeee",
+    regular_border: "#bdbdbd",
+    safe_fill: "#c8e6c9",
+    safe_border: "#66bb6a",
+};
+
+/// For a black background.
+const DARK: TrackColors = TrackColors {
+    regular_fill: "#1e1e1e",
+    regular_border: "#4a4a4a",
+    safe_fill: "#1b3d1f",
+    safe_border: "#4c9a50",
+};
+
 const HALLWAY_OPACITY: &str = "0.3";
 
 /// Colours of the players, by row: red, blue, green, yellow, purple, orange,
@@ -64,7 +84,14 @@ impl Board {
     /// The board as an SVG document: the rows top to bottom, each with its
     /// owner's home, its track squares left to right, and its owner's hallway
     /// and goal. x = 0 is where the track starts, so the homes are left of it.
-    pub fn to_svg(&self) -> String {
+    /// With `dark`, its colours are for a black background.
+    pub fn to_svg(&self, dark: bool) -> String {
+        let TrackColors {
+            regular_fill,
+            regular_border,
+            safe_fill,
+            safe_border,
+        } = if dark { DARK } else { LIGHT };
         let (n, l, g) = (self.player_count, self.track_length, self.steps_to_goal);
         let (width, height) = self.svg_size();
         let (track_w, board_h) = (l * CELL_SIZE, n * CELL_SIZE);
@@ -88,9 +115,9 @@ impl Board {
         // Track fills: the whole track, then each run of safe columns.
         let _ = write!(
             s,
-            r#"<rect width="{track_w}" height="{board_h}" fill="{REGULAR_FILL}"/>"#
+            r#"<rect width="{track_w}" height="{board_h}" fill="{regular_fill}"/>"#
         );
-        let _ = write!(s, r#"<g fill="{SAFE_FILL}">"#);
+        let _ = write!(s, r#"<g fill="{safe_fill}">"#);
         for (first, count) in runs(&self.safe_offsets) {
             let _ = write!(
                 s,
@@ -102,7 +129,7 @@ impl Board {
         s.push_str("</g>");
 
         // Track grid, in tiles.
-        let _ = write!(s, r#"<g fill="none" stroke="{REGULAR_BORDER}">"#);
+        let _ = write!(s, r#"<g fill="none" stroke="{regular_border}">"#);
         for row in (0..n).step_by(TILE) {
             for column in (0..l).step_by(TILE) {
                 s.push_str(r#"<path d=""#);
@@ -119,7 +146,7 @@ impl Board {
         s.push_str("</g>");
 
         // Safe-square outlines, over the regular grid.
-        let _ = write!(s, r#"<g stroke="{SAFE_BORDER}">"#);
+        let _ = write!(s, r#"<g stroke="{safe_border}">"#);
         for &column in &self.safe_offsets {
             let _ = write!(s, r##"<use xlink:href="#s" x="{}"/>"##, column * CELL_SIZE);
         }

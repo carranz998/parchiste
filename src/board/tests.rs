@@ -250,7 +250,7 @@ fn huge_values_are_rejected_without_overflowing() {
 #[test]
 fn svg_draws_the_whole_board() {
     let b = test_config().build().unwrap();
-    let svg = b.to_svg();
+    let svg = b.to_svg(false);
     assert!(svg.starts_with("<svg "));
     assert!(svg.ends_with("</svg>"));
     // Width covers the home and L + G squares, height N rows, plus a 1-unit margin each side.
@@ -280,10 +280,10 @@ fn svg_grows_with_rows_and_columns_not_with_squares() {
 
     let b = largest(15);
     assert_eq!(b.player_count * b.track_length, 149_940);
-    let svg = b.to_svg();
+    let svg = b.to_svg(false);
     assert!(svg.len() < 1_000_000, "svg is {} bytes", svg.len());
 
-    let svg = largest(MAX_PLAYER_COUNT).to_svg();
+    let svg = largest(MAX_PLAYER_COUNT).to_svg(false);
     assert!(svg.len() < 2_000_000, "svg is {} bytes", svg.len());
 }
 
@@ -301,21 +301,38 @@ fn pawn_count_has_limits_and_sets_the_length_of_the_homes() {
         let b = c.build().unwrap();
         assert_eq!(b.svg_size().0, (n + 25) * CELL_SIZE + 2);
         let home = format!(r#"<rect x="-{0}" y="0" width="{0}""#, n * CELL_SIZE);
-        assert!(b.to_svg().contains(&home));
+        assert!(b.to_svg(false).contains(&home));
     }
 }
 
 #[test]
 fn render_board_svg_reports_rule_breaks_as_errors() {
     use crate::ffi::{default_board_config, render_board_svg, ParchisteError};
-    let out = render_board_svg(default_board_config()).unwrap();
+    let out = render_board_svg(default_board_config(), false).unwrap();
     // Default: a home of 4, L = 17, G = 10, N = 6.
     assert_eq!((out.width, out.height), (622.0, 122.0));
 
     let mut c = default_board_config();
     c.track_length = 1_000_000;
-    let Err(ParchisteError::Build(message)) = render_board_svg(c) else {
+    let Err(ParchisteError::Build(message)) = render_board_svg(c, false) else {
         panic!("an oversized board should be rejected");
     };
     assert!(message.contains("trackLength is 1000000"), "{message}");
+}
+
+#[test]
+fn dark_svg_only_changes_the_track_colors() {
+    let b = Board::build(&crate::ffi::default_board_config()).unwrap();
+    let dark = b.to_svg(true);
+    let mut light = b.to_svg(false);
+    assert_ne!(dark, light);
+    for (from, to) in [
+        ("#eeeeee", "#1e1e1e"),
+        ("#bdbdbd", "#4a4a4a"),
+        ("#c8e6c9", "#1b3d1f"),
+        ("#66bb6a", "#4c9a50"),
+    ] {
+        light = light.replace(from, to);
+    }
+    assert_eq!(dark, light);
 }
