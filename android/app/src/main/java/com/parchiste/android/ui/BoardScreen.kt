@@ -139,6 +139,7 @@ fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
                         view = moving?.before?.copy(roll = view.roll, actions = emptyList()) ?: view,
                         onAction = { action -> act { s.game.act(action) } },
                         saveButton = { SaveButton(s.game) },
+                        infoButton = { MatchInfoButton(s.game, view) },
                     )
                 }
             }

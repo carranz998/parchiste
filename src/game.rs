@@ -224,6 +224,32 @@ pub struct GameView {
     pub message: String,
 }
 
+/// A variable of the match that is decided before it and never changes.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct MatchVariable {
+    pub name: String,
+    pub value: String,
+}
+
+/// What the next key costs a team now.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct TeamKeyPrice {
+    /// The team, from 1, and its colour, as #rrggbb.
+    pub player: u32,
+    pub color: String,
+    /// One price, or one for each pawn if their abilities make them different.
+    pub price: String,
+}
+
+/// The variables of a match, for the players to check.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct MatchInfo {
+    /// The points that make a key on this board, without abilities.
+    pub key_price: u32,
+    pub variables: Vec<MatchVariable>,
+    pub teams: Vec<TeamKeyPrice>,
+}
+
 /// The format of [`Game::save`], and the rules it is about. A match saved with
 /// another number cannot be resumed: add one when a field of the state changes
 /// what it means, or an ability changes its number or is deleted.
@@ -333,6 +359,22 @@ impl Game {
             }
         };
         catalog::numbers().map(info).collect()
+    }
+
+    /// The variables of the match, and what the key costs each team now.
+    pub fn info(&self) -> MatchInfo {
+        let state = self.state.lock().unwrap();
+        MatchInfo {
+            key_price: state.key_points(),
+            variables: variables_of(&self.config, self.dice_sides, &state),
+            teams: (0..state.pawns.len())
+                .map(|player| TeamKeyPrice {
+                    player: player as u32 + 1,
+                    color: Board::player_color(player).into(),
+                    price: key_price_of(&state, player),
+                })
+                .collect(),
+        }
     }
 
     /// The parameters of its board, to draw it.
@@ -586,6 +628,49 @@ fn action_of(id: u32) -> Option<Action> {
         5 => Some(Action::Roll),
         _ => None,
     }
+}
+
+/// What was chosen on the start screen, with its names, and what comes from it.
+fn variables_of(config: &BoardConfig, dice_sides: u32, state: &Match) -> Vec<MatchVariable> {
+    let entry = config.track_length - 1;
+    let start = match config.start_offset.unwrap_or(entry) {
+        start if start == entry => format!("{start} (entry)"),
+        start => start.to_string(),
+    };
+    let gaps: Vec<String> = config.safe_gap_pattern.iter().map(u32::to_string).collect();
+    let goal_is_cell = if config.goal_is_cell { "yes" } else { "no" };
+    [
+        ("Players", config.player_count.to_string()),
+        ("Pawns per team", config.pawn_count.to_string()),
+        ("Dice sides", dice_sides.to_string()),
+        ("Track length", config.track_length.to_string()),
+        ("Hallway length", config.hallway_length.to_string()),
+        ("Start offset", start),
+        ("Safe gaps", gaps.join(", ")),
+        ("Goal is cell", goal_is_cell.into()),
+        (
+            "Steps from start to goal",
+            state.board.trip_length().to_string(),
+        ),
+    ]
+    .map(|(name, value)| MatchVariable {
+        name: name.into(),
+        value,
+    })
+    .into()
+}
+
+/// What the next key costs a team: one number if it is the same for every pawn.
+fn key_price_of(state: &Match, player: usize) -> String {
+    let costs: Vec<u32> = (0..state.pawn_count())
+        .map(|pawn| state.key_cost((player, pawn)))
+        .collect();
+    if costs.iter().all(|cost| *cost == costs[0]) {
+        return costs[0].to_string();
+    }
+    let each = costs.iter().enumerate();
+    let each = each.map(|(pawn, cost)| format!("pawn {}: {cost}", state.number(player, pawn)));
+    each.collect::<Vec<_>>().join(", ")
 }
 
 /// The markers on the board.
@@ -1684,6 +1769,36 @@ mod tests {
         // Even if nothing else in it can be read.
         let new = format!("{{{}}}", version(SAVE_VERSION + 1));
         assert!(error(&new).contains("another version"));
+    }
+
+    #[test]
+    fn the_info_has_the_variables_and_what_the_key_costs_each_team() {
+        let g = game();
+        let info = g.info();
+        let value = |name: &str| {
+            let found = info.variables.iter().find(|v| v.name == name);
+            &found.unwrap_or_else(|| panic!("no {name}")).value[..]
+        };
+        assert_eq!(info.key_price, 15);
+        assert_eq!(value("Players"), "2");
+        assert_eq!(value("Dice sides"), "6");
+        assert_eq!(value("Start offset"), "16 (entry)");
+        assert_eq!(value("Safe gaps"), "7, 5, 5");
+        assert_eq!(value("Steps from start to goal"), "44");
+        let prices = |g: &Game| g.info().teams.into_iter().map(|t| t.price);
+        assert_eq!(prices(&g).collect::<Vec<_>>(), ["15", "15"]);
+
+        // An ability that makes the key cheaper only for its pawn.
+        let personal = catalog::numbers().find(|&n| catalog::get(n).name == "Personal Key");
+        let g = Game::with_abilities(two_players(), 6, vec![]).unwrap();
+        g.pick_ability(1, personal.unwrap().into());
+        assert_eq!(prices(&g).collect::<Vec<_>>(), ["15", "15"]);
+        // It works once the pawn is on the track.
+        g.state.lock().unwrap().pawns[0][1].progress = Some(0);
+        assert_eq!(
+            prices(&g).collect::<Vec<_>>(),
+            ["pawn 1: 15, pawn 2: 12, pawn 3: 15, pawn 4: 15", "15"]
+        );
     }
 
     #[test]

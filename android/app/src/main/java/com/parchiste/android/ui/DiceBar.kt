@@ -34,10 +34,16 @@ import uniffi.parchiste.PawnView
 
 /**
  * Whose turn it is, the last roll, what to do next and the buttons to do it.
- * [saveButton] goes next to the one that shows the abilities.
+ * [saveButton] goes next to the one that shows the abilities, and [infoButton]
+ * before those of the actions, always in the same place.
  */
 @Composable
-fun DiceBar(view: GameView, onAction: (UInt) -> Unit, saveButton: @Composable () -> Unit) {
+fun DiceBar(
+    view: GameView,
+    onAction: (UInt) -> Unit,
+    saveButton: @Composable () -> Unit,
+    infoButton: @Composable () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -47,15 +53,20 @@ fun DiceBar(view: GameView, onAction: (UInt) -> Unit, saveButton: @Composable ()
         Status(view, saveButton)
         // As tall as a button even when empty, so the board keeps its size.
         Row(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .heightIn(min = 48.dp)
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            view.actions.forEach { action ->
-                Button(onClick = { onAction(action.id) }) { Text(action.label) }
+            infoButton()
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    view.actions.forEach { action ->
+                        Button(onClick = { onAction(action.id) }) { Text(action.label) }
+                    }
+                }
             }
         }
     }

@@ -147,6 +147,10 @@ team, S the start square and G the steps from the entry to the goal. `trip` is
 what a pawn walks from its start to its goal. With 6 teams of 6 pawns and 51
 squares per team the key costs 60; on the default board, 15.
 
+During the match, the Android app shows this price on a button under the board.
+Tapping it lists all the variables of the match, and what the next key costs each
+team at that moment, which abilities can change.
+
 The strongest abilities are paid with the points of their pawn each time they do
 something. Most cost a part of the key, at least 6 points, and their distances
 grow with the track too. Those that give a roll, a turn or a bonus cost the same
