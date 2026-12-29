@@ -68,7 +68,7 @@ fun DiceBar(
     ) {
         Status(view, onAction)
         EqualWidthRow(Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onAbilities) { Text("Abilities") }
+            OutlinedButton(onClick = onAbilities) { Text("Pawn abilities") }
             saveButton()
             infoButton()
         }

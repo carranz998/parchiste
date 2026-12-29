@@ -66,7 +66,7 @@ the game goes on when they arrive.
 
 The first screen of the Android app has two buttons: "Load saved game" and
 "Start new game", which opens the start screen. During a match, also while
-picking abilities, "Save" keeps it as it is at that moment, and loading always
+picking abilities, "Save match" keeps it as it is at that moment, and loading always
 goes back there. Nothing is saved by itself: what happened after the last save is
 lost when leaving the match, which asks first, or if the system closes the app.
 Only one match is kept: saving another replaces it, after asking.
@@ -157,7 +157,7 @@ what a pawn walks from its start to its goal. With 6 teams of 6 pawns and 51
 squares per team the key costs 60; on the default board, 15.
 
 During the match, the Android app shows this price on a button under the board.
-Tapping it lists all the variables of the match, and what the next key costs each
+Tapping it lists all the parameters of the match, and what the next key costs each
 team at that moment, which abilities can change.
 
 The strongest abilities are paid with the points of their pawn each time they do
@@ -202,7 +202,7 @@ can be used ("Once per turn", "Once per key"...). During the match:
 - When one needs a decision, also in another player's turn, the game asks: the
   dot shows who answers, with a button, a pawn or a highlighted square.
 - Markers are tiles on the board with the colour of their team.
-- The "Abilities" button lists what every pawn can do, over the whole screen.
+- The "Pawn abilities" button lists what every pawn can do, over the whole screen.
 
 What each ability changes is data, in `src/rules/changes.rs`: the rules it
 alters, by how much, how far away and when; its power, if the player starts it;

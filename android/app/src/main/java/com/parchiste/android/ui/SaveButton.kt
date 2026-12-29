@@ -22,7 +22,7 @@ fun SaveButton(game: Game) {
     fun save() = Toast.makeText(context, SavedMatch.save(game), Toast.LENGTH_SHORT).show()
 
     OutlinedButton(onClick = { if (SavedMatch.wouldReplace(game)) asking = true else save() }) {
-        Text("Save")
+        Text("Save match")
     }
     if (asking) {
         ConfirmDialog(

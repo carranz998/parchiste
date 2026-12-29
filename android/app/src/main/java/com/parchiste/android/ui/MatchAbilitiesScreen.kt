@@ -41,7 +41,7 @@ fun MatchAbilitiesScreen(
         Column(Modifier.safeDrawingPadding().padding(horizontal = 8.dp)) {
             // Stays in place while the abilities scroll.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Abilities", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text("Pawn abilities", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = onClose) { Text("Close") }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {

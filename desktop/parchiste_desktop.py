@@ -660,7 +660,7 @@ class DiceBar(Gtk.Box):
         self.message = Gtk.Label(wrap=True, xalign=0)
         status.pack_start(self.message, False, False, 0)
         self.pawns = []
-        info = Gtk.Button(label="Abilities", valign=Gtk.Align.CENTER)
+        info = Gtk.Button(label="Pawn abilities", valign=Gtk.Align.CENTER)
         info.connect("clicked", lambda _b: self._show_abilities())
         status.pack_start(info, False, False, 0)
         # As tall as a button even when empty, so the board keeps its size.
@@ -696,7 +696,7 @@ class DiceBar(Gtk.Box):
     def _show_abilities(self):
         """What every pawn's abilities do."""
         dialog = Gtk.Dialog(
-            title="Abilities", transient_for=self.get_toplevel(), modal=True
+            title="Pawn abilities", transient_for=self.get_toplevel(), modal=True
         )
         dialog.add_button("Close", Gtk.ResponseType.CLOSE)
         dialog.set_default_size(560, 480)

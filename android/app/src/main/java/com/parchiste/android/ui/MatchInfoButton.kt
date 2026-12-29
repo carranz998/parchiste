@@ -38,7 +38,7 @@ import uniffi.parchiste.MatchInfo
 fun MatchInfoButton(game: Game, view: GameView) {
     var open by remember { mutableStateOf(false) }
     val info = remember(game, view) { game.info() }
-    OutlinedButton(onClick = { open = true }) { Text("Match variables") }
+    OutlinedButton(onClick = { open = true }) { Text("Match parameters") }
     if (open) MatchInfoDialog(info) { open = false }
 }
 
@@ -47,7 +47,7 @@ private fun MatchInfoDialog(info: MatchInfo, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-        title = { Text("Match variables") },
+        title = { Text("Match parameters") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
