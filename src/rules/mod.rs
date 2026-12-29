@@ -321,9 +321,6 @@ pub struct Match {
     quiet: bool,
     /// The pawn last moved, banked on or passed the key to in this turn.
     last_used: Option<usize>,
-    /// What came of the last roll or action, and whose it was.
-    news: Vec<String>,
-    news_player: usize,
     /// Walks of the last action, and those of the ones before it.
     walks: Vec<Walk>,
     older: Vec<Walk>,
@@ -410,8 +407,6 @@ impl Match {
             extra: Vec::new(),
             quiet: false,
             last_used: None,
-            news: Vec::new(),
-            news_player: 0,
             walks: Vec::new(),
             older: Vec::new(),
             kits: vec![vec![Vec::new(); pawns]; players],
@@ -611,16 +606,16 @@ impl Match {
         self.depth = 0;
         match todo {
             Todo::Start => {
-                self.start_news();
+                self.dueled = false;
                 self.set_up()?;
                 self.begin(false)?;
             }
             Todo::Roll(value) => {
-                self.start_news();
+                self.dueled = false;
                 self.rolled(value)?;
             }
             Todo::Act(action) => {
-                self.start_news();
+                self.dueled = false;
                 match action {
                     Action::Give { from, to } => {
                         self.give((self.turn, from), (self.turn, to))?;
@@ -628,7 +623,7 @@ impl Match {
                         self.reselect();
                     }
                     Action::Continue if self.stage == Stage::End => self.next_player()?,
-                    Action::Continue => self.waste()?,
+                    Action::Continue => self.after_action()?,
                     Action::Roll => {
                         let value = self.die()?;
                         self.rolled(value)?;
@@ -642,12 +637,6 @@ impl Match {
             }
         }
         self.run()
-    }
-
-    fn start_news(&mut self) {
-        self.news.clear();
-        self.news_player = self.turn;
-        self.dueled = false;
     }
 
     fn reselect(&mut self) {
@@ -671,25 +660,14 @@ impl Match {
             }
             let idle = self.extras().is_empty();
             match (self.stage, &self.options()[..]) {
-                (Stage::Spend { .. }, []) if idle => self.waste()?,
+                // The pending roll or bonus is lost.
+                (Stage::Spend { .. }, []) if idle => self.after_action()?,
                 // Nothing to choose: it is done without asking.
                 (Stage::Spend { .. }, &[only]) if idle && only.is_plain() => self.spend(only)?,
                 (Stage::End, _) if idle => self.next_player()?,
                 _ => return Ok(()),
             }
         }
-    }
-
-    /// Loses the pending roll or bonus.
-    fn waste(&mut self) -> Res {
-        if let Stage::Spend { value, bonus } = self.stage {
-            self.news.push(if bonus {
-                format!("can't move the extra {value}")
-            } else {
-                format!("rolled {value} and can't move")
-            });
-        }
-        self.after_action()
     }
 
     /// Spends the pending roll or bonus on one of the [`Match::options`].
@@ -759,12 +737,6 @@ impl Match {
         };
         let from = plan.from;
         let to = plan.to;
-        let worth = if bonus {
-            value
-        } else {
-            self.roll_worth(who.0, value)
-        };
-        self.news.push(format!("moved {worth}"));
         self.last_used = Some(who.1);
         self.memory.used.insert(who.1);
         if self.travel(plan)? {
@@ -867,70 +839,30 @@ impl Match {
 
     // What to tell the players.
 
-    /// What happened and what to do next, in one line.
+    /// What the player has to do, as short as possible, or who won. Empty when
+    /// there is nothing to do or an automatic player does it.
     pub fn message(&self) -> String {
-        let player = self.turn + 1;
-        let next = match (&self.paused, self.stage) {
-            (Some(paused), _) => paused.ask.text.clone(),
-            (_, Stage::Over) => return format!("Player {player} wins!"),
-            (_, Stage::Draft) => {
-                format!("Player {}, pick an ability", self.draft.player() + 1)
-            }
-            (_, Stage::Roll) if self.roll.is_none() && self.turns.iter().sum::<u32>() <= 1 => {
-                format!("Player {player} starts. A {SPAWN_ROLL} brings a pawn out")
-            }
-            (_, Stage::Roll) if self.memory.rolls > 0 => format!("Player {player} rolls again"),
-            (_, Stage::Roll) => format!("Player {player}'s turn"),
-            (_, Stage::Spend { value, .. }) if self.is_automatic(self.turn) => {
-                format!("Player {player} decides what to do with the {value}")
-            }
-            (_, Stage::End) if self.is_automatic(self.turn) => {
-                format!("Player {player} ends the turn")
-            }
-            (_, Stage::End) => {
-                let abilities = self
-                    .extras()
-                    .iter()
-                    .any(|a| matches!(a, Action::Use { .. }));
-                let what = if abilities {
-                    "use an ability"
-                } else {
-                    "give points or the key"
-                };
-                format!("Player {player}, {what}, or end the turn")
-            }
-            (_, Stage::Spend { value, bonus }) => self.ask_to_spend(value, bonus),
-        };
-        if self.news.is_empty() {
-            next
-        } else {
-            let news = self.news.join(", ");
-            format!("Player {} {news}. {next}", self.news_player + 1)
+        if self.stage == Stage::Over {
+            return format!("Player {} wins!", self.turn + 1);
         }
-    }
-
-    fn ask_to_spend(&self, value: u32, bonus: bool) -> String {
-        let player = self.turn + 1;
-        if self.can_continue() {
-            return if self.options().is_empty() {
-                format!("Player {player} can't use {value}: do one of the free actions, or go on")
-            } else {
-                format!("Player {player}, use an ability with the {value}, or go on")
-            };
+        if self.is_automatic(self.to_act()) {
+            return String::new();
         }
-        let other = if bonus { "" } else { ", choose an action" };
-        match self.selected {
-            Some(pawn) if self.destination(pawn).is_none() => {
-                format!("Player {player}, choose an action or pick another pawn")
+        if let Some(ask) = self.asking() {
+            return ask.text.clone();
+        }
+        match self.stage {
+            Stage::Draft => "Pick an ability".into(),
+            Stage::Roll if !self.may_wait() => String::new(),
+            Stage::Spend { value, bonus } if !self.can_continue() => {
+                match self.selected {
+                    // The dice does not show a bonus.
+                    None if bonus => format!("Pick a pawn: +{value}"),
+                    None => "Pick a pawn".into(),
+                    Some(_) => "Pick an action".into(),
+                }
             }
-            Some(_) => {
-                let clicks = if self.confirming { "again" } else { "twice" };
-                format!(
-                    "Player {player}, pick it {clicks} to move {value}{other} or pick another pawn"
-                )
-            }
-            None if bonus => format!("Player {player}, pick a pawn to move {value} extra squares"),
-            None => format!("Player {player}, pick a pawn to spend the {value} on"),
+            _ => "Pick an action".into(),
         }
     }
 }

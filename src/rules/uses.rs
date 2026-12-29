@@ -235,8 +235,6 @@ impl Match {
             Deed::AddRoll(most) => {
                 let sum = value + self.die()?;
                 if sum > most {
-                    self.news
-                        .push(format!("got {sum}, which wastes both rolls"));
                     return Ok(());
                 }
                 self.stage = Stage::Spend {
@@ -570,9 +568,9 @@ impl Match {
             self.sixth();
         }
         self.set(who, id, self.code(to));
-        match self.throw_from(who, to, n) {
-            Some(throw) => self.throw_key(throw)?,
-            None => self.news.push(format!("rolled {n}, too short to pass")),
+        // Unless it is too short to pass.
+        if let Some(throw) = self.throw_from(who, to, n) {
+            self.throw_key(throw)?;
         }
         self.set(who, id, 0);
         self.after_action()
@@ -656,18 +654,12 @@ impl Match {
             }
         }
         let foes = ways.into_iter().min_by_key(Vec::len).unwrap_or_default();
-        for foe in foes {
+        for _ in foes {
             self.dueled = true;
             let (ours, theirs) = (self.die()?, self.die()?);
-            let player = foe.0 + 1;
             if theirs >= ours {
-                self.news
-                    .push(format!("lost the duel {ours}–{theirs} to player {player}"));
                 return Ok(false);
             }
-            self.news.push(format!(
-                "won the duel {ours}–{theirs} against player {player}"
-            ));
         }
         Ok(true)
     }

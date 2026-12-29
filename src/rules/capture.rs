@@ -237,16 +237,6 @@ impl Match {
             was.points
         };
         self.memory.captors.insert(who.1);
-        let lost = if was.has_key {
-            " and destroyed its key"
-        } else {
-            ""
-        };
-        self.news.push(format!(
-            "captured pawn {} of player {}{lost}",
-            self.name(foe),
-            foe.0 + 1
-        ));
 
         if was.has_key {
             // Abilities can save it, but not on this pawn.
@@ -552,11 +542,6 @@ impl Match {
         if self.cell(target).is_none() {
             return Ok(false);
         }
-        self.news.push(format!(
-            "sent pawn {} of player {} home",
-            self.name(target),
-            target.0 + 1
-        ));
         if self.has_key(target) {
             self.lose_key(target)?;
         }

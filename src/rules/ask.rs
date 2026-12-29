@@ -45,6 +45,15 @@ pub(super) struct Paused {
     log: Vec<u32>,
 }
 
+/// A question, after the name of the ability that asks it, if one does.
+fn heading(id: u16, text: &str) -> String {
+    if id == 0 {
+        text.into()
+    } else {
+        format!("{}: {text}", catalog::get(id).name)
+    }
+}
+
 impl Match {
     /// The question to answer before anything else, if there is one.
     pub fn asking(&self) -> Option<&Ask> {
@@ -125,12 +134,6 @@ impl Match {
         }
     }
 
-    fn heading(&self, who: Who, id: u16, text: &str) -> String {
-        let name = if id == 0 { "" } else { catalog::get(id).name };
-        let colon = if id == 0 { "" } else { ": " };
-        format!("Player {}, {name}{colon}{text}", who.0 + 1)
-    }
-
     /// Asks for one of some labels, for an ability of a pawn.
     pub(super) fn pick_label(
         &mut self,
@@ -148,7 +151,7 @@ impl Match {
             cell: None,
             ability: None,
         };
-        let text = self.heading(who, id, text);
+        let text = heading(id, text);
         self.ask(who.0, text, labels.iter().map(choice).collect())
     }
 
@@ -207,7 +210,7 @@ impl Match {
                 ability: None,
             });
         }
-        let text = self.heading(who, id, text);
+        let text = heading(id, text);
         let i = self.ask(who.0, text, choices)?;
         Ok(pawns.get(i).copied())
     }
@@ -230,7 +233,7 @@ impl Match {
             ability: None,
         };
         let choices = cells.iter().map(choice).collect();
-        let text = self.heading(who, id, text);
+        let text = heading(id, text);
         let i = self.ask(who.0, text, choices)?;
         Ok(cells.get(i).copied())
     }
@@ -253,7 +256,7 @@ impl Match {
             ability: None,
         };
         let choices = cells.iter().map(Some).chain([None]).map(choice).collect();
-        let text = self.heading(who, id, text);
+        let text = heading(id, text);
         let i = self.ask(who.0, text, choices)?;
         Ok(cells.get(i).copied())
     }
@@ -276,7 +279,7 @@ impl Match {
             ability: Some(ability),
         };
         let choices = abilities.iter().map(choice).collect();
-        let text = self.heading(who, id, text);
+        let text = heading(id, text);
         let i = self.ask(who.0, text, choices)?;
         Ok(abilities.get(i).copied())
     }

@@ -218,9 +218,10 @@ pub struct GameView {
     /// something. false while a player has to choose, once the game is over, and
     /// if no roll can ever bring a pawn out.
     pub goes_on: bool,
-    /// How long to wait before that: enough to read the message.
+    /// How long to wait before that: enough to see what happened.
     pub delay_ms: u32,
-    /// What happened or what to do next, in one line.
+    /// What the player has to do, or who won, in a few words. Empty when there
+    /// is nothing to do or an automatic player does it.
     pub message: String,
 }
 
@@ -562,7 +563,7 @@ impl Game {
             message: if can_ever_spawn {
                 state.message()
             } else {
-                format!("This dice never rolls a {SPAWN_ROLL}, so no pawn can come out")
+                format!("No {SPAWN_ROLL} on this dice: no pawn can come out")
             },
         }
     }
@@ -1143,7 +1144,7 @@ mod tests {
         assert_eq!(v.moves[0].id, 1);
         assert_eq!(preview(&v), (vec![], None));
         assert!(v.goes_on && movable(&v).is_empty());
-        assert_eq!(v.message, "Player 1 moved 3. Player 2's turn");
+        assert_eq!(v.message, "");
         assert_eq!(turn(&g), 1);
     }
 
@@ -1375,18 +1376,18 @@ mod tests {
         let v = g.play(4);
         assert_eq!(movable(&v), [0, 1, 2]);
         assert!(v.actions.is_empty());
+        assert_eq!(v.message, "Pick a pawn");
         assert_eq!(labels(&g.click_pawn(0)), ["Move 4", "Bank 4 (4/15)"]);
-        assert_eq!(labels(&g.click_pawn(2)), ["Move 4"]);
+        let v = g.click_pawn(2);
+        assert_eq!(labels(&v), ["Move 4"]);
+        assert_eq!(v.message, "Pick an action");
         assert_eq!(
             labels(&g.click_pawn(1)),
             ["Move 4", "Bank 4: build the key"]
         );
         let v = press(&g, "Bank 4: build the key");
         assert!(v.pawns[1].has_key && v.moves.is_empty() && v.goes_on);
-        assert_eq!(
-            v.message,
-            "Player 1 banked 4 on pawn 2, built the key. Player 2's turn"
-        );
+        assert_eq!(v.message, "");
     }
 
     #[test]
@@ -1411,7 +1412,6 @@ mod tests {
         );
         let v = press(&g, "Pass the key to 3 (1 duel)");
         assert_eq!(v.delay_ms, DUEL_DELAY_MS);
-        assert!(v.message.contains(" the duel "), "{}", v.message);
         assert!(!v.pawns[0].has_key);
     }
 

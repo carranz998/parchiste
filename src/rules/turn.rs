@@ -87,7 +87,6 @@ impl Match {
             // The team it chose.
             if value == AGAIN_ROLL && self.var(s.who, s.id) == team as i64 + 1 {
                 self.set(s.who, s.id, 0);
-                self.news.push("lost a 6 to a hex".into());
                 value = s.count();
             }
         }
@@ -134,10 +133,6 @@ impl Match {
         if self.at_goal(who) || self.at_home(who) {
             return Ok(());
         }
-        self.news.push(format!(
-            "rolled a third {AGAIN_ROLL}, which sent pawn {} home",
-            self.name(who)
-        ));
         if self.has_key(who) {
             self.lose_key(who)?;
         }
@@ -227,7 +222,7 @@ impl Match {
         let who = if same {
             pawns.first().copied()
         } else {
-            self.pick((team, 0), 0, "who comes out?", &pawns, false)?
+            self.pick((team, 0), 0, "Who comes out?", &pawns, false)?
         };
         let Some(who) = who else { return Ok(false) };
         self.selected = None;
@@ -258,7 +253,6 @@ impl Match {
         let Some(plan) = self.exit_plan(who, cell, cell == start) else {
             return Ok(());
         };
-        self.news.push("brought a pawn out".into());
         self.fire(by, id);
         if let Some(id) = self.holds(who, Rule::ExitWhereLost) {
             self.set(who, id, 0);
@@ -373,7 +367,6 @@ impl Match {
         }
         while self.skips(self.turn) {
             let team = self.turn;
-            self.news.push(format!("player {} skips a turn", team + 1));
             // As if it had started and ended.
             self.turns[team] += 1;
             let turn = self.turns[team];
@@ -496,7 +489,7 @@ impl Match {
         let Some(pawns) = self.cell(foe).and_then(|c| self.barrier_on(c)) else {
             return Ok(());
         };
-        if let Some(p) = self.pick(foe, 0, "which pawn leaves the barrier?", &pawns, false)? {
+        if let Some(p) = self.pick(foe, 0, "Who leaves the barrier?", &pawns, false)? {
             self.hop((by, id), p, -1, false)?;
         }
         Ok(())

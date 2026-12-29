@@ -107,7 +107,7 @@ fn an_automatic_player_captures_when_it_can() {
     // Both can move, but only the first one captures.
     g.auto_act(&mut || 2);
     assert!(matches!(g.stage, Stage::Spend { value: 2, .. }));
-    assert_eq!(g.message(), "Player 1 decides what to do with the 2");
+    assert_eq!(g.message(), "");
     g.auto_act(&mut || 2);
     assert_eq!(g.pawns[1][0].progress, None);
 }

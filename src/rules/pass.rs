@@ -183,8 +183,6 @@ impl Match {
             self.last_used = Some(to.1);
             self.memory.used.insert(from.1);
         }
-        self.news
-            .push(format!("passed the key to pawn {}", self.name(to)));
         if let Some(again) = self.throw_from(from, to, throw.value) {
             throw.foes = again.foes;
         }
@@ -197,16 +195,9 @@ impl Match {
                 continue;
             }
             let (ours, theirs) = self.duel(&throw, foe)?;
-            let player = foe.0 + 1;
             if ours <= theirs {
-                self.news.push(format!(
-                    "lost the duel {ours}–{theirs} to player {player}, who destroyed the key"
-                ));
                 return self.intercepted(&throw, foe);
             }
-            self.news.push(format!(
-                "won the duel {ours}–{theirs} against player {player}"
-            ));
             self.won_duel(&throw, foe)?;
         }
         self.caught(&throw)
@@ -296,7 +287,6 @@ impl Match {
             .find_map(|w| self.has(w, Rule::ReturnLostKey));
         if let Some(s) = saves {
             self.fire(s.who, s.id);
-            self.news.push("but the key was saved".into());
         } else {
             self.lose_key(from)?;
         }

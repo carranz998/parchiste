@@ -49,12 +49,10 @@ impl Match {
                         gone = false;
                     } else {
                         self.tell(by, id);
-                        self.news.push("picked the key up".into());
                         self.take_key(who);
                     }
                 }
                 Marker::Key => {
-                    self.news.push("destroyed the key left there".into());
                     self.key_destroyed(by.0);
                 }
                 Marker::Snare if !ours && self.is_lone(who) => {
@@ -285,7 +283,6 @@ impl Match {
         let carrier = self.has_key(who);
         if carrier {
             self.pawn_mut(who).has_key = false;
-            self.news.push("used the key".into());
             self.key_gone(team);
             for s in self.ours(team, Rule::RollOnEntry) {
                 if team == self.turn {
@@ -314,7 +311,6 @@ impl Match {
     /// A pawn has got to the goal.
     pub(super) fn arrived(&mut self, who: Who, plan: &Plan) -> Res {
         let team = who.0;
-        self.news.push("got a pawn to the goal".into());
         self.pawn_mut(who).points = 0;
         let allies = self.allies(who);
         if let Some(s) = self.own(who, Rule::PointsAtGoal) {

@@ -218,7 +218,6 @@ impl Match {
                 self.enter_at(p, 0);
             }
         }
-        self.news_player = self.turn;
         Ok(())
     }
 

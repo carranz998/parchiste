@@ -106,8 +106,6 @@ impl Match {
     /// Spends a roll on points for a pawn.
     pub(super) fn bank(&mut self, who: Who, value: u32) -> Res {
         let worth = self.roll_worth(who.0, value);
-        self.news
-            .push(format!("banked {worth} on pawn {}", self.name(who)));
         let mut n = i64::from(worth);
         if let Some(s) = self.side_savings(who).filter(|_| self.team_key(who.0)) {
             // A twin key is noted once it is built.
@@ -233,7 +231,6 @@ impl Match {
         let pawn = self.pawn_mut(who);
         pawn.points = 0;
         pawn.has_key = true;
-        self.news.push("built the key".into());
         self.next_cost[team] = None;
         self.surcharge[team] = 0;
         self.spent
@@ -400,11 +397,6 @@ impl Match {
             return Ok(());
         }
         self.pay(from, given);
-        self.news.push(format!(
-            "gave {given} points from pawn {} to pawn {}",
-            self.name(from),
-            self.name(to)
-        ));
         let double = self.has(from, Rule::DoubleGift);
         self.receive(to, given)?;
         // The rest only as much as does not build the key.
@@ -430,11 +422,6 @@ impl Match {
 
     /// Gives the key to an ally by hand.
     pub(super) fn hand_over(&mut self, from: Who, to: Who) {
-        self.news.push(format!(
-            "gave the key from pawn {} to pawn {}",
-            self.name(from),
-            self.name(to)
-        ));
         self.move_key(from, to);
         if let Some(s) = self.has(from, Rule::ShieldOnHandOver) {
             self.fire(from, s.id);

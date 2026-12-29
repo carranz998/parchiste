@@ -589,14 +589,6 @@ impl Match {
         if let Some(limit) = ability.limit {
             self.spent.insert((who, id), limit);
         }
-        let news = if who.0 == self.news_player {
-            format!("used {}", ability.name)
-        } else {
-            format!("player {} used {}", who.0 + 1, ability.name)
-        };
-        if self.news.last() != Some(&news) {
-            self.news.push(news);
-        }
     }
 
     /// true if the roll in hand cannot be spent on a pawn in some way.
