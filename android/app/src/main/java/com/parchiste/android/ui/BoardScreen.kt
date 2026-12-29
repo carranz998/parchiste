@@ -38,6 +38,7 @@ import com.parchiste.android.AppTheme
 import com.parchiste.android.BoardState
 import com.parchiste.android.CurrentMatch
 import com.parchiste.android.SavedMatch
+import com.parchiste.android.abilities
 import com.parchiste.android.loadBoard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -72,6 +73,7 @@ fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
             is BoardState.Ready -> {
                 var view by remember(s) { mutableStateOf(s.game.view()) }
                 var moving by remember(s) { mutableStateOf<MovingPawns?>(null) }
+                var showAbilities by remember(s) { mutableStateOf(false) }
                 var leaving by remember(s) { mutableStateOf(false) }
                 BackHandler { if (SavedMatch.isUpToDate(s.game)) onBack() else leaving = true }
                 if (leaving) LeaveDialog(onLeave = onBack, onCancel = { leaving = false })
@@ -103,8 +105,10 @@ fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
                 }
                 val picking = view.draft != null && moving == null
                 LaunchedEffect(s, picking) {
+                    // Always, for the names of the abilities: a match that was
+                    // loaded may have nothing to pick.
+                    CurrentMatch.game = s.game
                     if (picking) {
-                        CurrentMatch.game = s.game
                         picker.launch(Intent(context, AbilityActivity::class.java))
                     }
                 }
@@ -139,9 +143,14 @@ fun BoardScreen(open: () -> Game, onBack: () -> Unit) {
                         // player who rolled it, and nothing to press.
                         view = moving?.before?.copy(roll = view.roll, actions = emptyList()) ?: view,
                         onAction = { action -> act { s.game.act(action) } },
+                        onAbilities = { showAbilities = true },
                         saveButton = { SaveButton(s.game) },
                         infoButton = { MatchInfoButton(s.game, view) },
                     )
+                }
+                // Over the board, which keeps its zoom.
+                if (showAbilities) {
+                    MatchAbilitiesScreen(view.pawns, abilities) { showAbilities = false }
                 }
             }
             is BoardState.Failed -> Column(
