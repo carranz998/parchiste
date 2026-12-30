@@ -11,6 +11,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use crate::auto;
 use crate::board::Board;
 use crate::config::BoardConfig;
 use crate::error::describe_build_errors;
@@ -57,7 +58,7 @@ impl Game {
         let mut state = game.state.lock().unwrap();
         state.automatic = numbers.map(|n| n as usize).collect();
         // They could be the first to pick.
-        state.auto_reply(&mut || roll_dice(dice_sides));
+        auto::reply(&mut state, &mut || roll_dice(dice_sides));
         drop(state);
         Ok(game)
     }
@@ -143,7 +144,7 @@ impl Game {
     pub fn go_on(&self) -> GameView {
         let mut state = self.state.lock().unwrap();
         if state.is_automatic(state.turn) {
-            state.auto_act(&mut || roll_dice(self.dice_sides));
+            auto::act(&mut state, &mut || roll_dice(self.dice_sides));
             return self.view_of(&mut state);
         }
         drop(state);
@@ -210,7 +211,7 @@ impl Game {
     /// The view of a state, with the moves since the last one, once the
     /// automatic players have answered what they were asked.
     fn view_of(&self, state: &mut Match) -> GameView {
-        state.auto_reply(&mut || roll_dice(self.dice_sides));
+        auto::reply(state, &mut || roll_dice(self.dice_sides));
         view_of(state, self.dice_sides)
     }
 }

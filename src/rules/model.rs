@@ -74,7 +74,7 @@ pub enum Action {
 
 impl Action {
     /// true for what the rules allow without abilities.
-    pub(super) fn is_plain(self) -> bool {
+    pub fn is_plain(self) -> bool {
         !matches!(self, Self::Use { .. } | Self::Step { .. })
     }
 }

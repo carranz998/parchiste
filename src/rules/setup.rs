@@ -179,7 +179,7 @@ impl Match {
     }
 
     /// Every ability nobody picked, banned or has.
-    pub(super) fn unpicked(&self) -> Vec<u16> {
+    pub fn unpicked(&self) -> Vec<u16> {
         catalog::numbers()
             .filter(|id| !self.draft.is_taken(*id))
             .collect()

@@ -13,9 +13,10 @@
 
 uniffi::setup_scaffolding!();
 
-// They depend on each other one way: `api` → `view` and `save` → `rules` → `board`,
+// They depend on each other one way: `api` → `view`, `save` and `auto` → `rules` → `board`,
 // and any of them on `config` and `error`.
 mod api;
+mod auto;
 mod board;
 mod config;
 mod error;

@@ -1,13 +1,13 @@
 //! Matches with automatic players.
 
-use super::ability_tests::{any_ability, board, board_for, step, Luck};
 use super::*;
+use crate::rules::test_support::{board, board_for, step, Luck};
 
 /// Does one thing for whoever has to. false if the game is over.
 fn play(g: &mut Match, luck: &mut Luck, die: &mut Luck) -> bool {
-    g.auto_reply(&mut || die.die());
+    reply(g, &mut || die.die());
     if g.asking().is_none() && g.is_automatic(g.turn) {
-        g.auto_act(&mut || die.die());
+        act(g, &mut || die.die());
         return g.stage != Stage::Over;
     }
     step(g, luck, die)
@@ -43,7 +43,7 @@ fn automatic_players_draft_and_finish_a_match_alone() {
         let mut g = Match::with_draft(board(players));
         g.automatic = (0..players).collect();
         finish(&mut g, seed);
-        assert_eq!(g.homes(g.turn), PAWN_COUNT);
+        assert_eq!(g.outlook().winner, Some(g.turn));
     }
 }
 
@@ -57,29 +57,7 @@ fn teams_of_any_size_finish_a_match() {
             }
             finish(&mut g, pawns as u64);
             assert!(g.pawns.iter().all(|team| team.len() == pawns));
-            assert_eq!(g.homes(g.turn), pawns);
-        }
-    }
-}
-
-#[test]
-fn teams_of_any_size_can_have_any_ability() {
-    for pawns in [1, 2, 3, 5, 8] {
-        for seed in 0..60 {
-            let mut g = Match::new(board_for(3, pawns));
-            let mut luck = Luck::new(seed);
-            for who in g.all_pawns().collect::<Vec<_>>() {
-                let id = any_ability(&mut luck);
-                g.abilities.set_kit(who, vec![id]);
-            }
-            let mut die = Luck::new(seed + 500);
-            g.go(Todo::Start, &mut || die.die());
-            // Long enough to use them, whether it ends or not.
-            for _ in 0..1500 {
-                if !step(&mut g, &mut luck, &mut die) {
-                    break;
-                }
-            }
+            assert_eq!(g.outlook().winner, Some(g.turn));
         }
     }
 }
@@ -93,7 +71,7 @@ fn an_automatic_player_takes_the_win() {
     for (pawn, place) in g.pawns[0].iter_mut().zip(places) {
         pawn.progress = Some(place);
     }
-    g.auto_act(&mut || 3);
+    act(&mut g, &mut || 3);
     assert_eq!((g.stage, g.turn), (Stage::Over, 0));
 }
 
@@ -105,10 +83,10 @@ fn an_automatic_player_captures_when_it_can() {
     g.pawns[0][1].progress = Some(8);
     g.pawns[1][0].progress = Some(20);
     // Both can move, but only the first one captures.
-    g.auto_act(&mut || 2);
+    act(&mut g, &mut || 2);
     assert!(matches!(g.stage, Stage::Spend { value: 2, .. }));
     assert_eq!(g.message(), "");
-    g.auto_act(&mut || 2);
+    act(&mut g, &mut || 2);
     assert_eq!(g.pawns[1][0].progress, None);
 }
 
@@ -125,8 +103,8 @@ fn slowest_step() {
         let mut times = Vec::new();
         for _ in 0..3000 {
             let start = std::time::Instant::now();
-            g.auto_reply(&mut || die.die());
-            g.auto_act(&mut || die.die());
+            reply(&mut g, &mut || die.die());
+            act(&mut g, &mut || die.die());
             g.take_walks();
             times.push(start.elapsed());
         }

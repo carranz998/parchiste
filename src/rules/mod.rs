@@ -12,18 +12,17 @@
 //! movement, [`landing`] for where it ends, [`capture`], [`points`] for banking and the key, [`pass`],
 //! [`turn`] for the rolls and the ends of a turn, [`uses`] for the ones the
 //! player starts, and [`setup`] for the draft. Their texts are in [`catalog`]. When an ability has a choice, the match stops with a
-//! question, for any player: see [`ask`]. The teams that nobody plays by hand are
-//! in [`auto`].
+//! question, for any player: see [`ask`].
 //!
 //! What they all talk about is in [`model`], and what a [`Match`] is made of in
 //! [`effects`], [`turn_state`], [`ability_state`], [`points`] and [`ask`].
 //!
 //! This module draws nothing and rolls nothing: [`crate::api`] hands it the
-//! dice and [`crate::view`] shows the result.
+//! dice and [`crate::view`] shows the result. The teams that nobody plays by hand are
+//! in [`crate::auto`], which judges a match by its [`outlook`].
 
 mod ability_state;
 mod ask;
-mod auto;
 mod capture;
 pub mod catalog;
 mod changes;
@@ -31,6 +30,7 @@ mod effects;
 mod landing;
 mod model;
 mod moves;
+mod outlook;
 mod pass;
 mod points;
 mod prices;
@@ -63,6 +63,8 @@ pub use effects::Token;
 #[cfg(test)]
 pub use model::PAWN_COUNT;
 pub use model::{Action, Die, Pawn, Pawns, Stage, Walk, Who, SPAWN_ROLL};
+pub use outlook::{Outlook, PawnOutlook, Place};
+pub use prices::LEAST_KEY;
 pub use setup::Draft;
 
 /// A game in progress.
@@ -594,6 +596,6 @@ impl Match {
 #[cfg(test)]
 mod ability_tests;
 #[cfg(test)]
-mod auto_tests;
+pub mod test_support;
 #[cfg(test)]
 mod tests;

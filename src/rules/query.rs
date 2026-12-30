@@ -37,6 +37,28 @@ impl Source {
 }
 
 impl Match {
+    // The players.
+
+    pub fn is_automatic(&self, player: usize) -> bool {
+        self.automatic.contains(&player)
+    }
+
+    /// Who has to do something: answer, pick an ability or play.
+    pub fn to_act(&self) -> usize {
+        match self.asking() {
+            Some(ask) => ask.player,
+            None if self.stage == Stage::Draft => self.draft.player(),
+            None => self.turn,
+        }
+    }
+
+    /// Counts one more thing that an automatic player does in this turn, and
+    /// returns how many there are.
+    pub fn count_choice(&mut self) -> u32 {
+        self.now.memory.choices += 1;
+        self.now.memory.choices
+    }
+
     // The pawns.
 
     /// Pawns of each player.

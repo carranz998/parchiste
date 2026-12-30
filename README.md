@@ -95,7 +95,7 @@ An automatic team picks its abilities at random, and then does everything else
 by itself: it rolls, moves, banks, passes, uses abilities and answers questions,
 one thing at a time so that it can be followed. It tries everything it can do on
 a copy of the match, with other dice, and does what leaves it best
-(`src/rules/auto.rs`). It cannot see a roll before it is made.
+(`src/auto/`). It cannot see a roll before it is made.
 
 ### Pawns per team
 

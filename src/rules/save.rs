@@ -46,8 +46,8 @@ pub(super) mod pairs {
 
 #[cfg(test)]
 mod tests {
-    use super::super::ability_tests::{any_ability, board_for, step, Luck};
     use super::super::ask::Todo;
+    use super::super::test_support::{any_ability, board_for, step, Luck};
     use super::*;
 
     /// Matches with random abilities go on in the same way when they are saved
