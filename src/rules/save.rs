@@ -2,19 +2,20 @@
 //!
 //! All of [`Match`] is saved but its board, which never changes and can be
 //! built again. That includes a question in progress, with the copy of the
-//! match its action is done again from: see [`ask`].
+//! match its action is done again from: see [`super::ask`].
 
-use super::*;
+use std::sync::Arc;
+
+use crate::board::Board;
+
+use super::Match;
 
 impl Match {
     /// Puts a match that was just read on its board.
     pub fn placed_on(mut self, board: Arc<Board>) -> Self {
-        if let Some(mut paused) = self.paused.take() {
-            paused.saved = paused.saved.placed_on(Arc::clone(&board));
-            self.paused = Some(paused);
-        }
+        self.replay.place_on(&board);
         self.board = board;
-        self.learn();
+        self.abilities.learn();
         self
     }
 }
@@ -46,6 +47,7 @@ pub(super) mod pairs {
 #[cfg(test)]
 mod tests {
     use super::super::ability_tests::{any_ability, board_for, step, Luck};
+    use super::super::ask::Todo;
     use super::*;
 
     /// Matches with random abilities go on in the same way when they are saved
@@ -59,7 +61,7 @@ mod tests {
             let mut luck = Luck::new(seed);
             for who in g.all_pawns().collect::<Vec<_>>() {
                 let id = any_ability(&mut luck);
-                g.set_kit(who, vec![id]);
+                g.abilities.set_kit(who, vec![id]);
             }
             g.go(Todo::Start, &mut || 3);
             let mut twin = g.clone();

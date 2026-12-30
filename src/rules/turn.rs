@@ -1,6 +1,16 @@
 //! Rolls, coming out, and the start and the end of a turn.
 
-use super::*;
+use super::ask::Res;
+use super::catalog::Limit;
+use super::changes::Rule;
+use super::effects::{End, Kind};
+use super::model::{
+    Stage, Who, AGAIN_LIMIT, AGAIN_ROLL, CAPTURE_BONUS, SPAWN_ROLL, SQUARE_CAPACITY,
+};
+use super::moves;
+use super::query::Source;
+use super::turn_state::{Bind, Bonus, Only};
+use super::Match;
 
 impl Match {
     // Rolls.
@@ -9,7 +19,7 @@ impl Match {
     pub(super) fn rolled(&mut self, value: u32) -> Res {
         let team = self.turn;
         let mut value = value;
-        self.memory.rolls += 1;
+        self.now.memory.rolls += 1;
         for s in self.theirs_on(team, Rule::GuessRoll) {
             let sides: Vec<u32> = (0..=6).collect();
             if self.pick_number(s.who, s.id, "guess this roll (0 for no)", &sides)? == value {
@@ -19,19 +29,19 @@ impl Match {
         value = self.foes_meddle(value)?;
         self.roll = Some(value);
         self.roller = Some(team);
-        if value == AGAIN_ROLL && !self.quiet {
+        if value == AGAIN_ROLL && !self.now.quiet {
             self.sixth();
         }
         for s in self.theirs_on(team, Rule::CancelSix) {
             let text = format!("pay {} points to cancel their extra roll?", s.n);
-            if self.encore
+            if self.now.encore
                 && value == AGAIN_ROLL
                 && self.points(s.who) >= s.count()
                 && self.may(s.who, s.id, &text)?
             {
                 self.fire(s.who, s.id);
                 self.pay(s.who, s.count());
-                self.encore = false;
+                self.now.encore = false;
             }
         }
         // What was banked is at stake.
@@ -51,10 +61,10 @@ impl Match {
             let text = format!("end their turn before they use the {value}?");
             if self.may(s.who, s.id, &text)? {
                 self.fire(s.who, s.id);
-                self.again = 0;
-                self.encore = false;
-                self.extra.clear();
-                self.rests.clear();
+                self.now.sixes = 0;
+                self.now.encore = false;
+                self.now.extra.clear();
+                self.now.rests.clear();
                 self.selected = None;
                 return self.after_action();
             }
@@ -70,7 +80,7 @@ impl Match {
                 let text = "which pawn has to use this roll?";
                 if let Some(p) = self.pick(s.who, s.id, text, &pawns, true)? {
                     self.fire(s.who, s.id);
-                    self.bind = Some(Bind {
+                    self.now.bind = Some(Bind {
                         pawn: Some(p.1),
                         what: Only::Any,
                     });
@@ -116,8 +126,8 @@ impl Match {
 
     /// A 6 gives another roll.
     pub(super) fn sixth(&mut self) {
-        self.again += 1;
-        self.encore = self.again < AGAIN_LIMIT;
+        self.now.sixes += 1;
+        self.now.encore = self.now.sixes < AGAIN_LIMIT;
     }
 
     /// Sends the last pawn used home, unless it is already at the goal.
@@ -128,7 +138,7 @@ impl Match {
             self.hop(s.by(), s.who, s.n, true)?;
             return Ok(());
         }
-        let Some(who) = self.last_used.map(|p| (team, p)) else {
+        let Some(who) = self.now.last_used.map(|p| (team, p)) else {
             return Ok(());
         };
         if self.at_goal(who) || self.at_home(who) {
@@ -259,8 +269,8 @@ impl Match {
             self.set(who, id, 0);
         }
         if team == self.turn {
-            self.last_used = Some(who.1);
-            self.memory.used.insert(who.1);
+            self.now.last_used = Some(who.1);
+            self.now.memory.used.insert(who.1);
         }
         let victims = self.victims(&plan);
         let points = self.points(who);
@@ -332,7 +342,7 @@ impl Match {
         if let Some(s) = self.has(who, Rule::ExitRolls).filter(|_| team == self.turn) {
             self.fire(who, s.id);
             // Their 6s are just a number.
-            self.extra.extend(vec![true; s.n as usize]);
+            self.now.extra.extend(vec![true; s.n as usize]);
         }
         if let Some(s) = self.has(who, Rule::ExitMovesAllies) {
             self.offer_all(s.by(), s.n)?;
@@ -361,8 +371,8 @@ impl Match {
         let old = self.turn;
         let turn = self.turns[old];
         self.expire(|e| e == End::Now || matches!(e, End::Turn(p, n) if p == old && n <= turn));
-        self.return_loans();
-        let again = self.memory.again;
+        self.abilities.return_loans();
+        let again = self.now.memory.again;
         if !again {
             self.turn = (old + 1) % self.pawns.len();
         }
@@ -394,8 +404,7 @@ impl Match {
     fn renew(&mut self, team: usize) {
         self.expire(|e| e == End::Start(team));
         self.tokens.retain(|t| t.until != Some(team));
-        self.spent
-            .retain(|&(w, _), limit| w.0 != team || *limit != Limit::Turn);
+        self.abilities.renew(team, Limit::Turn);
     }
 
     /// Starts the turn of a player, `gifted` if an ability gave it.
@@ -404,22 +413,11 @@ impl Match {
         self.stage = Stage::Roll;
         self.selected = None;
         self.confirming = false;
-        self.again = 0;
-        self.encore = false;
-        self.extra.clear();
-        self.quiet = false;
-        self.last_used = None;
-        self.bind = None;
-        self.rests.clear();
-        self.barred.clear();
-        self.memory = TurnMemory {
-            gifted,
-            ..TurnMemory::default()
-        };
+        self.now.next(gifted);
         self.turns[team] += 1;
         self.renew(team);
-        self.memory.start = self.pawns[team].iter().map(|p| p.progress).collect();
-        if self.known == [0; 16] {
+        self.now.memory.start = self.pawns[team].iter().map(|p| p.progress).collect();
+        if self.abilities.is_empty() {
             return Ok(());
         }
         self.start_effects(team)
@@ -499,17 +497,17 @@ impl Match {
     /// What abilities do when a turn ends.
     pub(super) fn finish_turn(&mut self) -> Res {
         let team = self.turn;
-        if self.known == [0; 16] {
+        if self.abilities.is_empty() {
             return Ok(());
         }
         for s in self.ours_on(team, Rule::CaptureRoll) {
-            if self.memory.captors.contains(&s.who.1) {
+            if self.now.memory.captors.contains(&s.who.1) {
                 self.fire(s.who, s.id);
-                self.extra.push(true);
+                self.now.extra.push(true);
             }
         }
         for s in self.ours_on(team, Rule::ShieldIdle) {
-            if !self.memory.moved.contains(&s.who.1) {
+            if !self.now.memory.moved.contains(&s.who.1) {
                 self.fire(s.who, s.id);
                 self.shield(s.who, s.id);
             }
@@ -526,7 +524,7 @@ impl Match {
         }
         for s in self.ours_on(team, Rule::Retrace) {
             let w = s.who;
-            let start = self.memory.start[w.1].and_then(|p| self.board.track_index(team, p));
+            let start = self.now.memory.start[w.1].and_then(|p| self.board.track_index(team, p));
             if let Some(start) = start.filter(|&c| Some(c) != self.cell(w) && self.has_room(w, c)) {
                 if self.may(w, s.id, "go back to where it started the turn?")? {
                     self.fire(w, s.id);
@@ -539,7 +537,7 @@ impl Match {
 
     /// Lets the player use a bonus.
     pub(super) fn start_bonus(&mut self, bonus: Bonus) -> Res {
-        self.bonus = Some(bonus);
+        self.now.bonus = Some(bonus);
         self.wait_to_spend(bonus.n, true);
         Ok(())
     }

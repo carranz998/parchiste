@@ -1,3 +1,4 @@
+use super::model::SQUARE_CAPACITY;
 use super::*;
 use crate::config::BoardConfig;
 
@@ -168,7 +169,7 @@ fn a_third_six_after_a_pass_destroys_the_key() {
 #[test]
 fn a_third_six_spares_a_pawn_at_the_goal() {
     let mut g = game([at(GOAL - 6), at(1), at(2), HOME], [HOME; 4]);
-    g.again = 2;
+    g.now.sixes = 2;
     roll(&mut g, 6);
     act(&mut g, Action::Move(0));
     // The bonus is the last move, so that pawn pays.
@@ -176,7 +177,7 @@ fn a_third_six_spares_a_pawn_at_the_goal() {
     assert_eq!(g.pawns[0], [at(GOAL), HOME, at(2), HOME]);
 
     let mut g = game([at(GOAL - 6), HOME, HOME, HOME], [HOME; 4]);
-    g.again = 2;
+    g.now.sixes = 2;
     roll(&mut g, 6);
     assert_eq!(g.pawns[0][0], at(GOAL));
     assert_eq!(g.turn, 1);
@@ -577,7 +578,7 @@ fn a_six_in_a_duel_is_not_a_turn_roll() {
     let mut g = game([carrier(10), at(12), HOME, HOME], foes);
     roll(&mut g, 4);
     pass(&mut g, 1, &[6, 1]);
-    assert_eq!((g.turn, g.again), (1, 0));
+    assert_eq!((g.turn, g.now.sixes), (1, 0));
 }
 
 #[test]

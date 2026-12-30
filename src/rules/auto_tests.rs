@@ -70,7 +70,7 @@ fn teams_of_any_size_can_have_any_ability() {
             let mut luck = Luck::new(seed);
             for who in g.all_pawns().collect::<Vec<_>>() {
                 let id = any_ability(&mut luck);
-                g.set_kit(who, vec![id]);
+                g.abilities.set_kit(who, vec![id]);
             }
             let mut die = Luck::new(seed + 500);
             g.go(Todo::Start, &mut || die.die());

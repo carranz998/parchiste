@@ -15,15 +15,21 @@
 //! question, for any player: see [`ask`]. The teams that nobody plays by hand are
 //! in [`auto`].
 //!
+//! What they all talk about is in [`model`], and what a [`Match`] is made of in
+//! [`effects`], [`turn_state`], [`ability_state`], [`points`] and [`ask`].
+//!
 //! This module draws nothing and rolls nothing: [`crate::api`] hands it the
 //! dice and [`crate::view`] shows the result.
 
+mod ability_state;
 mod ask;
 mod auto;
 mod capture;
 pub mod catalog;
 mod changes;
+mod effects;
 mod landing;
+mod model;
 mod moves;
 mod pass;
 mod points;
@@ -33,262 +39,36 @@ mod save;
 mod setup;
 pub mod tags;
 mod turn;
+mod turn_state;
 mod uses;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::board::Board;
-pub use ask::Choice;
-use ask::{Paused, Res};
-use catalog::Limit;
-use changes::{Change, Cost, Marker, Rule, When};
+
+use ability_state::AbilityState;
+use ask::{Replay, Res, Todo};
+use changes::{Cost, Rule};
+use effects::Effect;
+use model::{AGAIN_LIMIT, AGAIN_ROLL};
 use moves::Plan;
+use points::KeyCosts;
+use turn_state::{Bind, Only, TurnState};
+
+pub use ask::Choice;
+pub use effects::Token;
+#[cfg(test)]
+pub use model::PAWN_COUNT;
+pub use model::{Action, Die, Pawn, Pawns, Stage, Walk, Who, SPAWN_ROLL};
 pub use setup::Draft;
 
-/// The roll that brings a pawn out.
-pub const SPAWN_ROLL: u32 = 5;
-/// The roll that gives another one.
-const AGAIN_ROLL: u32 = 6;
-/// What an [`AGAIN_ROLL`] is worth to a team with no pawns at home.
-const FULL_WORTH: u32 = 7;
-/// This many [`AGAIN_ROLL`]s in one turn send the last pawn used home.
-const AGAIN_LIMIT: u32 = 3;
-/// Squares to move after capturing a pawn.
-const CAPTURE_BONUS: u32 = 20;
-/// Squares to move after getting a pawn to the goal.
-const GOAL_BONUS: u32 = 10;
-/// The most pawns on one square, except the goal.
-const SQUARE_CAPACITY: usize = 2;
-/// Pawns of a player in the tests, unless they say otherwise.
-#[cfg(test)]
-pub const PAWN_COUNT: usize = 4;
-/// In place of a pawn's number, for what affects a whole team.
-const TEAM: usize = usize::MAX;
-
-/// A pawn: its player and its place in the team.
-pub type Who = (usize, usize);
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Pawn {
-    /// Steps from its start square (see [`Board::advance`]); `None` at home.
-    pub progress: Option<usize>,
-    /// Points banked on it. Only some abilities let it hold as many as
-    /// the key costs.
-    pub points: u32,
-    /// true for the carrier. A team has at most one, but for one ability.
-    pub has_key: bool,
-    /// true once it has done a full lap since it came out: see
-    /// [`Match::has_lapped`].
-    pub lapped: bool,
-    /// Times it went back past its start before its first lap: the squares up to
-    /// its start again are not a lap.
-    pub behind: u32,
-}
-
-/// Every pawn, by player. All have the same number, [`Match::pawn_count`].
-pub type Pawns = Vec<Vec<Pawn>>;
-
-/// Something the player whose turn it is can do, on their own pawns.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Action {
-    /// Spends the roll, or a bonus, to move a pawn.
-    Move(usize),
-    /// Spends the roll to add its value as points to a pawn.
-    Bank(usize),
-    /// Spends the roll to send the key to a pawn.
-    Pass(usize),
-    /// Gives a pawn's key, or else all its points, to one on the same square.
-    /// Free.
-    Give { from: usize, to: usize },
-    /// Stops waiting for a free action when there is nothing else to do.
-    Continue,
-    /// Rolls, when an ability could be used first.
-    Roll,
-    /// Moves a pawn in another way, thanks to an ability.
-    Step {
-        pawn: usize,
-        ability: u16,
-        to: usize,
-    },
-    /// Uses a pawn's ability. Ability 0 brings the pawn out.
-    Use { pawn: usize, ability: u16 },
-}
-
-/// What the game waits for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Stage {
-    /// The abilities, before the first turn.
-    Draft,
-    /// A roll.
-    Roll,
-    /// An action that spends `value`: the roll, or a bonus, which only moves.
-    Spend { value: u32, bonus: bool },
-    /// The end of the turn, which the player can put off for free actions.
-    End,
-    /// Nothing: the player whose turn it is has won.
-    Over,
-}
-
-/// One pawn changing place, to animate it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Walk {
-    pub player: usize,
-    pub pawn: usize,
-    /// Every place it walks through, as [`Pawn::progress`], the last one too.
-    /// Empty when it flies out of home, back to it or anywhere.
-    pub path: Vec<usize>,
-    /// Every pawn, before and after.
-    pub before: Pawns,
-    pub after: Pawns,
-}
-
-/// Rolls one die.
-pub type Die<'a> = &'a mut dyn FnMut() -> u32;
-
-/// A marker an ability left on a square of the track.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Token {
-    /// The ability it belongs to.
-    pub ability: u16,
-    pub by: Who,
-    /// Its square, along the ring.
-    pub cell: usize,
-    /// It goes when this player's turn starts.
-    until: Option<usize>,
-}
-
-impl Token {
-    pub fn name(&self) -> &'static str {
-        catalog::get(self.ability).name
-    }
-
-    /// What it does.
-    fn marker(&self) -> Option<Marker> {
-        catalog::get(self.ability).parts.marker
-    }
-}
-
-/// A [`Change`] at work: whose it is and the ability it comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Source {
-    who: Who,
-    id: u16,
-    n: i64,
-    reach: usize,
-}
-
-impl Source {
-    fn by(self) -> (Who, u16) {
-        (self.who, self.id)
-    }
-
-    /// `n` for points and dice.
-    fn count(self) -> u32 {
-        self.n as u32
-    }
-}
-
-/// A move of 20 or 10 still due.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-struct Bonus {
-    n: u32,
-    /// The pawn that earned it.
-    earner: usize,
-    /// For a capture, not for the goal.
-    capture: bool,
-    /// Only the earner can use it.
-    own: bool,
-}
-
-/// What an effect does while it lasts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-enum Kind {
-    /// Nobody captures it.
-    Shield,
-    NoMove,
-    NoBank,
-    /// Its team cannot pass the key.
-    NoPass,
-    /// Its next move with a roll goes back.
-    Confused,
-    /// Its team skips that turn.
-    Skip,
-    /// It blocks like a barrier.
-    Wall,
-    /// The team of who marked it captures it from one square away too.
-    Prey,
-    /// Its team's gate is shut.
-    Shut,
-    /// It cannot use its ability.
-    Mute,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-enum End {
-    /// When this player's turn starts.
-    Start(usize),
-    /// It only works in one turn of a player, by its number.
-    Turn(usize, u32),
-    /// With the turn in progress.
-    Now,
-    Never,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-struct Effect {
-    kind: Kind,
-    who: Who,
-    by: Who,
-    ability: u16,
-    end: End,
-}
-
-/// What is only known for the turn in progress.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-struct TurnMemory {
-    /// Its team plays again after this turn.
-    again: bool,
-    /// This is a turn an ability gave.
-    gifted: bool,
-    /// Turn rolls so far.
-    rolls: u32,
-    /// Pawns a roll was used on.
-    used: BTreeSet<usize>,
-    moved: BTreeSet<usize>,
-    captors: BTreeSet<usize>,
-    /// Where the team was.
-    start: Vec<Option<usize>>,
-    /// What was done at the end of the turn is done.
-    ended: bool,
-    /// Its team has done something, even before rolling.
-    #[serde(default)]
-    acted: bool,
-    /// Things an automatic player has done.
-    choices: u32,
-}
-
-/// A roll that can only be spent in some way.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-struct Bind {
-    /// Only on this pawn, if any.
-    pawn: Option<usize>,
-    what: Only,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-enum Only {
-    Any,
-    Move,
-    Pass,
-    NoMove,
-    NoBank,
-    NoPass,
-}
-
 /// A game in progress.
+///
+/// What belongs together is in a struct of its own. They are saved as if all their
+/// fields were here, so the matches saved before there were any can be read.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Match {
     /// Not saved: see [`Match::placed_on`].
@@ -297,6 +77,8 @@ pub struct Match {
     pub pawns: Pawns,
     /// The player whose turn it is, or the winner once the game is over.
     pub turn: usize,
+    /// Turns each player has started.
+    turns: Vec<u32>,
     /// The last roll, whoever rolled it.
     pub roll: Option<u32>,
     /// Who rolled it.
@@ -315,77 +97,22 @@ pub struct Match {
     pub automatic: BTreeSet<usize>,
     /// The markers on the board.
     pub tokens: Vec<Token>,
-    /// The moves still due for captures and goals, and the one being used.
-    bonuses: Vec<Bonus>,
-    bonus: Option<Bonus>,
-    /// [`AGAIN_ROLL`]s in this turn.
-    again: u32,
-    /// The last roll gives another.
-    encore: bool,
-    /// More rolls due, and whether their 6s are just a number.
-    extra: Vec<bool>,
-    quiet: bool,
-    /// The pawn last moved, banked on or passed the key to in this turn.
-    last_used: Option<usize>,
-    /// Walks of the last action, and those of the ones before it.
-    walks: Vec<Walk>,
-    older: Vec<Walk>,
-    /// Each pawn's abilities.
-    kits: Vec<Vec<Vec<u16>>>,
-    /// The abilities in `kits`, one bit each, to rule the others out fast.
-    known: [u64; 16],
-    /// The rules they change, one bit each. Not saved: `kits` says it.
-    #[serde(skip)]
-    changed: [u64; Rule::WORDS],
-    /// Abilities that cannot be used again yet.
-    #[serde(with = "save::pairs")]
-    spent: BTreeMap<(Who, u16), Limit>,
-    /// What an ability remembers of its pawn.
-    #[serde(with = "save::pairs")]
-    vars: BTreeMap<(Who, u16), i64>,
     effects: Vec<Effect>,
-    memory: TurnMemory,
-    bind: Option<Bind>,
-    /// Parts of a roll still to spend.
-    rests: Vec<(u32, Option<Bind>)>,
-    /// Abilities pawns only have until the end of the turn.
-    loans: Vec<(Who, u16)>,
-    /// Moves a foe has just undone, which cannot be repeated.
-    barred: Vec<(usize, usize)>,
-    /// Turns each player has started.
-    turns: Vec<u32>,
-    /// What each team's next key costs, if it is cheaper.
-    next_cost: Vec<Option<u32>>,
-    /// What foes add to it.
-    surcharge: Vec<u32>,
-    /// The question that stops the match.
-    paused: Option<Box<Paused>>,
-    /// The dice and answers of the action in progress, and how many it used.
-    log: Vec<u32>,
-    cursor: usize,
+    /// The turn in progress.
+    #[serde(flatten)]
+    now: TurnState,
+    #[serde(flatten)]
+    abilities: AbilityState,
+    #[serde(flatten)]
+    costs: KeyCosts,
+    #[serde(flatten)]
+    replay: Replay,
     /// Moves inside moves, to stop two markers from bouncing a pawn for ever.
     depth: u32,
-    /// Walks of the action in progress already shown.
-    shown: usize,
     /// Every ability that did something, for the tests.
     #[cfg(test)]
     #[serde(skip)]
     pub fired: BTreeSet<u16>,
-}
-
-/// What a player did, to do it again with more answers.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-enum Todo {
-    Start,
-    Roll(u32),
-    Act(Action),
-}
-
-impl Action {
-    /// true for what the rules allow without abilities.
-    fn is_plain(self) -> bool {
-        !matches!(self, Self::Use { .. } | Self::Step { .. })
-    }
 }
 
 impl Match {
@@ -398,6 +125,7 @@ impl Match {
             pawns: vec![vec![Pawn::default(); pawns]; players],
             board: Arc::new(board),
             turn: 0,
+            turns,
             roll: None,
             roller: None,
             stage: Stage::Roll,
@@ -407,76 +135,36 @@ impl Match {
             draft: Draft::default(),
             automatic: BTreeSet::new(),
             tokens: Vec::new(),
-            bonuses: Vec::new(),
-            bonus: None,
-            again: 0,
-            encore: false,
-            extra: Vec::new(),
-            quiet: false,
-            last_used: None,
-            walks: Vec::new(),
-            older: Vec::new(),
-            kits: vec![vec![Vec::new(); pawns]; players],
-            known: [0; 16],
-            changed: [0; Rule::WORDS],
-            spent: BTreeMap::new(),
-            vars: BTreeMap::new(),
             effects: Vec::new(),
-            memory: TurnMemory {
-                start: vec![None; pawns],
-                ..TurnMemory::default()
-            },
-            bind: None,
-            rests: Vec::new(),
-            loans: Vec::new(),
-            barred: Vec::new(),
-            turns,
-            next_cost: vec![None; players],
-            surcharge: vec![0; players],
-            paused: None,
-            log: Vec::new(),
-            cursor: 0,
-            shown: 0,
+            now: TurnState::first(pawns),
+            abilities: AbilityState::new(players, pawns),
+            costs: KeyCosts::new(players),
+            replay: Replay::default(),
             depth: 0,
             #[cfg(test)]
             fired: BTreeSet::new(),
         }
     }
 
-    /// Takes the walks since the last call, in order.
-    pub fn take_walks(&mut self) -> Vec<Walk> {
-        let mut walks = std::mem::take(&mut self.older);
-        let mut new = self.walks.split_off(self.shown.min(self.walks.len()));
-        if self.paused.is_some() {
-            // The whole action is done again after the answer.
-            self.shown += new.len();
-        } else {
-            self.shown = 0;
-            self.walks.clear();
-        }
-        walks.append(&mut new);
-        walks
-    }
-
     // What the player does.
 
     /// Applies a roll. Does nothing unless one is due.
     pub fn roll(&mut self, value: u32, die: Die) {
-        if self.stage == Stage::Roll && self.paused.is_none() {
+        if self.stage == Stage::Roll && self.asking().is_none() {
             self.go(Todo::Roll(value), die);
         }
     }
 
     /// Does an action. Does nothing if it is not one of the possible ones.
     pub fn act(&mut self, action: Action, die: Die) {
-        let possible = self.paused.is_none()
+        let possible = self.asking().is_none()
             && match action {
                 Action::Continue => self.can_continue(),
                 Action::Roll => self.stage == Stage::Roll,
                 _ => self.options().contains(&action) || self.extras().contains(&action),
             };
         if possible {
-            self.memory.acted = true;
+            self.now.memory.acted = true;
             self.go(Todo::Act(action), die);
         }
     }
@@ -484,7 +172,7 @@ impl Match {
     /// Selects a pawn, or moves it if it was the last one clicked since there
     /// is a roll to spend.
     pub fn click(&mut self, pawn: usize, die: Die) {
-        if self.paused.is_some() {
+        if self.asking().is_some() {
             return;
         }
         let again = self.confirming && self.selected == Some(pawn);
@@ -690,8 +378,8 @@ impl Match {
                 self.move_by((self.turn, pawn), ability, Some(to), value, bonus)?
             }
             Action::Bank(pawn) => {
-                self.last_used = Some(pawn);
-                self.memory.used.insert(pawn);
+                self.now.last_used = Some(pawn);
+                self.now.memory.used.insert(pawn);
                 self.bank((self.turn, pawn), value)?;
                 true
             }
@@ -702,7 +390,7 @@ impl Match {
                 true
             }
             Action::Use { pawn, ability } => {
-                self.memory.used.insert(pawn);
+                self.now.memory.used.insert(pawn);
                 self.do_use((self.turn, pawn), ability)?
             }
             _ => false,
@@ -717,7 +405,9 @@ impl Match {
                         Action::Pass(_) => Only::NoPass,
                         _ => Only::NoMove,
                     };
-                    self.rests.push((value, Some(Bind { pawn: None, what })));
+                    self.now
+                        .rests
+                        .push((value, Some(Bind { pawn: None, what })));
                 }
             }
             self.after_action()
@@ -745,12 +435,12 @@ impl Match {
         };
         let from = plan.from;
         let to = plan.to;
-        self.last_used = Some(who.1);
-        self.memory.used.insert(who.1);
+        self.now.last_used = Some(who.1);
+        self.now.memory.used.insert(who.1);
         if self.travel(plan)? {
             return Ok(true);
         }
-        self.barred.push((who.1, to));
+        self.now.barred.push((who.1, to));
         debug_assert!(self.pawns[who.0][who.1].progress.is_some() || from == 0);
         Ok(false)
     }
@@ -771,7 +461,7 @@ impl Match {
         if before[who.0][who.1].progress == to {
             return;
         }
-        self.walks.push(Walk {
+        self.replay.note(Walk {
             player: who.0,
             pawn: who.1,
             path: path.to_vec(),
@@ -783,36 +473,36 @@ impl Match {
     /// What comes after an action: the win, a bonus, another roll or the end of
     /// the turn.
     fn after_action(&mut self) -> Res {
-        self.bind = None;
-        self.bonus = None;
-        self.barred.clear();
+        self.now.bind = None;
+        self.now.bonus = None;
+        self.now.barred.clear();
         self.confirming = false;
         if self.has_won() {
             self.win();
             return Ok(());
         }
-        if let Some(bonus) = self.bonuses.pop() {
+        if let Some(bonus) = self.now.bonuses.pop() {
             return self.start_bonus(bonus);
         }
-        if let Some((value, bind)) = self.rests.pop() {
-            self.bind = bind;
+        if let Some((value, bind)) = self.now.rests.pop() {
+            self.now.bind = bind;
             self.wait_to_spend(value, false);
             return Ok(());
         }
         if self.next_roll() {
             return Ok(());
         }
-        if self.again == AGAIN_LIMIT && self.roll == Some(AGAIN_ROLL) && !self.quiet {
+        if self.now.sixes == AGAIN_LIMIT && self.roll == Some(AGAIN_ROLL) && !self.now.quiet {
             // Once, even if the turn goes on.
-            self.again += 1;
+            self.now.sixes += 1;
             self.punish()?;
         }
-        if !self.memory.ended {
-            self.memory.ended = true;
+        if !self.now.memory.ended {
+            self.now.memory.ended = true;
             self.finish_turn()?;
         }
         // Either could give more to do.
-        if let Some(bonus) = self.bonuses.pop() {
+        if let Some(bonus) = self.now.bonuses.pop() {
             return self.start_bonus(bonus);
         }
         if !self.next_roll() {
@@ -824,10 +514,10 @@ impl Match {
 
     /// Waits for the next roll of this turn, if there is one.
     fn next_roll(&mut self) -> bool {
-        if std::mem::take(&mut self.encore) {
-            self.quiet = false;
-        } else if let Some(quiet) = self.extra.pop() {
-            self.quiet = quiet;
+        if std::mem::take(&mut self.now.encore) {
+            self.now.quiet = false;
+        } else if let Some(quiet) = self.now.extra.pop() {
+            self.now.quiet = quiet;
         } else {
             return false;
         }
@@ -855,7 +545,7 @@ impl Match {
             return (self.turn, self.roll);
         }
         match self.roller {
-            Some(roller) if !self.memory.acted => (roller, self.roll),
+            Some(roller) if !self.now.memory.acted => (roller, self.roll),
             _ => (self.turn, None),
         }
     }

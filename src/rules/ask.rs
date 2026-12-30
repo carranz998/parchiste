@@ -6,7 +6,15 @@
 //! before it. The answers so far are kept in a log, so the second time it goes
 //! through the same steps and gets one step further.
 
-use super::*;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::board::Board;
+
+use super::catalog;
+use super::model::{Action, Die, Walk, Who};
+use super::Match;
 
 /// One answer to a question.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,9 +46,9 @@ pub(super) enum Halt {
 pub(super) type Res<T = ()> = Result<T, Halt>;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(super) struct Paused {
-    pub ask: Ask,
-    pub(super) saved: Match,
+struct Paused {
+    ask: Ask,
+    saved: Match,
     todo: Todo,
     log: Vec<u32>,
 }
@@ -54,10 +62,49 @@ fn heading(id: u16, text: &str) -> String {
     }
 }
 
+/// What a player did, to do it again with more answers.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(super) enum Todo {
+    Start,
+    Roll(u32),
+    Act(Action),
+}
+
+/// The action in progress, to do it again from the start with more answers, and
+/// what has moved. Only this module sees inside.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(super) struct Replay {
+    /// The question that stops the match.
+    paused: Option<Box<Paused>>,
+    /// The dice and answers of the action in progress, and how many it used.
+    log: Vec<u32>,
+    cursor: usize,
+    /// Walks of the last action, and those of the ones before it.
+    walks: Vec<Walk>,
+    older: Vec<Walk>,
+    /// Walks of the action in progress already shown.
+    shown: usize,
+}
+
+impl Replay {
+    /// Adds a walk to those of the action in progress.
+    pub(super) fn note(&mut self, walk: Walk) {
+        self.walks.push(walk);
+    }
+
+    /// Puts the copy of the match in a question, if there is one, on its board.
+    pub(super) fn place_on(&mut self, board: &Arc<Board>) {
+        if let Some(mut paused) = self.paused.take() {
+            paused.saved = paused.saved.placed_on(Arc::clone(board));
+            self.paused = Some(paused);
+        }
+    }
+}
+
 impl Match {
     /// The question to answer before anything else, if there is one.
     pub fn asking(&self) -> Option<&Ask> {
-        self.paused.as_ref().map(|p| &p.ask)
+        self.replay.paused.as_ref().map(|p| &p.ask)
     }
 
     /// Answers it, by the place of a choice in its list.
@@ -65,41 +112,59 @@ impl Match {
         if self.asking().is_none_or(|ask| choice >= ask.choices.len()) {
             return;
         }
-        if let Some(paused) = self.paused.take() {
+        if let Some(paused) = self.replay.paused.take() {
             let mut log = paused.log;
             log.push(choice as u32);
-            let older = std::mem::take(&mut self.older);
-            self.replay(paused.saved, paused.todo, log, die);
-            self.older = older;
+            let older = std::mem::take(&mut self.replay.older);
+            self.redo(paused.saved, paused.todo, log, die);
+            self.replay.older = older;
         }
+    }
+
+    /// Takes the walks since the last call, in order.
+    pub fn take_walks(&mut self) -> Vec<Walk> {
+        let mut walks = std::mem::take(&mut self.replay.older);
+        let mut new = self
+            .replay
+            .walks
+            .split_off(self.replay.shown.min(self.replay.walks.len()));
+        if self.replay.paused.is_some() {
+            // The whole action is done again after the answer.
+            self.replay.shown += new.len();
+        } else {
+            self.replay.shown = 0;
+            self.replay.walks.clear();
+        }
+        walks.append(&mut new);
+        walks
     }
 
     pub(super) fn go(&mut self, todo: Todo, die: Die) {
         // What is over is not part of what may have to be done again.
-        self.older.append(&mut self.walks);
-        let older = std::mem::take(&mut self.older);
+        self.replay.older.append(&mut self.replay.walks);
+        let older = std::mem::take(&mut self.replay.older);
         let saved = self.clone();
-        self.replay(saved, todo, Vec::new(), die);
-        self.older = older;
+        self.redo(saved, todo, Vec::new(), die);
+        self.replay.older = older;
     }
 
-    fn replay(&mut self, saved: Match, todo: Todo, mut log: Vec<u32>, die: Die) {
-        let shown = self.shown;
+    fn redo(&mut self, saved: Match, todo: Todo, mut log: Vec<u32>, die: Die) {
+        let shown = self.replay.shown;
         loop {
             *self = saved.clone();
-            (self.log, self.cursor, self.shown) = (log, 0, shown);
+            (self.replay.log, self.replay.cursor, self.replay.shown) = (log, 0, shown);
             match self.perform(todo) {
                 Ok(()) => {
-                    self.log.clear();
+                    self.replay.log.clear();
                     return;
                 }
                 Err(Halt::Die) => {
-                    log = std::mem::take(&mut self.log);
+                    log = std::mem::take(&mut self.replay.log);
                     log.push(die());
                 }
                 Err(Halt::Ask(ask)) => {
-                    let log = std::mem::take(&mut self.log);
-                    self.paused = Some(Box::new(Paused {
+                    let log = std::mem::take(&mut self.replay.log);
+                    self.replay.paused = Some(Box::new(Paused {
                         ask: *ask,
                         saved,
                         todo,
@@ -112,8 +177,8 @@ impl Match {
     }
 
     fn logged(&mut self) -> Option<u32> {
-        let answer = self.log.get(self.cursor).copied();
-        self.cursor += usize::from(answer.is_some());
+        let answer = self.replay.log.get(self.replay.cursor).copied();
+        self.replay.cursor += usize::from(answer.is_some());
         answer
     }
 

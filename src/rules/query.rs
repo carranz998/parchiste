@@ -7,7 +7,34 @@
 //! the abilities that do not work now: used up, silenced or in other
 //! circumstances than the ones they need.
 
-use super::*;
+use crate::board::Board;
+
+use super::catalog;
+use super::changes::{Change, Marker, Rule, When};
+use super::effects::{Effect, End, Kind, Token};
+use super::model::{Pawn, Stage, Who, AGAIN_ROLL, FULL_WORTH, TEAM};
+use super::turn_state::Only;
+use super::Match;
+
+/// A [`Change`] at work: whose it is and the ability it comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Source {
+    pub(super) who: Who,
+    pub(super) id: u16,
+    pub(super) n: i64,
+    pub(super) reach: usize,
+}
+
+impl Source {
+    pub(super) fn by(self) -> (Who, u16) {
+        (self.who, self.id)
+    }
+
+    /// `n` for points and dice.
+    pub(super) fn count(self) -> u32 {
+        self.n as u32
+    }
+}
 
 impl Match {
     // The pawns.
@@ -350,38 +377,14 @@ impl Match {
 
     // The abilities.
 
-    /// Notes which abilities there are and what they change.
-    pub(super) fn learn(&mut self) {
-        self.known = [0; 16];
-        self.changed = [0; Rule::WORDS];
-        for &id in self.kits.iter().flatten().flatten() {
-            self.known[usize::from(id) / 64] |= 1 << (id % 64);
-            for change in catalog::get(id).parts.changes {
-                let bit = change.rule as usize;
-                self.changed[bit / 64] |= 1 << (bit % 64);
-            }
-        }
-    }
-
-    pub(super) fn set_kit(&mut self, who: Who, kit: Vec<u16>) {
-        self.kits[who.0][who.1] = kit;
-        self.learn();
-    }
-
-    /// true if the ability of some pawn changes a rule.
-    fn is_changed(&self, rule: Rule) -> bool {
-        let bit = rule as usize;
-        self.changed[bit / 64] >> (bit % 64) & 1 == 1
-    }
-
     /// Its abilities, the ones that do not work now too.
     pub fn kit(&self, who: Who) -> &[u16] {
-        self.kits.get(who.0).map_or(&[], |team| &team[who.1])
+        self.abilities.kit(who)
     }
 
     /// The ability of a pawn that changes a rule, even if it does not work now.
     pub(super) fn holds(&self, who: Who, rule: Rule) -> Option<u16> {
-        if !self.is_changed(rule) {
+        if !self.abilities.change(rule) {
             return None;
         }
         let mut kit = self.kit(who).iter().copied();
@@ -391,7 +394,7 @@ impl Match {
     /// true while a pawn's abilities do nothing.
     pub(super) fn is_mute(&self, who: Who) -> bool {
         self.under(Kind::Mute, who)
-            || (self.is_changed(Rule::Dazzle)
+            || (self.abilities.change(Rule::Dazzle)
                 && self
                     .foes(who.0)
                     .iter()
@@ -402,7 +405,7 @@ impl Match {
     /// needs the points it costs.
     pub(super) fn works(&self, who: Who, id: u16) -> bool {
         self.kit(who).contains(&id)
-            && !self.spent.contains_key(&(who, id))
+            && !self.abilities.is_spent(who, id)
             && self.points(who) >= self.price(id)
             && !self.is_mute(who)
     }
@@ -428,7 +431,7 @@ impl Match {
     /// Every change a pawn makes to a rule now, wherever it is.
     pub(super) fn all_own(&self, who: Who, rule: Rule) -> Vec<Source> {
         let mut found = Vec::new();
-        if self.is_changed(rule) {
+        if self.abilities.change(rule) {
             self.find(who, rule, &mut found);
         }
         found
@@ -447,7 +450,7 @@ impl Match {
     /// Everyone who changes a rule now, by ability.
     pub(super) fn any(&self, rule: Rule) -> Vec<Source> {
         let mut found = Vec::new();
-        if self.is_changed(rule) {
+        if self.abilities.change(rule) {
             for who in self.all_pawns() {
                 self.find(who, rule, &mut found);
             }
@@ -460,7 +463,7 @@ impl Match {
     /// could not be used again now.
     pub(super) fn armed(&self, rule: Rule) -> Vec<Source> {
         let mut found = Vec::new();
-        if self.is_changed(rule) {
+        if self.abilities.change(rule) {
             for who in self.all_pawns() {
                 for &id in self.kit(who) {
                     if let Some(c) = catalog::change(id, rule).filter(|_| self.var(who, id) != 0) {
@@ -534,7 +537,7 @@ impl Match {
 
     /// true before the first roll of a turn.
     fn is_turn_start(&self) -> bool {
-        self.stage == Stage::Roll && self.memory.rolls == 0 && self.again == 0
+        self.stage == Stage::Roll && self.now.memory.rolls == 0 && self.now.sixes == 0
     }
 
     // The markers.
@@ -555,15 +558,11 @@ impl Match {
     }
 
     pub(super) fn var(&self, who: Who, id: u16) -> i64 {
-        self.vars.get(&(who, id)).copied().unwrap_or(0)
+        self.abilities.var(who, id)
     }
 
     pub(super) fn set(&mut self, who: Who, id: u16, n: i64) {
-        if n == 0 {
-            self.vars.remove(&(who, id));
-        } else {
-            self.vars.insert((who, id), n);
-        }
+        self.abilities.set_var(who, id, n);
     }
 
     /// A pawn as a number an ability can remember. Never 0.
@@ -585,15 +584,12 @@ impl Match {
     pub(super) fn tell(&mut self, who: Who, id: u16) {
         #[cfg(test)]
         self.fired.insert(id);
-        let ability = catalog::get(id);
-        if let Some(limit) = ability.limit {
-            self.spent.insert((who, id), limit);
-        }
+        self.abilities.spend(who, id);
     }
 
     /// true if the roll in hand cannot be spent on a pawn in some way.
     pub(super) fn is_bound(&self, who: Who, action: Only) -> bool {
-        self.bind.is_some_and(|b| {
+        self.now.bind.is_some_and(|b| {
             let other = b.pawn.is_some_and(|p| p != who.1);
             let kind = match b.what {
                 Only::Any => false,

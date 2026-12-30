@@ -1,6 +1,11 @@
 //! Passing the key: how far it goes and who duels it.
 
-use super::*;
+use super::ask::Res;
+use super::changes::{Marker, Rule};
+use super::effects::Kind;
+use super::model::{Who, TEAM};
+use super::turn_state::Only;
+use super::Match;
 
 /// A pass that could be made.
 #[derive(Clone, Debug)]
@@ -180,8 +185,8 @@ impl Match {
             self.fire(w, id);
         }
         if from.0 == self.turn {
-            self.last_used = Some(to.1);
-            self.memory.used.insert(from.1);
+            self.now.last_used = Some(to.1);
+            self.now.memory.used.insert(from.1);
         }
         if let Some(again) = self.throw_from(from, to, throw.value) {
             throw.foes = again.foes;
@@ -335,7 +340,7 @@ impl Match {
         let turn = from.0 == self.turn;
         if let Some(s) = self.has(from, Rule::RollOnPass).filter(|_| turn) {
             self.fire(from, s.id);
-            self.extra.push(false);
+            self.now.extra.push(false);
         }
         let spare = i64::from(throw.value) - throw.reach as i64;
         if spare <= 0 {

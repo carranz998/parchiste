@@ -5,7 +5,10 @@
 //! points then costs a part of it, unless what it gives is worth the same on any
 //! board, as a roll is.
 
-use super::*;
+use crate::board::Board;
+
+use super::catalog;
+use super::Match;
 
 /// The least the key costs, for the smallest boards.
 pub const LEAST_KEY: u32 = 15;
@@ -34,7 +37,7 @@ use Price::{Key, Points, Share};
 
 /// The abilities a pawn pays for each time they do something, by their name in
 /// `abilities.txt`. It cannot use them with fewer points. Those with a price in
-/// their [`changes::Power`] or that ask for it are not here.
+/// their [`Power`](super::changes::Power) or that ask for it are not here.
 pub(super) const PRICES: &[(&str, Price)] = &[
     // The effect grows with the board or with the key.
     ("Mirror Image", Key(50)),

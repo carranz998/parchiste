@@ -12,7 +12,7 @@
 //! the rule they apply (see [`super::query`]), whatever ability it comes from.
 //! So a new ability made of parts there already are only needs a line here.
 
-use super::AGAIN_ROLL;
+use super::model::AGAIN_ROLL;
 
 /// Any distance.
 pub const ANY: usize = usize::MAX;

@@ -1,13 +1,61 @@
 //! Banking points, giving them, and building, giving and losing the key.
 
-use super::*;
+use serde::{Deserialize, Serialize};
+
+use super::ask::Res;
+use super::catalog::Limit;
+use super::changes::{Marker, Rule};
+use super::effects::{End, Kind, Token};
+use super::model::{Action, Stage, Who, AGAIN_ROLL, TEAM};
+use super::query::Source;
+use super::turn_state::Only;
+use super::Match;
+
+/// What changes the price of a team's keys, by team.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct KeyCosts {
+    /// What the next key costs, if it is cheaper.
+    next_cost: Vec<Option<u32>>,
+    /// What foes add to it.
+    surcharge: Vec<u32>,
+}
+
+impl KeyCosts {
+    pub(super) fn new(players: usize) -> Self {
+        Self {
+            next_cost: vec![None; players],
+            surcharge: vec![0; players],
+        }
+    }
+
+    /// The price of the next key of a team, if it is not the usual one.
+    pub(super) fn next(&self, team: usize) -> Option<u32> {
+        self.next_cost[team]
+    }
+
+    /// What foes add to the next key of a team, or 0.
+    pub(super) fn surcharge(&self, team: usize) -> u32 {
+        self.surcharge[team]
+    }
+
+    /// Foes add to the next key of a team.
+    pub(super) fn raise(&mut self, team: usize, points: u32) {
+        self.surcharge[team] = points;
+    }
+
+    /// The team has built its next key: the one after it costs the usual.
+    fn reset(&mut self, team: usize) {
+        self.next_cost[team] = None;
+        self.surcharge[team] = 0;
+    }
+}
 
 impl Match {
     /// The points that make a pawn the carrier.
     pub fn key_cost(&self, who: Who) -> u32 {
         let team = who.0;
         if let Some(s) = self.second_key(who) {
-            return self.key_share(s.count()) + self.surcharge[team];
+            return self.key_share(s.count()) + self.costs.surcharge(team);
         }
         let cheapest = self
             .has(who, Rule::KeyCost)
@@ -15,10 +63,10 @@ impl Match {
             .chain(self.ours(team, Rule::TeamKeyCost))
             .map(|s| self.key_share(s.count()))
             .chain(self.altar(who).map(|(_, cost)| cost))
-            .chain(self.next_cost[team])
+            .chain(self.costs.next(team))
             .min()
             .unwrap_or(self.key_points());
-        cheapest + self.surcharge[team]
+        cheapest + self.costs.surcharge(team)
     }
 
     /// The marker of its team a pawn is on that makes the key cheaper, and how
@@ -216,7 +264,7 @@ impl Match {
         if let Some(s) = self.has(who, Rule::RollAtPoints) {
             if points == s.count() && before != points && who.0 == self.turn {
                 self.fire(who, s.id);
-                self.extra.push(false);
+                self.now.extra.push(false);
             }
         }
         Ok(())
@@ -231,14 +279,12 @@ impl Match {
         let pawn = self.pawn_mut(who);
         pawn.points = 0;
         pawn.has_key = true;
-        self.next_cost[team] = None;
-        self.surcharge[team] = 0;
-        self.spent
-            .retain(|&(w, _), limit| w.0 != team || *limit != Limit::Key);
+        self.costs.reset(team);
+        self.abilities.renew(team, Limit::Key);
         let turn = team == self.turn;
         if let Some(s) = self.has(who, Rule::RollOnKey).filter(|_| turn) {
             self.fire(who, s.id);
-            self.extra.push(false);
+            self.now.extra.push(false);
         }
         for s in self.theirs_on(team, Rule::ShutGateOnKey) {
             self.fire(s.who, s.id);
@@ -430,7 +476,7 @@ impl Match {
         let turn = from.0 == self.turn;
         if let Some(s) = self.has(from, Rule::RollOnHandOver).filter(|_| turn) {
             self.fire(from, s.id);
-            self.extra.push(false);
+            self.now.extra.push(false);
         }
     }
 
@@ -471,13 +517,12 @@ impl Match {
 
     /// What starts again once a team's key is spent or destroyed.
     pub(super) fn key_gone(&mut self, team: usize) {
-        self.spent
-            .retain(|&(w, _), limit| w.0 != team || *limit != Limit::KeySpent);
+        self.abilities.renew(team, Limit::KeySpent);
     }
 
     /// Makes a team's next key cheaper.
     pub(super) fn lower_cost(&mut self, team: usize, cost: u32) {
-        let now = self.next_cost[team].unwrap_or(self.key_points());
-        self.next_cost[team] = Some(now.min(cost));
+        let now = self.costs.next(team).unwrap_or(self.key_points());
+        self.costs.next_cost[team] = Some(now.min(cost));
     }
 }

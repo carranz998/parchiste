@@ -1,7 +1,13 @@
 //! What happens where a move ends: on a square, in the hallway or at the goal.
 
+use super::ask::Res;
+use super::changes::{Marker, Rule};
+use super::effects::{Kind, Token};
+use super::model::{Who, CAPTURE_BONUS, GOAL_BONUS, SQUARE_CAPACITY};
 use super::moves::Plan;
-use super::*;
+use super::query::Source;
+use super::turn_state::Bonus;
+use super::Match;
 
 /// Markers can move a pawn onto more markers, but not more times than this.
 const MAX_DEPTH: u32 = 8;
@@ -106,7 +112,7 @@ impl Match {
                 }
                 Marker::Roll if ours && who.0 == self.turn && self.works(by, id) => {
                     self.tell(by, id);
-                    self.extra.push(false);
+                    self.now.extra.push(false);
                 }
                 Marker::Shield if ours && !self.has_key(who) => {
                     self.tell(by, id);
@@ -129,7 +135,7 @@ impl Match {
             .filter(|_| safe && who.0 == self.turn)
         {
             self.fire(who, s.id);
-            self.extra.push(false);
+            self.now.extra.push(false);
         }
         if let Some(s) = self.has(who, Rule::Portal).filter(|_| self.is_start(cell)) {
             let starts = (0..self.pawns.len()).map(|p| self.start(p));
@@ -168,7 +174,7 @@ impl Match {
             }
         }
         // Foes one square away from where it stops.
-        let captured = self.memory.captors.contains(&who.1) && who.0 == self.turn;
+        let captured = self.now.memory.captors.contains(&who.1) && who.0 == self.turn;
         let Some(cell) = self.cell(who).filter(|_| !captured) else {
             return Ok(());
         };
@@ -187,7 +193,7 @@ impl Match {
             if let (Some((w, id)), false) = (prey, safe) {
                 self.fire(w, id);
                 self.strike(foe)?;
-                self.memory.captors.insert(who.1);
+                self.now.memory.captors.insert(who.1);
             }
         }
         Ok(())
@@ -198,7 +204,7 @@ impl Match {
         if !self.mates(who).is_empty() && who.0 == self.turn {
             for s in self.ours(who.0, Rule::RollOnMeeting) {
                 self.fire(s.who, s.id);
-                self.extra.push(false);
+                self.now.extra.push(false);
             }
         }
         Ok(())
@@ -287,7 +293,7 @@ impl Match {
             for s in self.ours(team, Rule::RollOnEntry) {
                 if team == self.turn {
                     self.fire(s.who, s.id);
-                    self.extra.push(false);
+                    self.now.extra.push(false);
                 }
             }
             for s in self.ours_on(team, Rule::GateOnEntry) {
@@ -323,7 +329,7 @@ impl Match {
         let turn = team == self.turn;
         if let Some(s) = self.own(who, Rule::RollAtGoal).filter(|_| turn) {
             self.fire(who, s.id);
-            self.extra.push(false);
+            self.now.extra.push(false);
         }
         if let Some(s) = self.own(who, Rule::ShieldAtGoal) {
             self.fire(who, s.id);
@@ -348,7 +354,7 @@ impl Match {
                     self.fire(who, s.id);
                     let mut kit = self.kit(heir).to_vec();
                     kit.push(id);
-                    self.set_kit(heir, kit);
+                    self.abilities.set_kit(heir, kit);
                 }
             }
         }

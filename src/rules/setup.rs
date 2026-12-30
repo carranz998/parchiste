@@ -1,7 +1,18 @@
 //! Before the first turn: the draft of the abilities, and what some of them do
 //! then.
 
-use super::*;
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::board::Board;
+
+use super::ability_state::Kits;
+use super::ask::{Res, Todo};
+use super::catalog;
+use super::changes::Rule;
+use super::model::{Die, Stage, Who, SQUARE_CAPACITY};
+use super::Match;
 
 /// The draft: the teams pick in turn, one ability at a time, until each pawn
 /// has one. An ability that was picked cannot be picked again.
@@ -18,7 +29,7 @@ pub struct Draft {
     /// The draft and the abilities of every pawn before each pick that a person
     /// made, to go back to. Matches saved before there was one do not have it.
     #[serde(default)]
-    history: Vec<(Draft, Vec<Vec<Vec<u16>>>)>,
+    history: Vec<(Draft, Kits)>,
 }
 
 impl Draft {
@@ -63,7 +74,7 @@ impl Match {
     pub fn is_spare_pick(&self) -> bool {
         self.stage == Stage::Draft
             && !self.draft.banning
-            && self.kits[self.draft.player()].iter().all(|k| !k.is_empty())
+            && self.abilities.is_full(self.draft.player())
     }
 
     /// Picks an ability for a pawn of the player whose pick it is, or bans it.
@@ -84,12 +95,12 @@ impl Match {
             self.draft.banning = false;
             return self.end_draft(die);
         }
-        if !self.kits[player][pawn].is_empty() && !spare {
+        if !self.kit((player, pawn)).is_empty() && !spare {
             return;
         }
         self.keep_draft();
         self.draft.taken.insert(ability);
-        self.set_kit((player, pawn), vec![ability]);
+        self.abilities.set_kit((player, pawn), vec![ability]);
         self.draft.queue.remove(0);
         let queue = &mut self.draft.queue;
         let changes = |rule| catalog::change(ability, rule).is_some();
@@ -124,7 +135,7 @@ impl Match {
     fn keep_draft(&mut self) {
         if !self.is_automatic(self.draft.player()) {
             let history = std::mem::take(&mut self.draft.history);
-            let before = (self.draft.clone(), self.kits.clone());
+            let before = (self.draft.clone(), self.abilities.kits().clone());
             self.draft.history = history;
             self.draft.history.push(before);
         }
@@ -145,18 +156,16 @@ impl Match {
         let mut history = std::mem::take(&mut self.draft.history);
         if let Some((draft, kits)) = history.pop() {
             self.draft = Draft { history, ..draft };
-            self.kits = kits;
-            self.learn();
+            self.abilities.set_kits(kits);
         }
     }
 
     fn end_draft(&mut self, die: Die) {
         // The pick that a ban held back is over with it.
-        let full = |game: &Self, p: usize| game.kits[p].iter().all(|k| !k.is_empty());
         if !self.draft.banning {
             while let Some(&next) = self.draft.queue.first() {
                 let extra = self.draft.spare.contains(&next);
-                if !full(self, next) || extra {
+                if !self.abilities.is_full(next) || extra {
                     break;
                 }
                 self.draft.queue.remove(0);
@@ -194,8 +203,8 @@ impl Match {
                 .collect();
             if let Some(a) = self.pick(w, s.id, "copy whose ability?", &allies, false)? {
                 self.fire(w, s.id);
-                let kit = self.kits[a.0][a.1].clone();
-                self.set_kit(w, kit);
+                let kit = self.kit(a).to_vec();
+                self.abilities.set_kit(w, kit);
             }
         }
         for s in self.any(Rule::NemesisBonus) {

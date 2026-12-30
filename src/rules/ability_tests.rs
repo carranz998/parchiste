@@ -1,5 +1,8 @@
 //! Random games with every ability, and tests of some of them.
 
+use super::effects::Kind;
+use super::model::{CAPTURE_BONUS, SQUARE_CAPACITY};
+use super::turn_state::Bonus;
 use super::*;
 use crate::config::BoardConfig;
 
@@ -87,7 +90,7 @@ fn check(g: &Match, what: &str) {
     }
     for who in g.all_pawns() {
         let p = g.pawn(who);
-        let kits = || format!("{what}: {who:?} {:?}", g.kits);
+        let kits = || format!("{what}: {who:?} {:?}", g.abilities.kits());
         assert!(
             p.behind == 0 || p.progress.is_some_and(|at| at <= g.board.entry_steps()),
             "{what}: {who:?} is in its hallway without a lap"
@@ -111,11 +114,11 @@ fn check(g: &Match, what: &str) {
     }
     for team in &g.pawns {
         let keys = team.iter().filter(|p| p.has_key).count();
-        let two = g.known.iter().any(|&k| k != 0);
+        let two = !g.abilities.is_empty();
         assert!(
             keys <= 1 + usize::from(two),
             "{what}: {keys} keys {:?}",
-            g.kits
+            g.abilities.kits()
         );
     }
 }
@@ -147,7 +150,7 @@ pub(super) fn step(g: &mut Match, luck: &mut Luck, die: &mut Luck) -> bool {
                 !choices.is_empty(),
                 "nothing to do {:?} {:?}",
                 g.stage,
-                g.kits
+                g.abilities.kits()
             );
             g.act(choices[luck.below(choices.len())], &mut roll);
         }
@@ -197,7 +200,7 @@ fn play(shard: u64, games: usize, actions: usize) -> BTreeSet<u16> {
                 }
             }
             let id = deck.pop().unwrap();
-            g.set_kit(who, vec![id]);
+            g.abilities.set_kit(who, vec![id]);
             g.draft.forbid(id);
         }
         let seed = luck.below(usize::MAX) as u64;
@@ -300,13 +303,7 @@ fn crowd(g: &mut Match, luck: &mut Luck) {
 fn look(g: &Match) -> String {
     let ask = g.asking().map(|a| (a.player, a.choices.len()));
     let tokens: Vec<_> = g.tokens.iter().map(|t| (t.cell, t.ability)).collect();
-    let bonus = (
-        &g.bonuses.len(),
-        &g.extra,
-        g.encore,
-        &g.next_cost,
-        &g.surcharge,
-    );
+    let bonus = (&g.now.bonuses.len(), &g.now.extra, g.now.encore, &g.costs);
     let (options, extras) = if ask.is_none() {
         (g.options(), g.extras())
     } else {
@@ -345,7 +342,7 @@ fn matters_in(id: u16, trials: impl Iterator<Item = usize>) -> Option<usize> {
                 own: false,
             };
             without.roll = Some(3);
-            without.bonus = Some(bonus);
+            without.now.bonus = Some(bonus);
             without.stage = Stage::Spend {
                 value: bonus.n,
                 bonus: true,
@@ -356,14 +353,14 @@ fn matters_in(id: u16, trials: impl Iterator<Item = usize>) -> Option<usize> {
             for who in without.all_pawns().collect::<Vec<_>>() {
                 if who != owner {
                     let other = any_ability(&mut luck);
-                    without.set_kit(who, vec![other]);
+                    without.abilities.set_kit(who, vec![other]);
                 }
             }
         }
         let mut with = without.clone();
-        with.set_kit(owner, vec![id]);
+        with.abilities.set_kit(owner, vec![id]);
         // One that does nothing on the board.
-        without.set_kit(owner, vec![973]);
+        without.abilities.set_kit(owner, vec![973]);
         let seed = luck.below(usize::MAX) as u64;
         if with.homes(with.turn) == PAWN_COUNT {
             continue;
@@ -444,7 +441,7 @@ fn set(teams: [Setup; 2]) -> Match {
                 lapped: at != HOME,
                 behind: 0,
             };
-            g.set_kit((team, i), kit.to_vec());
+            g.abilities.set_kit((team, i), kit.to_vec());
         }
     }
     g.turns.fill(3);
@@ -838,7 +835,7 @@ fn abilities_are_paid_with_points() {
     assert_eq!(left, 14 - g.price(301));
     g.tell((0, 0), 301);
     assert_eq!(g.points((0, 0)), left);
-    g.spent.clear();
+    g.abilities.renew_all();
     g.pawns[0][0].points = 14;
     g.act(using(0, 301), &mut never);
     g.answer(1, &mut never);
@@ -895,7 +892,7 @@ fn a_team_can_be_sabotaged_once_for_each_key() {
         g.answer(0, &mut never);
     }
     assert_eq!(g.key_cost((1, 0)), before + 3);
-    g.spent.clear();
+    g.abilities.renew_all();
     g.pawns[0][0].points = 14;
     assert!(!g.extras().contains(&using(0, 397)));
 }
@@ -949,7 +946,7 @@ fn every_team_picks_in_turn_and_never_the_same() {
     }
     assert_eq!(order, [0, 1, 2].repeat(4));
     assert_eq!(g.stage, Stage::Roll);
-    let mut kits = g.kits.concat().concat();
+    let mut kits = g.abilities.kits().concat().concat();
     kits.sort_unstable();
     assert_eq!(kits, plain);
 }
@@ -1006,7 +1003,13 @@ fn draft_abilities_change_the_order() {
     assert!(g.draft.is_banning());
     pick(&mut g, 0, 41);
     assert!(g.draft.is_taken(41) && !g.draft.is_banning());
-    assert!(g.kits.concat().concat().iter().all(|&id| id != 41));
+    assert!(g
+        .abilities
+        .kits()
+        .concat()
+        .concat()
+        .iter()
+        .all(|&id| id != 41));
     // A fifth one, to keep the best.
     let mut g = Match::with_draft(board(2));
     for (pawn, id) in [

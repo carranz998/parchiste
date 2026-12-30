@@ -5,7 +5,10 @@
 //! ability by name: it only sees what comes of using it. It never sees a die
 //! before it is rolled.
 
-use super::*;
+use super::effects::Kind;
+use super::model::{Action, Die, Stage, Who};
+use super::prices;
+use super::Match;
 
 /// How many times it tries something that rolls dice, to see how it goes.
 const TRIES: u32 = 4;
@@ -55,7 +58,7 @@ impl Match {
                 self.skip_pick(die);
             } else if self.stage == Stage::Draft {
                 let free = self.unpicked();
-                let kits = &self.kits[self.draft.player()];
+                let kits = &self.abilities.kits()[self.draft.player()];
                 let pawn = kits.iter().position(Vec::is_empty).unwrap_or(0);
                 self.pick_ability(pawn, free[lot(free.len(), die)], die);
             } else {
@@ -68,11 +71,11 @@ impl Match {
     /// end of the turn. Does nothing while something has to be picked or
     /// answered, or once the game is over.
     pub fn auto_act(&mut self, die: Die) {
-        if self.paused.is_some() || matches!(self.stage, Stage::Draft | Stage::Over) {
+        if self.asking().is_some() || matches!(self.stage, Stage::Draft | Stage::Over) {
             return;
         }
-        self.memory.choices += 1;
-        let patient = self.memory.choices <= PATIENCE;
+        self.now.memory.choices += 1;
+        let patient = self.now.memory.choices <= PATIENCE;
         if patient {
             let enough = self.worth(self.turn) + MARGIN;
             if let Some((action, worth)) = self.best_action(self.extras(), die) {
@@ -195,15 +198,15 @@ impl Match {
         }
         worth += self.tokens.iter().filter(|t| t.by.0 == me).count() as f64;
         // What is left to do in this turn.
-        let mut left = f64::from(self.bonuses.iter().map(|b| b.n).sum::<u32>());
-        left += self.rests.iter().map(|r| f64::from(r.0)).sum::<f64>();
-        left += 4.0 * (self.extra.len() + usize::from(self.encore)) as f64;
-        if self.memory.again {
+        let mut left = f64::from(self.now.bonuses.iter().map(|b| b.n).sum::<u32>());
+        left += self.now.rests.iter().map(|r| f64::from(r.0)).sum::<f64>();
+        left += 4.0 * (self.now.extra.len() + usize::from(self.now.encore)) as f64;
+        if self.now.memory.again {
             left += AGAIN;
         }
         left += match self.stage {
             Stage::Spend { value, .. } => f64::from(value),
-            Stage::Roll if self.memory.rolls > 0 => 4.0,
+            Stage::Roll if self.now.memory.rolls > 0 => 4.0,
             _ => 0.0,
         };
         worth + share(self.turn) * left

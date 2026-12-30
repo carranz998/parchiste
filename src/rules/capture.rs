@@ -1,7 +1,14 @@
 //! Capturing: who can be, what they can do about it and what comes of it.
 
+use super::ask::Res;
+use super::catalog;
+use super::changes::Rule;
+use super::effects::{End, Kind, Token};
+use super::model::{Pawn, Who, CAPTURE_BONUS, SQUARE_CAPACITY, TEAM};
 use super::moves::Plan;
-use super::*;
+use super::query::Source;
+use super::turn_state::Bonus;
+use super::Match;
 
 /// What a pawn about to be captured does to the capture.
 pub(super) enum Reply {
@@ -236,7 +243,7 @@ impl Match {
         } else {
             was.points
         };
-        self.memory.captors.insert(who.1);
+        self.now.memory.captors.insert(who.1);
 
         if was.has_key {
             // Abilities can save it, but not on this pawn.
@@ -333,12 +340,12 @@ impl Match {
         }
         if let Some(s) = self.has(who, Rule::TakeAbility) {
             let mut kit = self.kit(foe).to_vec();
-            kit.retain(|&id| !self.loans.contains(&(foe, id)));
+            kit.retain(|&id| !self.abilities.is_lent(foe, id));
             if let Some(&id) = kit.first() {
                 let text = format!("copy {}?", catalog::get(id).name);
                 if self.may(who, s.id, &text)? {
                     self.fire(who, s.id);
-                    self.set_kit(who, kit);
+                    self.abilities.set_kit(who, kit);
                 }
             }
         }
@@ -503,11 +510,11 @@ impl Match {
                 if n > 0 {
                     self.fire(earner, s.id);
                     bonus.n -= n;
-                    self.bonuses.push(bonus);
+                    self.now.bonuses.push(bonus);
                     bonus.n = n;
                 }
             }
-            self.bonuses.push(bonus);
+            self.now.bonuses.push(bonus);
             return Ok(());
         }
         // Out of its turn, it is used at once.
@@ -556,8 +563,7 @@ impl Match {
             .retain(|e| e.who != who || e.kind == Kind::Mute);
         // A pen pal has to be marked again.
         let code = self.code(who);
-        self.vars
-            .retain(|&(_, id), n| catalog::change(id, Rule::PenPal).is_none() || *n != code);
+        self.abilities.forget(Rule::PenPal, code);
     }
 
     /// Takes points a pawn spends.

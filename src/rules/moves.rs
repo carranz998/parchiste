@@ -1,7 +1,14 @@
 //! Moving pawns: how far, along which squares, and what happens on the way.
 
+use super::ask::Res;
 use super::capture::Reply;
-use super::*;
+use super::catalog;
+use super::changes::{Marker, Rule};
+use super::effects::Kind;
+use super::model::{Who, AGAIN_ROLL, SQUARE_CAPACITY};
+use super::query::Source;
+use super::turn_state::Only;
+use super::Match;
 
 /// A move that could be made.
 #[derive(Clone, Debug)]
@@ -65,6 +72,7 @@ impl Match {
         let bound = who.0 == self.turn && self.is_bound(who, Only::Move);
         let six = value == AGAIN_ROLL && !bonus && self.own(who, Rule::NoSixMoves).is_some();
         let kept = self
+            .now
             .bonus
             .is_some_and(|b| bonus && b.own && b.earner != who.1);
         // On a safe square with somebody who holds it.
@@ -347,7 +355,7 @@ impl Match {
                 plan.used.push((holder, by));
             }
             let seen = |p: &Plan| p.to == plan.to && (p.by == by || p.by == 0);
-            let barred = self.barred.contains(&(who.1, plan.to));
+            let barred = self.now.barred.contains(&(who.1, plan.to));
             if !barred && !plans.iter().any(seen) && self.can_end(&plan) {
                 plans.push(plan);
             }
@@ -539,7 +547,7 @@ impl Match {
         } else {
             Vec::new()
         };
-        self.memory.moved.insert(who.1);
+        self.now.memory.moved.insert(who.1);
         if plan.main && !plan.bonus {
             self.effects
                 .retain(|e| e.who != who || e.kind != Kind::Confused);
@@ -655,7 +663,7 @@ impl Match {
         }
         let six = plan.roll == AGAIN_ROLL;
         if six && catalog::change(plan.by, Rule::SixAsEndsRolls).is_some() {
-            self.encore = false;
+            self.now.encore = false;
         }
         if let Some(s) = self.has(who, Rule::ShieldOnSix).filter(|_| six) {
             self.fire(who, s.id);
@@ -663,13 +671,13 @@ impl Match {
         }
         if let Some(s) = self.has(who, Rule::BankOnSix).filter(|_| six) {
             self.fire(who, s.id);
-            self.encore = false;
+            self.now.encore = false;
             self.gain(who, s.count())?;
         }
         let spins = self.own(who, Rule::RollOnBonus);
         if let Some(s) = spins.filter(|_| plan.bonus && who.0 == self.turn) {
             self.fire(who, s.id);
-            self.extra.push(false);
+            self.now.extra.push(false);
         }
         // It can risk more steps.
         while let Some(s) = self.has(who, Rule::PushLuck).filter(|_| plan.roll > 0) {
@@ -679,7 +687,8 @@ impl Match {
             }
             self.fire(who, s.id);
             if self.die()? == 1 {
-                let back = self.memory.start[who.1].and_then(|p| self.board.track_index(who.0, p));
+                let back =
+                    self.now.memory.start[who.1].and_then(|p| self.board.track_index(who.0, p));
                 match back.or(start) {
                     Some(cell) if self.has_room(who, cell) => {
                         self.jump(who, cell, false)?;

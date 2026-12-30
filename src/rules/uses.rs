@@ -2,8 +2,14 @@
 //!
 //! [`Match::uses_of`] says which are possible, [`Match::do_use`] does them.
 
-use super::changes::{Deed, Fit, Place, Power, Rest, Side};
-use super::*;
+use super::ask::Res;
+use super::catalog;
+use super::changes::{Cost, Deed, Fit, Place, Power, Rest, Rule, Side};
+use super::effects::{End, Kind};
+use super::model::{Action, Stage, Who, AGAIN_ROLL, SPAWN_ROLL, SQUARE_CAPACITY, TEAM};
+use super::moves;
+use super::turn_state::{Bind, Only};
+use super::Match;
 
 impl Match {
     /// true if an ability is used without the roll.
@@ -31,7 +37,7 @@ impl Match {
                 bonus: false,
             } = self.stage
             {
-                if self.bind.is_none() && value == SPAWN_ROLL && self.can_exit(who) {
+                if self.now.bind.is_none() && value == SPAWN_ROLL && self.can_exit(who) {
                     add(0);
                 }
             }
@@ -48,6 +54,7 @@ impl Match {
             } else if let (false, Stage::Spend { value, bonus }) = (free, self.stage) {
                 let right = bonus == (power.cost == Cost::Bonus);
                 let bound = self
+                    .now
                     .bind
                     .is_some_and(|b| b.what != Only::Any || b.pawn.is_some_and(|p| p != who.1));
                 right && !bound && self.can_use(who, id, &power, value)
@@ -147,7 +154,7 @@ impl Match {
         match deed {
             Deed::UseTwice => self.var(who, id) == 0,
             Deed::BankInstead(_) => self.can_bank(who),
-            Deed::ExtraTurn => !self.memory.again && !self.memory.gifted,
+            Deed::ExtraTurn => !self.now.memory.again && !self.now.memory.gifted,
             Deed::CallPass(n) => self
                 .carrier_of(team)
                 .is_some_and(|c| self.throw_from(c, who, n).is_some()),
@@ -156,7 +163,7 @@ impl Match {
                 .any(|&a| self.throw_from(who, a, value).is_some()),
             Deed::PassToSquare => !self.drop_cells(who, value).is_empty(),
             Deed::PassBlind | Deed::Split(Rest::Ally) => !allies().is_empty(),
-            Deed::AddRolls(_) => self.bonus.is_some_and(|b| b.capture),
+            Deed::AddRolls(_) => self.now.bonus.is_some_and(|b| b.capture),
             Deed::BuyRoll => matches!(self.stage, Stage::Spend { .. } | Stage::End),
             Deed::BackAndBank => {
                 let back = moves::Way::hop(true, false);
@@ -174,8 +181,11 @@ impl Match {
             }
             Deed::PushAll(_) => !self.preys(who).is_empty(),
             Deed::SwapFoes => self.preys(who).len() >= 2,
-            Deed::LowerCost(n) => self.next_cost[team].is_none_or(|cost| cost > self.key_share(n)),
-            Deed::RaiseCost(_) => self.others(team).any(|t| self.surcharge[t] == 0),
+            Deed::LowerCost(n) => self
+                .costs
+                .next(team)
+                .is_none_or(|cost| cost > self.key_share(n)),
+            Deed::RaiseCost(_) => self.others(team).any(|t| self.costs.surcharge(t) == 0),
             Deed::ChoosePenPal => self.var(who, id) == 0,
             Deed::MarkPlain(_) => !self.spots().is_empty(),
             Deed::MarkSafeForTurn(reach) => !self.safe_near(who, reach).is_empty(),
@@ -203,11 +213,11 @@ impl Match {
             self.fire(who, id);
         }
         if power.unlimited {
-            self.spent.remove(&(who, id));
+            self.abilities.refresh(who, id);
         }
         self.pay(who, power.price);
         if power.cost == Cost::Roll {
-            self.last_used = Some(who.1);
+            self.now.last_used = Some(who.1);
         }
         self.do_deed(who, id, &power, value, &targets)?;
         Ok(power.cost != Cost::ChangesRoll)
@@ -225,12 +235,12 @@ impl Match {
                 let new = self.die()?;
                 self.change_roll(new, true)?;
                 if only {
-                    self.bind = Some(own);
+                    self.now.bind = Some(own);
                 }
             }
             Deed::Flip => {
                 self.change_roll(7 - value.min(6), false)?;
-                self.bind = Some(own);
+                self.now.bind = Some(own);
             }
             Deed::AddRoll(most) => {
                 let sum = value + self.die()?;
@@ -241,15 +251,15 @@ impl Match {
                     value: sum,
                     bonus: false,
                 };
-                self.bind = Some(own);
+                self.now.bind = Some(own);
             }
             Deed::Split(rest) => self.split_roll(who, id, rest, value)?,
             Deed::UseTwice => self.set(who, id, 1),
             // Rolls kept for later.
             Deed::PassBlind => self.pass_blind(who, id)?,
-            Deed::AddRolls(n) => self.extra.extend(vec![false; n]),
+            Deed::AddRolls(n) => self.now.extra.extend(vec![false; n]),
             Deed::BuyRoll => {
-                self.extra.push(false);
+                self.now.extra.push(false);
                 if self.stage == Stage::End {
                     self.next_roll();
                 }
@@ -320,9 +330,9 @@ impl Match {
             Deed::RaiseCost(n) => {
                 // Only once for each key: it could not be built any more.
                 let mut teams: Vec<usize> = self.others(team).collect();
-                teams.retain(|&t| self.surcharge[t] == 0);
+                teams.retain(|&t| self.costs.surcharge(t) == 0);
                 if let Some(foe) = self.pick_team_of(who, id, teams)? {
-                    self.surcharge[foe] = self.key_share(n);
+                    self.costs.raise(foe, self.key_share(n));
                 }
             }
             Deed::BanBanks => {
@@ -397,7 +407,7 @@ impl Match {
             Deed::Borrow => {
                 if let Some(p) = self.pick(who, id, "whose ability?", targets, false)? {
                     if let Some(ability) = self.lent_by(p) {
-                        self.borrow_ability(who, ability);
+                        self.abilities.lend(who, ability);
                     }
                 }
             }
@@ -473,7 +483,7 @@ impl Match {
                 self.bank(who, n)?;
                 self.after_action()?;
             }
-            Deed::ExtraTurn => self.memory.again = true,
+            Deed::ExtraTurn => self.now.memory.again = true,
             Deed::TimeOut => {
                 self.fire(who, id);
                 for p in self.team_on(team) {
@@ -518,7 +528,7 @@ impl Match {
             // Abilities.
             Deed::Shift => {
                 if let Some(new) = self.pick_unpicked(who, id)? {
-                    self.set_kit(who, vec![new]);
+                    self.abilities.set_kit(who, vec![new]);
                 }
             }
         }
@@ -544,8 +554,8 @@ impl Match {
             pawn: p.map(|p| p.1),
             what,
         };
-        self.rests.push((value - n, Some(bind(other))));
-        self.bind = Some(bind(Some(who)));
+        self.now.rests.push((value - n, Some(bind(other))));
+        self.now.bind = Some(bind(Some(who)));
         self.stage = Stage::Spend {
             value: n,
             bonus: false,
@@ -562,7 +572,7 @@ impl Match {
         };
         self.fire(who, id);
         let n = self.die()?;
-        self.memory.rolls += 1;
+        self.now.memory.rolls += 1;
         self.roll = Some(n);
         self.roller = Some(self.turn);
         if n == AGAIN_ROLL {
@@ -597,10 +607,10 @@ impl Match {
 
     /// Replaces the roll in hand. Whether it was a 6, and is one now, counts.
     fn change_roll(&mut self, value: u32, counts: bool) -> Res {
-        let six = self.roll == Some(AGAIN_ROLL) && !self.quiet && self.again > 0;
+        let six = self.roll == Some(AGAIN_ROLL) && !self.now.quiet && self.now.sixes > 0;
         if six {
-            self.again -= 1;
-            self.encore = false;
+            self.now.sixes -= 1;
+            self.now.encore = false;
         }
         self.roll = Some(value);
         self.roller = Some(self.turn);
@@ -608,10 +618,10 @@ impl Match {
             value,
             bonus: false,
         };
-        if value == AGAIN_ROLL && counts && !self.quiet {
+        if value == AGAIN_ROLL && counts && !self.now.quiet {
             self.sixth();
         } else if value == AGAIN_ROLL {
-            self.quiet = true;
+            self.now.quiet = true;
         }
         Ok(())
     }
@@ -714,29 +724,9 @@ impl Match {
         })
     }
 
-    /// A pawn has another ability until the end of the turn.
-    fn borrow_ability(&mut self, who: Who, ability: u16) {
-        let mut kit = self.kit(who).to_vec();
-        if !kit.contains(&ability) {
-            kit.push(ability);
-            self.set_kit(who, kit);
-            self.spent.remove(&(who, ability));
-            self.loans.push((who, ability));
-        }
-    }
-
-    /// What was borrowed goes back.
-    pub(super) fn return_loans(&mut self) {
-        for (who, ability) in std::mem::take(&mut self.loans) {
-            let mut kit = self.kit(who).to_vec();
-            kit.retain(|&id| id != ability);
-            self.set_kit(who, kit);
-        }
-    }
-
     fn swap_kits(&mut self, a: Who, b: Who) {
         let (kit_a, kit_b) = (self.kit(a).to_vec(), self.kit(b).to_vec());
-        self.set_kit(a, kit_b);
-        self.set_kit(b, kit_a);
+        self.abilities.set_kit(a, kit_b);
+        self.abilities.set_kit(b, kit_a);
     }
 }
