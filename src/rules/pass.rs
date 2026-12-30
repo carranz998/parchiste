@@ -1,6 +1,7 @@
 //! Passing the key: how far it goes and who duels it.
 
 use super::ask::Res;
+use super::catalog::AbilityRef;
 use super::changes::{Marker, Rule};
 use super::effects::Kind;
 use super::model::{Who, TEAM};
@@ -20,7 +21,7 @@ pub(super) struct Throw {
     /// The roll it spends.
     value: u32,
     /// The abilities that make it possible.
-    used: Vec<(Who, u16)>,
+    used: Vec<(Who, AbilityRef)>,
 }
 
 impl Match {
@@ -97,7 +98,7 @@ impl Match {
     }
 
     /// The abilities a pass needs to get that far, or `None` if it cannot.
-    fn pass_range(&self, from: Who, value: u32, reach: usize) -> Option<Vec<(Who, u16)>> {
+    fn pass_range(&self, from: Who, value: u32, reach: usize) -> Option<Vec<(Who, AbilityRef)>> {
         let need = reach as i64;
         let range = i64::from(self.roll_worth(from.0, value));
         if need <= range {
@@ -146,7 +147,7 @@ impl Match {
         let mut foes: Vec<Who> = foes.into_iter().map(|(_, f)| f).collect();
         // Those who let it go.
         let blind = self.has(from, Rule::SkipDuels);
-        if blind.is_some_and(|s| self.var(from, s.id) == self.code(to)) {
+        if blind.is_some_and(|s| self.var(from, s.ability) == self.code(to)) {
             return Vec::new();
         }
         if self.has(from, Rule::SkipFirstDuel).is_some() && !foes.is_empty() {
@@ -161,14 +162,14 @@ impl Match {
         &mut self,
         from: Who,
         value: u32,
-        id: u16,
+        ability: AbilityRef,
         to: Option<Who>,
     ) -> Res<bool> {
         let mut allies = self.allies(from);
         allies
             .retain(|&a| to.is_none_or(|to| to == a) && self.throw_from(from, a, value).is_some());
         let text = format!("pass the key with a {value} to whom?");
-        let Some(to) = self.pick(from, id, &text, &allies, true)? else {
+        let Some(to) = self.pick(from, ability, &text, &allies, true)? else {
             return Ok(false);
         };
         let Some(throw) = self.throw_from(from, to, value) else {
@@ -181,8 +182,8 @@ impl Match {
     /// Passes the key, with its duels.
     pub(super) fn throw_key(&mut self, mut throw: Throw) -> Res {
         let (from, to) = (throw.from, throw.to);
-        for (w, id) in throw.used.clone() {
-            self.fire(w, id);
+        for (w, ability) in throw.used.clone() {
+            self.fire(w, ability);
         }
         if from.0 == self.turn {
             self.now.last_used = Some(to.1);
@@ -192,8 +193,8 @@ impl Match {
             throw.foes = again.foes;
         }
         self.credit_skips(&throw);
-        if let Some(id) = self.holds(from, Rule::SkipDuels) {
-            self.set(from, id, 0);
+        if let Some(ability) = self.holds(from, Rule::SkipDuels) {
+            self.set(from, ability, 0);
         }
         for foe in throw.foes.clone() {
             if self.at_home(foe) {
@@ -223,15 +224,15 @@ impl Match {
         if foes > throw.foes.len() {
             let first = self.has(from, Rule::SkipFirstDuel);
             let blind = self.has(from, Rule::SkipDuels);
-            let blind = blind.filter(|s| self.var(from, s.id) != 0);
+            let blind = blind.filter(|s| self.var(from, s.ability) != 0);
             for s in first.into_iter().chain(blind) {
-                self.fire(from, s.id);
+                self.fire(from, s.ability);
             }
         }
         for &f in &throw.foes {
             for rule in [Rule::WatchPasses, Rule::DuelTwice] {
                 if let Some(s) = self.has(f, rule) {
-                    self.fire(f, s.id);
+                    self.fire(f, s.ability);
                 }
             }
         }
@@ -251,8 +252,8 @@ impl Match {
             .into_iter()
             .find_map(|w| self.has(w, Rule::RerollDuel));
         if let Some(s) = nerve {
-            if self.may(s.who, s.id, "reroll your die?")? {
-                self.fire(s.who, s.id);
+            if self.may(s.who, s.ability, "reroll your die?")? {
+                self.fire(s.who, s.ability);
                 return Ok((self.die()?, theirs));
             }
         }
@@ -261,8 +262,8 @@ impl Match {
 
     fn foe_die(&mut self, foe: Who) -> Res<u32> {
         if let Some(s) = self.has(foe, Rule::FixDuel) {
-            if self.may(foe, s.id, &format!("count your roll as {}?", s.n))? {
-                self.fire(foe, s.id);
+            if self.may(foe, s.ability, &format!("count your roll as {}?", s.n))? {
+                self.fire(foe, s.ability);
                 return Ok(s.count());
             }
         }
@@ -277,7 +278,7 @@ impl Match {
         }
         if let Some(s) = self.has(from, Rule::StrikeDuelLoser) {
             if self.is_lone(foe) && !self.is_loaded(foe) {
-                self.fire(from, s.id);
+                self.fire(from, s.ability);
                 self.strike(foe)?;
             }
         }
@@ -291,7 +292,7 @@ impl Match {
             .into_iter()
             .find_map(|w| self.has(w, Rule::ReturnLostKey));
         if let Some(s) = saves {
-            self.fire(s.who, s.id);
+            self.fire(s.who, s.ability);
         } else {
             self.lose_key(from)?;
         }
@@ -300,26 +301,26 @@ impl Match {
         }
         // What the foe gets.
         if let Some(s) = self.has(foe, Rule::PointsOnStop) {
-            self.fire(foe, s.id);
+            self.fire(foe, s.ability);
             self.gain(foe, s.count())?;
         }
         if let Some(s) = self.has(foe, Rule::StopBansPass) {
-            self.fire(foe, s.id);
+            self.fire(foe, s.ability);
             let end = self.next_turn(from.0);
-            self.affect(Kind::NoPass, (from.0, TEAM), foe, s.id, end);
+            self.affect(Kind::NoPass, (from.0, TEAM), foe, s.ability, end);
         }
         if let Some(s) = self.has(foe, Rule::StrikeReceiver) {
             if self.is_lone(to) {
-                self.fire(foe, s.id);
+                self.fire(foe, s.ability);
                 self.strike(to)?;
             }
         }
         if let Some(s) = self.has(foe, Rule::TeamMoveOnStop) {
-            self.fire(foe, s.id);
+            self.fire(foe, s.ability);
             self.offer_any(s.by(), s.n, true)?;
         }
         if let Some(s) = self.has(to, Rule::StrikeInterceptor) {
-            self.fire(to, s.id);
+            self.fire(to, s.ability);
             self.strike(foe)?;
         }
         Ok(())
@@ -334,12 +335,12 @@ impl Match {
         self.pawn_mut(from).has_key = false;
         self.take_key(to);
         if let Some(s) = self.has(to, Rule::ShieldOnCatch) {
-            self.fire(to, s.id);
-            self.shield(to, s.id);
+            self.fire(to, s.ability);
+            self.shield(to, s.ability);
         }
         let turn = from.0 == self.turn;
         if let Some(s) = self.has(from, Rule::RollOnPass).filter(|_| turn) {
-            self.fire(from, s.id);
+            self.fire(from, s.ability);
             self.now.extra.push(false);
         }
         let spare = i64::from(throw.value) - throw.reach as i64;
@@ -353,9 +354,9 @@ impl Match {
         if let Some(s) = relay.filter(|_| self.has_key(to)) {
             let mut next = self.allies(to);
             next.retain(|&a| a != from && self.throw_from(to, a, spare as u32).is_some());
-            if let Some(a) = self.pick(to, s.id, "send the key on?", &next, true)? {
+            if let Some(a) = self.pick(to, s.ability, "send the key on?", &next, true)? {
                 if let Some(again) = self.throw_from(to, a, spare as u32) {
-                    self.fire(to, s.id);
+                    self.fire(to, s.ability);
                     return self.throw_key(again);
                 }
             }

@@ -1,51 +1,20 @@
-//! What every ability is called and does, as the players read it.
+//! Every ability of the match, known by its name.
 //!
-//! The list is a text file, one ability per line, numbered from 1 by its place:
-//! its group, its name, its effect and its limits. How often an ability works
-//! is read from its limits, so that the text and the game never disagree. The
-//! line of a deleted ability is left empty, so that the others keep their number.
-//! What each one changes in the match is in [`super::changes`].
+//! Its name is all that identifies an ability: in the rules, in a saved match
+//! and in the apps. Each one is written in [`super::abilities`].
 
-use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::cmp::Ordering;
+use std::fmt;
+use std::ops::Deref;
 
-use super::changes::{Change, Parts, Power, Rule, ABILITIES};
-use super::prices::{Price, PRICES};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// The highest number of an ability. Some below it were deleted: see [`numbers`].
-pub const COUNT: usize = 1004;
-
-/// The groups they are sorted in, numbered from 1.
-pub const GROUPS: [&str; 25] = [
-    "Leaving Home",
-    "Moving on the Main Track",
-    "Rolls, Sixes and Actions",
-    "Acting on Foes' Turns",
-    "Capturing",
-    "Capture and Home Bonuses",
-    "Getting Captured",
-    "Safe Squares",
-    "Barriers",
-    "Banking Points",
-    "The Cap and Forging the Key",
-    "One Key per Team",
-    "Donating and Handing Over",
-    "The Exposed Carrier",
-    "Destroyed Keys",
-    "Passing: Cost and Timing",
-    "Passing: Range and Target",
-    "Duels",
-    "Intercepting Foe Passes",
-    "The Hallway Gate",
-    "The Hallway and Reaching Home",
-    "Points and Loaded Pawns",
-    "Position, Company and Timing",
-    "Board Markers",
-    "Setup, the Draft and Abilities",
-];
+use super::abilities::GROUPS;
+use super::changes::{Change, Parts, Power, Rule};
+use super::prices::Price;
 
 /// When an ability that was used works again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Limit {
     /// When its player's next turn starts.
     Turn,
@@ -55,116 +24,162 @@ pub enum Limit {
     KeySpent,
 }
 
-#[derive(Clone, Debug)]
+/// Abilities about the same part of the rules.
+pub(super) struct Group {
+    pub(super) name: &'static str,
+    pub(super) abilities: &'static [Ability],
+}
+
+#[derive(Debug)]
 pub struct Ability {
-    /// From 1, in [`GROUPS`].
-    pub group: usize,
+    /// What identifies it: no other ability has it.
     pub name: &'static str,
     pub effect: &'static str,
-    /// Its limits and costs, or empty.
+    /// Its limits and costs, or empty. How often it works is read from here: see
+    /// [`Ability::limit`].
     pub nerf: &'static str,
-    pub limit: Option<Limit>,
     /// What it can be searched by, from [`super::tags::DIMENSIONS`].
-    pub tags: Vec<&'static str>,
+    pub tags: &'static [&'static str],
     /// What its pawn pays for it, if it does.
     pub price: Option<Price>,
     /// What it does.
     pub parts: Parts,
 }
 
-fn limit_of(nerf: &str) -> Option<Limit> {
-    let nerf = nerf.to_lowercase();
-    if nerf.contains("each time your team spends a key") {
-        Some(Limit::KeySpent)
-    } else if nerf.contains("once per turn") {
-        Some(Limit::Turn)
-    } else if nerf.contains("once per key") {
-        Some(Limit::Key)
-    } else {
-        None
+impl Ability {
+    /// How often it works, as its text says, so that the text and the game never
+    /// disagree.
+    pub fn limit(&self) -> Option<Limit> {
+        let nerf = self.nerf.to_lowercase();
+        if nerf.contains("each time your team spends a key") {
+            Some(Limit::KeySpent)
+        } else if nerf.contains("once per turn") {
+            Some(Limit::Turn)
+        } else if nerf.contains("once per key") {
+            Some(Limit::Key)
+        } else {
+            None
+        }
     }
 }
 
-/// Every ability; number n is at n - 1. The deleted ones have no name.
-pub fn all() -> &'static [Ability] {
-    static ALL: OnceLock<Vec<Ability>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        let parts: HashMap<_, _> = ABILITIES.iter().copied().collect();
-        let prices: HashMap<_, _> = PRICES.iter().copied().collect();
-        let parse = |(line, tags): (&'static str, &'static str)| {
-            let mut fields = line.split('|');
-            let mut next = || fields.next().unwrap_or_default();
-            let (group, name, effect, nerf) = (next(), next(), next(), next());
-            Ability {
-                group: group.parse().unwrap_or(1),
-                name,
-                effect,
-                nerf,
-                limit: limit_of(nerf),
-                tags: tags.split(' ').collect(),
-                price: prices.get(name).copied(),
-                parts: parts.get(name).copied().unwrap_or_default(),
-            }
+/// One of the abilities there are, by its name: two are the same if their names
+/// are, and it is saved as its name. It gives the rest of the [`Ability`] too.
+#[derive(Clone, Copy)]
+pub struct AbilityRef {
+    ability: &'static Ability,
+    group: &'static str,
+}
+
+impl AbilityRef {
+    /// The ability with this name, if there is one.
+    pub fn find(name: &str) -> Option<Self> {
+        all().find(|ability| ability.name == name)
+    }
+
+    pub fn name(self) -> &'static str {
+        self.ability.name
+    }
+
+    /// The part of the rules it changes.
+    pub fn group(self) -> &'static str {
+        self.group
+    }
+
+    /// How it changes a rule, if it does.
+    pub(super) fn change(self, rule: Rule) -> Option<&'static Change> {
+        self.ability.parts.changes.iter().find(|c| c.rule == rule)
+    }
+
+    /// What a player can start with it.
+    pub(super) fn power(self) -> Option<Power> {
+        self.ability.parts.power
+    }
+}
+
+/// Every ability, in the order the players see them.
+pub fn all() -> impl Iterator<Item = AbilityRef> {
+    GROUPS.iter().flat_map(|group| {
+        let refer = |ability| AbilityRef {
+            ability,
+            group: group.name,
         };
-        let tags = include_str!("tags.txt").lines();
-        include_str!("abilities.txt")
-            .lines()
-            .zip(tags)
-            .map(parse)
-            .collect()
+        group.abilities.iter().map(refer)
     })
 }
 
-/// The numbers of the abilities there are, in order.
-pub fn numbers() -> impl Iterator<Item = u16> {
-    (1..)
-        .zip(all())
-        .filter(|(_, ability)| !ability.name.is_empty())
-        .map(|(number, _)| number)
+impl Deref for AbilityRef {
+    type Target = Ability;
+
+    fn deref(&self) -> &Ability {
+        self.ability
+    }
 }
 
-/// true if there is an ability with this number.
-pub fn exists(number: u16) -> bool {
-    (1..=COUNT).contains(&usize::from(number)) && !get(number).name.is_empty()
+impl PartialEq for AbilityRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.ability.name == other.ability.name
+    }
 }
 
-/// How an ability changes a rule, if it does. Number 0 is no ability.
-pub(super) fn change(number: u16, rule: Rule) -> Option<&'static Change> {
-    let place = usize::from(number).checked_sub(1)?;
-    all()[place].parts.changes.iter().find(|c| c.rule == rule)
+impl Eq for AbilityRef {}
+
+impl PartialOrd for AbilityRef {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
-/// What a player can start with an ability. Number 0 is no ability.
-pub(super) fn power(number: u16) -> Option<Power> {
-    let place = usize::from(number).checked_sub(1)?;
-    all()[place].parts.power
+impl Ord for AbilityRef {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.ability.name.cmp(other.ability.name)
+    }
 }
 
-/// An ability by its number, from 1 to [`COUNT`].
-pub fn get(number: u16) -> &'static Ability {
-    &all()[usize::from(number) - 1]
+impl fmt::Debug for AbilityRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.name(), f)
+    }
+}
+
+impl Serialize for AbilityRef {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for AbilityRef {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        let unknown = || serde::de::Error::custom(format!("there is no ability {name:?}"));
+        Self::find(&name).ok_or_else(unknown)
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
 
-    /// Every ability does something, and nothing is written for one that does
-    /// not exist.
     #[test]
-    fn every_ability_has_its_parts() {
-        let names: Vec<&str> = numbers().map(|n| get(n).name).collect();
-        let parts: Vec<&str> = ABILITIES.iter().map(|a| a.0).collect();
-        assert_eq!(names, parts);
-        for (name, parts) in ABILITIES {
-            let does = !parts.changes.is_empty() || parts.power.is_some();
-            assert!(does, "{name} does nothing");
-        }
-        for (name, _) in PRICES {
-            assert!(
-                names.contains(name),
-                "{name} has a price and does not exist"
-            );
+    fn no_two_abilities_or_groups_share_a_name() {
+        let mut names = HashSet::new();
+        assert!(
+            all().all(|ability| names.insert(ability.name())),
+            "{names:?}"
+        );
+        let mut groups = HashSet::new();
+        assert!(GROUPS.iter().all(|g| groups.insert(g.name)), "{groups:?}");
+    }
+
+    #[test]
+    fn every_ability_can_be_read_and_does_something() {
+        for ability in all() {
+            let texts = [ability.name, ability.effect, ability.group()];
+            assert!(texts.iter().all(|t| !t.trim().is_empty()), "{ability:?}");
+            let does = !ability.parts.changes.is_empty() || ability.parts.power.is_some();
+            assert!(does, "{ability:?} does nothing");
         }
     }
 }

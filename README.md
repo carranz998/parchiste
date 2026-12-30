@@ -73,7 +73,7 @@ lost when leaving the match, which asks first, or if the system closes the app.
 Only one match is kept: saving another replaces it, after asking.
 
 `Game::save` in the library writes the whole state as JSON and `Game::resume`
-reads it. A change that gives another meaning to a saved field, or another number
+reads it. A change that gives another meaning to a saved field, or another name
 to an ability, or deletes one, must raise `SAVE_VERSION` in `src/save.rs`: older matches are then
 refused with a message. The desktop app does not save matches.
 
@@ -164,9 +164,9 @@ team at that moment, which abilities can change.
 The strongest abilities are paid with the points of their pawn each time they do
 something. Most cost a part of the key, at least 6 points, and their distances
 grow with the track too. Those that give a roll, a turn or a bonus cost the same
-on every board, because that is worth the same on all. The list is in
-`src/rules/prices.rs`, and the apps show the texts with the numbers of the board
-being played: `{key:80}` in `abilities.txt` is a percentage of the key and
+on every board, because that is worth the same on all. Each has its
+`price` in `src/rules/abilities.rs`, and the apps show the texts with the numbers of the board
+being played: `{key:80}` in a text is a percentage of the key and
 `{far:20}` a distance.
 
 ### Abilities
@@ -188,15 +188,14 @@ drawback and playstyle. An ability is shown if it fits the chosen tags of every
 group with any chosen. Each group says how its tags are combined: "Any" wants at
 least one of them (the default), "All" wants every one, and "None" leaves out
 the abilities with any of them.
-The tags are in `src/rules/tags.txt`, one line per ability in the order of
-`abilities.txt`, and `src/rules/tags.rs` lists them all and does the search for
-both apps.
+The tags of each ability are in its entry, and `src/rules/tags.rs` lists
+all there can be and does the search for both apps.
 
 There are 249, in 25 groups of different sizes: of those that did almost the same,
-only the strongest one stays. Their texts are in `src/rules/abilities.txt`,
-one per line as `group|name|effect|nerf` (a deleted one leaves its line empty,
-so that the others keep their number), and the nerf also says how often each
-can be used ("Once per turn", "Once per key"...). During the match:
+only the strongest one stays. The name of an ability is all that identifies it:
+in the rules, a saved match and the apps. No two share one.
+
+During the match:
 
 - An ability that a player chooses to use is a button, or another square a pawn
   can move to. Those used before the roll make the dice wait for a "Roll" button.
@@ -205,12 +204,24 @@ can be used ("Once per turn", "Once per key"...). During the match:
 - Markers are tiles on the board with the colour of their team.
 - The "Pawn abilities" button lists what every pawn can do, over the whole screen.
 
-What each ability changes is data, in `src/rules/changes.rs`: the rules it
-alters, by how much, how far away and when; its power, if the player starts it;
-and its marker, if it leaves one. The code of the rules never looks for an
-ability by its number: it asks who changes the rule it is applying. A new ability
-needs a line in each text file and one in that table, and code only if it changes
-a rule that no other does.
+Everything about an ability is in one entry of `src/rules/abilities.rs`, in its
+group:
+
+- `name`, `effect` and `nerf`, which the players read. The nerf also says how often
+  it can be used ("Once per turn", "Once per key"...).
+- `tags`, for the search.
+- `price`, if its pawn pays for it.
+- `parts`, what it does: the rules it alters, by how much, how far away and when;
+  its power, if the player starts it; and its marker, if it leaves one. What
+  there is to choose from is in `src/rules/changes.rs`.
+
+To add an ability, write its entry wherever the players should see it. It needs
+code only if it changes a rule that no other does. The numbers in its texts have
+to be those of its `parts`: nothing checks that they are the same.
+
+The code of the rules never looks for one ability: it asks who changes the rule it
+is applying. When several do, they go by the alphabetical order of their names.
+`src/rules/catalog.rs` finds an ability by its name.
 
 Where the texts leave room, this is how it plays:
 

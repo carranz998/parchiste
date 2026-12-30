@@ -25,7 +25,7 @@ class AbilityScreen(Gtk.Box):
         self.on_view = on_view
         self.draft = None
         self.pawn = 0
-        # The numbers of the abilities that the search finds.
+        # The names of the abilities that the search finds.
         self.found = set()
         # For each group of tags to search by, the buttons of its tags and the
         # ones that say how to combine them, in the order of TAG_MATCHES.
@@ -130,7 +130,7 @@ class AbilityScreen(Gtk.Box):
             child.destroy()
         group = None
         for pawn in draft.pawns:
-            name = "no ability yet" if pawn.ability is None else self.abilities[pawn.ability].name
+            name = pawn.ability or "no ability yet"
             slot = Gtk.RadioButton.new_with_label_from_widget(group, f"Pawn {pawn.number}: {name}")
             group = group or slot
             slot.set_active(pawn.index == self.pawn)
@@ -166,9 +166,9 @@ class AbilityScreen(Gtk.Box):
         self.list.invalidate_filter()
 
     def _is_shown(self, ability):
-        if self.draft is None or ability.number in self.taken:
+        if self.draft is None or ability.name in self.taken:
             return False
-        return ability.number in self.found
+        return ability.name in self.found
 
     def _chosen(self):
         row = self.list.get_selected_row()
@@ -181,7 +181,7 @@ class AbilityScreen(Gtk.Box):
 
     def _pick(self, ability):
         if ability is not None:
-            self.on_view(self.game.pick_ability(self.pawn, ability.number))
+            self.on_view(self.game.pick_ability(self.pawn, ability.name))
 
     def _pick_random(self):
         shown = [a for a in self.abilities.values() if self._is_shown(a)]

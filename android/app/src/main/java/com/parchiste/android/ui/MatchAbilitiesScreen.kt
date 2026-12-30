@@ -28,12 +28,12 @@ import uniffi.parchiste.PawnView
 /**
  * What every pawn of the match can do, over the whole screen: one pawn below
  * another, each as wide as the screen. It scrolls if they do not all fit.
- * [infos] are the abilities by number.
+ * [infos] are the abilities by name.
  */
 @Composable
 fun MatchAbilitiesScreen(
     pawns: List<PawnView>,
-    infos: Map<UInt, AbilityInfo>,
+    infos: Map<String, AbilityInfo>,
     onClose: () -> Unit,
 ) {
     BackHandler(onBack = onClose)

@@ -46,7 +46,7 @@ impl Match {
             let Some(marker) = token.marker() else {
                 continue;
             };
-            let (by, id) = (token.by, token.ability);
+            let (by, ability) = (token.by, token.ability);
             let ours = by.0 == who.0;
             let mut gone = true;
             match marker {
@@ -54,7 +54,7 @@ impl Match {
                     if self.team_key(who.0) {
                         gone = false;
                     } else {
-                        self.tell(by, id);
+                        self.tell(by, ability);
                         self.take_key(who);
                     }
                 }
@@ -62,18 +62,20 @@ impl Match {
                     self.key_destroyed(by.0);
                 }
                 Marker::Snare if !ours && self.is_lone(who) => {
-                    self.tell(by, id);
+                    self.tell(by, ability);
                     self.strike(who)?;
                 }
-                Marker::Net if !ours => self.stun(by, id, who),
+                Marker::Net if !ours => self.stun(by, ability, who),
                 Marker::Treasure { points, reach } if who == by && !self.team_key(who.0) => {
-                    self.tell(by, id);
+                    self.tell(by, ability);
                     self.gain(who, points)?;
                     let mut cells: Vec<usize> = (0..self.ring())
                         .filter(|&c| self.is_safe(c) && c != cell)
                         .collect();
                     cells.retain(|&c| self.gap(c, cell) <= reach);
-                    if let Some(next) = self.pick_cell(by, id, "where does the mark go?", &cells)? {
+                    if let Some(next) =
+                        self.pick_cell(by, ability, "where does the mark go?", &cells)?
+                    {
                         self.tokens.push(Token {
                             cell: next,
                             ..token
@@ -92,12 +94,12 @@ impl Match {
             match marker {
                 Marker::Wormhole => {
                     let mut others = self.tokens.clone();
-                    others.retain(|t| t.ability == id && t.by == by && t.cell != cell);
+                    others.retain(|t| t.ability == ability && t.by == by && t.cell != cell);
                     if let Some(other) = others.first() {
                         if self.has_room(who, other.cell)
-                            && self.may(who, id, "jump to the other end?")?
+                            && self.may(who, ability, "jump to the other end?")?
                         {
-                            self.tell(by, id);
+                            self.tell(by, ability);
                             // It does not jump back at once.
                             let depth = std::mem::replace(&mut self.depth, MAX_DEPTH + 1);
                             self.jump(who, other.cell, false)?;
@@ -106,17 +108,17 @@ impl Match {
                     }
                 }
                 Marker::Fire if self.points(who) > 0 => {
-                    self.tell(by, id);
+                    self.tell(by, ability);
                     let n = self.points(who);
                     self.pay(who, n);
                 }
-                Marker::Roll if ours && who.0 == self.turn && self.works(by, id) => {
-                    self.tell(by, id);
+                Marker::Roll if ours && who.0 == self.turn && self.works(by, ability) => {
+                    self.tell(by, ability);
                     self.now.extra.push(false);
                 }
                 Marker::Shield if ours && !self.has_key(who) => {
-                    self.tell(by, id);
-                    self.shield(who, id);
+                    self.tell(by, ability);
+                    self.shield(who, ability);
                 }
                 _ => {}
             }
@@ -134,7 +136,7 @@ impl Match {
             .has(who, Rule::RollOnSafe)
             .filter(|_| safe && who.0 == self.turn)
         {
-            self.fire(who, s.id);
+            self.fire(who, s.ability);
             self.now.extra.push(false);
         }
         if let Some(s) = self.has(who, Rule::Portal).filter(|_| self.is_start(cell)) {
@@ -143,8 +145,8 @@ impl Match {
                 .filter(|&c| c != cell)
                 .min_by_key(|&c| self.dist(cell, c));
             if let Some(next) = next.filter(|&c| self.has_room(who, c)) {
-                if self.may(who, s.id, "jump to the next start square?")? {
-                    self.fire(who, s.id);
+                if self.may(who, s.ability, "jump to the next start square?")? {
+                    self.fire(who, s.ability);
                     self.jump(who, next, false)?;
                 }
             }
@@ -154,8 +156,8 @@ impl Match {
             near.retain(|&a| !self.with(a, who));
             let at = self.cell(who);
             if let Some(at) = at.filter(|&at| self.on_cell(at).len() < SQUARE_CAPACITY) {
-                if let Some(a) = self.pick(who, s.id, "who joins it?", &near, true)? {
-                    self.fire(who, s.id);
+                if let Some(a) = self.pick(who, s.ability, "who joins it?", &near, true)? {
+                    self.fire(who, s.ability);
                     self.jump(a, at, false)?;
                 }
             }
@@ -167,7 +169,7 @@ impl Match {
                 let ally = self.on_cell(far).iter().any(|p| p.0 == who.0 && *p != who);
                 if let ([foe], true) = (&self.on_cell(near)[..], ally && !self.is_safe(near)) {
                     if foe.0 != who.0 {
-                        self.fire(who, s.id);
+                        self.fire(who, s.ability);
                         self.strike(*foe)?;
                     }
                 }
@@ -190,8 +192,8 @@ impl Match {
                 .iter()
                 .find(|e| e.kind == Kind::Prey && e.who == foe && e.by.0 == who.0)
                 .map(|e| (e.by, e.ability));
-            if let (Some((w, id)), false) = (prey, safe) {
-                self.fire(w, id);
+            if let (Some((w, ability)), false) = (prey, safe) {
+                self.fire(w, ability);
                 self.strike(foe)?;
                 self.now.memory.captors.insert(who.1);
             }
@@ -203,7 +205,7 @@ impl Match {
     fn ally_landing(&mut self, who: Who) -> Res {
         if !self.mates(who).is_empty() && who.0 == self.turn {
             for s in self.ours(who.0, Rule::RollOnMeeting) {
-                self.fire(s.who, s.id);
+                self.fire(s.who, s.ability);
                 self.now.extra.push(false);
             }
         }
@@ -216,7 +218,7 @@ impl Match {
         for s in self.theirs_on(who.0, Rule::Ambush) {
             let w = s.who;
             if self.is_lone(who) && self.ahead(w, who) == Some(1) && self.is_exposed(who, w) {
-                self.fire(w, s.id);
+                self.fire(w, s.ability);
                 let cell = self.cell(who);
                 if self.strike(who)? {
                     if let Some(cell) = cell {
@@ -234,7 +236,7 @@ impl Match {
         }
         for s in self.theirs_on(who.0, Rule::LoadedTrap) {
             if self.next_to(s.who, who) && self.is_loaded(who) {
-                self.fire(s.who, s.id);
+                self.fire(s.who, s.ability);
                 self.strike(who)?;
             }
         }
@@ -256,13 +258,13 @@ impl Match {
             let w = s.who;
             let ahead = self.cell(w).map(|c| self.dist(c, gate));
             // Once against each team.
-            let teams = self.var(w, s.id);
+            let teams = self.var(w, s.ability);
             let bit = 1_i64 << (who.0 % 63);
             if ahead.is_none_or(|d| d > s.reach) || teams & bit != 0 {
                 continue;
             }
-            self.set(w, s.id, teams | bit);
-            self.fire(w, s.id);
+            self.set(w, s.ability, teams | bit);
+            self.fire(w, s.ability);
             self.dueled = true;
             if self.die()? > self.die()? {
                 self.lose_key(who)?;
@@ -292,7 +294,7 @@ impl Match {
             self.key_gone(team);
             for s in self.ours(team, Rule::RollOnEntry) {
                 if team == self.turn {
-                    self.fire(s.who, s.id);
+                    self.fire(s.who, s.ability);
                     self.now.extra.push(false);
                 }
             }
@@ -300,14 +302,14 @@ impl Match {
                 let gate = self.gate(team);
                 if self.cell(s.who) != Some(gate)
                     && self.has_room(s.who, gate)
-                    && self.may(s.who, s.id, "move to the hallway entrance?")?
+                    && self.may(s.who, s.ability, "move to the hallway entrance?")?
                 {
-                    self.fire(s.who, s.id);
+                    self.fire(s.who, s.ability);
                     self.jump(s.who, gate, false)?;
                 }
             }
             if let Some(s) = self.own(who, Rule::MoveOnOwnEntry) {
-                self.fire(who, s.id);
+                self.fire(who, s.ability);
                 self.offer_any(s.by(), s.n, true)?;
             }
         }
@@ -321,39 +323,41 @@ impl Match {
         let allies = self.allies(who);
         if let Some(s) = self.own(who, Rule::PointsAtGoal) {
             let text = format!("who gets {} points?", s.n);
-            if let Some(a) = self.pick(who, s.id, &text, &allies, false)? {
-                self.fire(who, s.id);
+            if let Some(a) = self.pick(who, s.ability, &text, &allies, false)? {
+                self.fire(who, s.ability);
                 self.gain(a, s.count())?;
             }
         }
         let turn = team == self.turn;
         if let Some(s) = self.own(who, Rule::RollAtGoal).filter(|_| turn) {
-            self.fire(who, s.id);
+            self.fire(who, s.ability);
             self.now.extra.push(false);
         }
         if let Some(s) = self.own(who, Rule::ShieldAtGoal) {
-            self.fire(who, s.id);
+            self.fire(who, s.ability);
             for p in self.team_on(team) {
-                self.shield(p, s.id);
+                self.shield(p, s.ability);
             }
         }
         if let Some(s) = self.own(who, Rule::PushAtGoal) {
             let mut foes = self.foes(team);
             foes.retain(|&f| self.can_target(who, f));
             let text = format!("who moves {} back?", s.n);
-            if let Some(f) = self.pick(who, s.id, &text, &foes, false)? {
-                self.fire(who, s.id);
-                self.hop(s.by(), f, -s.n, false)?;
+            if let Some(f) = self.pick(who, s.ability, &text, &foes, false)? {
+                self.fire(who, s.ability);
+                self.hop(s.who, f, -s.n, false)?;
             }
         }
         if let Some(s) = self.own(who, Rule::Bequest) {
             let mut heirs: Vec<Who> = self.of(team).collect();
             heirs.retain(|&p| !self.at_goal(p));
-            if let Some(heir) = self.pick(who, s.id, "who gets another ability?", &heirs, false)? {
-                if let Some(id) = self.pick_unpicked(who, s.id)? {
-                    self.fire(who, s.id);
+            if let Some(heir) =
+                self.pick(who, s.ability, "who gets another ability?", &heirs, false)?
+            {
+                if let Some(ability) = self.pick_unpicked(who, s.ability)? {
+                    self.fire(who, s.ability);
                     let mut kit = self.kit(heir).to_vec();
-                    kit.push(id);
+                    kit.push(ability);
                     self.abilities.set_kit(heir, kit);
                 }
             }
@@ -361,7 +365,7 @@ impl Match {
         // The bonus.
         let more = self.own(who, Rule::GoalBonus);
         if let Some(s) = more {
-            self.fire(who, s.id);
+            self.fire(who, s.ability);
         }
         let bonus = Bonus {
             n: more.map_or(GOAL_BONUS, Source::count),

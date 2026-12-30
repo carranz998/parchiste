@@ -28,8 +28,8 @@ def load_board(config, dice_sides, automatic):
 
 
 def abilities_of(game):
-    """Every ability, by its number, with what it costs in a game."""
-    return {a.number: a for a in game.abilities()}
+    """Every ability, by its name, with what it costs in a game."""
+    return {a.name: a for a in game.abilities()}
 
 
 class BoardScreen(Gtk.Stack):

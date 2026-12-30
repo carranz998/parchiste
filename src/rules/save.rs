@@ -60,8 +60,8 @@ mod tests {
             let mut g = Match::new(board_for(3, 4));
             let mut luck = Luck::new(seed);
             for who in g.all_pawns().collect::<Vec<_>>() {
-                let id = any_ability(&mut luck);
-                g.abilities.set_kit(who, vec![id]);
+                let ability = any_ability(&mut luck);
+                g.abilities.set_kit(who, vec![ability]);
             }
             g.go(Todo::Start, &mut || 3);
             let mut twin = g.clone();

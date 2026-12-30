@@ -8,10 +8,11 @@
 //!
 //! Every pawn can also have an ability, drafted before the first turn. Each
 //! changes some rules, as said in [`changes`]. The code of a rule is in one place
-//! and asks who changes it, never for an ability by its number: [`moves`] for the
+//! and asks who changes it, never for one ability: [`moves`] for the
 //! movement, [`landing`] for where it ends, [`capture`], [`points`] for banking and the key, [`pass`],
 //! [`turn`] for the rolls and the ends of a turn, [`uses`] for the ones the
-//! player starts, and [`setup`] for the draft. Their texts are in [`catalog`]. When an ability has a choice, the match stops with a
+//! player starts, and [`setup`] for the draft. Every ability is written in [`abilities`], and known by its name: see
+//! [`catalog`]. When an ability has a choice, the match stops with a
 //! question, for any player: see [`ask`].
 //!
 //! What they all talk about is in [`model`], and what a [`Match`] is made of in
@@ -21,6 +22,7 @@
 //! dice and [`crate::view`] shows the result. The teams that nobody plays by hand are
 //! in [`crate::auto`], which judges a match by its [`outlook`].
 
+mod abilities;
 mod ability_state;
 mod ask;
 mod capture;
@@ -59,6 +61,7 @@ use points::KeyCosts;
 use turn_state::{Bind, Only, TurnState};
 
 pub use ask::Choice;
+pub use catalog::AbilityRef;
 pub use effects::Token;
 #[cfg(test)]
 pub use model::PAWN_COUNT;
@@ -114,7 +117,7 @@ pub struct Match {
     /// Every ability that did something, for the tests.
     #[cfg(test)]
     #[serde(skip)]
-    pub fired: BTreeSet<u16>,
+    pub fired: BTreeSet<AbilityRef>,
 }
 
 impl Match {
@@ -198,8 +201,8 @@ impl Match {
             let who = (self.turn, pawn);
             for plan in self.plans(who, value, bonus) {
                 let action = match plan.by {
-                    0 => Action::Move(pawn),
-                    ability => Action::Step {
+                    None => Action::Move(pawn),
+                    Some(ability) => Action::Step {
                         pawn,
                         ability,
                         to: plan.to,
@@ -236,7 +239,7 @@ impl Match {
     pub fn options_of(&self, pawn: usize) -> Vec<Action> {
         let mut options = self.options();
         options.retain(|option| match *option {
-            Action::Move(p) | Action::Bank(p) => p == pawn,
+            Action::Move(p) | Action::Bank(p) | Action::ComeOut(p) => p == pawn,
             Action::Step { pawn: p, .. } | Action::Use { pawn: p, .. } => p == pawn,
             _ => self.pawns[self.turn][pawn].has_key,
         });
@@ -270,7 +273,7 @@ impl Match {
         self.stage == Stage::Roll
             && self.extras().iter().any(|a| match a {
                 Action::Use { ability, .. } => {
-                    catalog::power(*ability).is_some_and(|p| p.cost == Cost::BeforeRoll)
+                    ability.power().is_some_and(|p| p.cost == Cost::BeforeRoll)
                 }
                 _ => false,
             })
@@ -283,7 +286,7 @@ impl Match {
             return None;
         };
         let plans = self.plans((self.turn, pawn), value, bonus);
-        plans.first().filter(|p| p.by == 0).map(|p| p.to)
+        plans.first().filter(|p| p.by.is_none()).map(|p| p.to)
     }
 
     /// true if a click on a pawn does something: with a roll to spend, for the
@@ -375,9 +378,9 @@ impl Match {
         };
         self.selected = None;
         let done = match action {
-            Action::Move(pawn) => self.move_by((self.turn, pawn), 0, None, value, bonus)?,
+            Action::Move(pawn) => self.move_by((self.turn, pawn), None, None, value, bonus)?,
             Action::Step { pawn, ability, to } => {
-                self.move_by((self.turn, pawn), ability, Some(to), value, bonus)?
+                self.move_by((self.turn, pawn), Some(ability), Some(to), value, bonus)?
             }
             Action::Bank(pawn) => {
                 self.now.last_used = Some(pawn);
@@ -391,6 +394,11 @@ impl Match {
                 }
                 true
             }
+            Action::ComeOut(pawn) => {
+                self.now.memory.used.insert(pawn);
+                self.come_out((self.turn, pawn))?;
+                true
+            }
             Action::Use { pawn, ability } => {
                 self.now.memory.used.insert(pawn);
                 self.do_use((self.turn, pawn), ability)?
@@ -399,9 +407,9 @@ impl Match {
         };
         if done {
             // The same roll again, for another kind of action.
-            for (w, id) in self.armed(Rule::UseRollTwice).iter().map(|s| s.by()) {
+            for (w, ability) in self.armed(Rule::UseRollTwice).iter().map(|s| s.by()) {
                 if w.0 == self.turn && !bonus {
-                    self.set(w, id, 0);
+                    self.set(w, ability, 0);
                     let what = match action {
                         Action::Bank(_) => Only::NoBank,
                         Action::Pass(_) => Only::NoPass,
@@ -425,7 +433,7 @@ impl Match {
     fn move_by(
         &mut self,
         who: Who,
-        ability: u16,
+        ability: Option<AbilityRef>,
         to: Option<usize>,
         value: u32,
         bonus: bool,

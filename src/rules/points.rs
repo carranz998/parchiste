@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ask::Res;
-use super::catalog::Limit;
+use super::catalog::{AbilityRef, Limit};
 use super::changes::{Marker, Rule};
 use super::effects::{End, Kind, Token};
 use super::model::{Action, Stage, Who, AGAIN_ROLL, TEAM};
@@ -158,23 +158,23 @@ impl Match {
         if let Some(s) = self.side_savings(who).filter(|_| self.team_key(who.0)) {
             // A twin key is noted once it is built.
             if s.who != who {
-                self.fire(s.who, s.id);
+                self.fire(s.who, s.ability);
             }
         }
         if let Some(s) = self.has(who, Rule::BankSix).filter(|_| value == AGAIN_ROLL) {
-            self.fire(who, s.id);
+            self.fire(who, s.ability);
             n = s.n;
         }
         for s in self.all_own(who, Rule::BankTimes) {
-            self.fire(who, s.id);
+            self.fire(who, s.ability);
             n *= s.n;
         }
         if let Some(s) = self.has(who, Rule::LoseOnOne) {
-            self.set(who, s.id, 1);
+            self.set(who, s.ability, 1);
         }
         for s in self.theirs_on(who.0, Rule::TitheBank) {
             if self.near(s.who, who, s.reach) && n >= s.n {
-                self.fire(s.who, s.id);
+                self.fire(s.who, s.ability);
                 n -= s.n;
                 self.gain(s.who, s.count())?;
             }
@@ -187,13 +187,14 @@ impl Match {
                 if n < 2 || others.is_empty() {
                     break;
                 }
-                let Some(ally) = self.pick(who, s.id, "who else gets points?", &others, true)?
+                let Some(ally) =
+                    self.pick(who, s.ability, "who else gets points?", &others, true)?
                 else {
                     break;
                 };
                 let numbers: Vec<u32> = (1..n).collect();
-                let part = self.pick_number(who, s.id, "how many?", &numbers)?;
-                self.fire(who, s.id);
+                let part = self.pick_number(who, s.ability, "how many?", &numbers)?;
+                self.fire(who, s.ability);
                 n -= part;
                 self.deposit(ally, part)?;
             }
@@ -201,8 +202,8 @@ impl Match {
         if let Some(s) = self.own(who, Rule::BankAgain) {
             let bad: Vec<String> = (1..=s.n).map(|n| n.to_string()).collect();
             let text = format!("roll again to bank more? A {} loses both", bad.join(" or "));
-            if self.may(who, s.id, &text)? {
-                self.fire(who, s.id);
+            if self.may(who, s.ability, &text)? {
+                self.fire(who, s.ability);
                 let more = self.die()?;
                 n = if more <= s.count() { 0 } else { n + more };
             }
@@ -214,12 +215,12 @@ impl Match {
     /// What follows a bank.
     fn after_bank(&mut self, who: Who) -> Res {
         if let Some(s) = self.has(who, Rule::ShieldAfterBank) {
-            self.fire(who, s.id);
-            self.shield(who, s.id);
+            self.fire(who, s.ability);
+            self.shield(who, s.ability);
         }
         for s in self.ours_on(who.0, Rule::BankElsewhere) {
             if s.who != who && !self.team_key(who.0) {
-                self.fire(s.who, s.id);
+                self.fire(s.who, s.ability);
                 self.gain(s.who, s.count())?;
             }
         }
@@ -263,7 +264,7 @@ impl Match {
         self.pawn_mut(who).points = points;
         if let Some(s) = self.has(who, Rule::RollAtPoints) {
             if points == s.count() && before != points && who.0 == self.turn {
-                self.fire(who, s.id);
+                self.fire(who, s.ability);
                 self.now.extra.push(false);
             }
         }
@@ -274,7 +275,7 @@ impl Match {
     fn forge(&mut self, who: Who) -> Res {
         let team = who.0;
         if let Some(s) = self.second_key(who) {
-            self.fire(who, s.id);
+            self.fire(who, s.ability);
         }
         let pawn = self.pawn_mut(who);
         pawn.points = 0;
@@ -283,26 +284,27 @@ impl Match {
         self.abilities.renew(team, Limit::Key);
         let turn = team == self.turn;
         if let Some(s) = self.has(who, Rule::RollOnKey).filter(|_| turn) {
-            self.fire(who, s.id);
+            self.fire(who, s.ability);
             self.now.extra.push(false);
         }
         for s in self.theirs_on(team, Rule::ShutGateOnKey) {
-            self.fire(s.who, s.id);
+            self.fire(s.who, s.ability);
             let end = self.next_turn(team);
-            self.affect(Kind::Shut, (team, TEAM), s.who, s.id, end);
-            self.affect(Kind::Shut, (team, TEAM), s.who, s.id, End::Now);
+            self.affect(Kind::Shut, (team, TEAM), s.who, s.ability, end);
+            self.affect(Kind::Shut, (team, TEAM), s.who, s.ability, End::Now);
         }
         let pass = self.has(who, Rule::PassOnKey);
         if let Some(s) = pass.filter(|_| turn && self.has_key(who)) {
-            let value = self.logged_choice(who, s.id, "pass the key at once with a new roll?")?;
+            let value =
+                self.logged_choice(who, s.ability, "pass the key at once with a new roll?")?;
             if let Some(value) = value {
-                self.offer_throw(who, value, s.id, None)?;
+                self.offer_throw(who, value, s.ability, None)?;
             }
         }
         if let Some(s) = self.has(who, Rule::GiveOnKey) {
             let near = self.allies_near(who, s.reach);
-            if let Some(a) = self.pick(who, s.id, "who takes the key?", &near, true)? {
-                self.fire(who, s.id);
+            if let Some(a) = self.pick(who, s.ability, "who takes the key?", &near, true)? {
+                self.fire(who, s.ability);
                 self.hand_over(who, a);
             }
         }
@@ -313,8 +315,8 @@ impl Match {
                 (self.dist(at, safe) <= s.reach && self.has_room(who, safe)).then_some(safe)
             });
             if let Some(safe) = safe {
-                if self.may(who, s.id, "move to the next safe square?")? {
-                    self.fire(who, s.id);
+                if self.may(who, s.ability, "move to the next safe square?")? {
+                    self.fire(who, s.ability);
                     self.jump(who, safe, false)?;
                 }
             }
@@ -323,11 +325,11 @@ impl Match {
     }
 
     /// Offers a new roll, and rolls it.
-    fn logged_choice(&mut self, who: Who, id: u16, text: &str) -> Res<Option<u32>> {
-        if !self.may(who, id, text)? {
+    fn logged_choice(&mut self, who: Who, ability: AbilityRef, text: &str) -> Res<Option<u32>> {
+        if !self.may(who, ability, text)? {
             return Ok(None);
         }
-        self.fire(who, id);
+        self.fire(who, ability);
         self.die().map(Some)
     }
 
@@ -345,16 +347,16 @@ impl Match {
     // Giving.
 
     /// Why a pawn can give points, or the key, to another one: the ability that
-    /// makes it possible, 0 on the same square, or `None`.
-    fn gift_by(&self, from: Who, to: Who, key: bool) -> Option<(Who, u16)> {
+    /// makes it possible, or none on the same square. `None` if it cannot.
+    fn gift_by(&self, from: Who, to: Who, key: bool) -> Option<(Who, Option<AbilityRef>)> {
         if self.with(from, to) {
-            return Some((from, 0));
+            return Some((from, None));
         }
         let linked = [from, to]
             .into_iter()
             .find_map(|w| self.has(w, Rule::GiveBeside));
         if let (true, Some(s)) = (self.next_to(from, to), linked) {
-            return Some(s.by());
+            return Some((s.who, Some(s.ability)));
         }
         if key {
             return None;
@@ -364,8 +366,8 @@ impl Match {
         }
         for (a, b) in [(from, to), (to, from)] {
             let pal = self.has(a, Rule::PenPal);
-            if let Some(s) = pal.filter(|s| self.var(a, s.id) == self.code(b)) {
-                return Some(s.by());
+            if let Some(s) = pal.filter(|s| self.var(a, s.ability) == self.code(b)) {
+                return Some((s.who, Some(s.ability)));
             }
         }
         None
@@ -424,8 +426,8 @@ impl Match {
     /// Gives the key, or else the points.
     pub(super) fn give(&mut self, from: Who, to: Who) -> Res {
         let key = self.has_key(from);
-        if let Some((w, id)) = self.gift_by(from, to, key) {
-            self.fire(w, id);
+        if let Some((w, Some(ability))) = self.gift_by(from, to, key) {
+            self.fire(w, ability);
         }
         if key {
             self.hand_over(from, to);
@@ -448,7 +450,7 @@ impl Match {
         // The rest only as much as does not build the key.
         let spare = (self.key_points() - 1).saturating_sub(self.points(to));
         if let Some(s) = double.filter(|_| spare > 0 && !self.has_key(to)) {
-            self.fire(from, s.id);
+            self.fire(from, s.ability);
             self.receive(to, given.min(spare))?;
         }
         Ok(())
@@ -470,12 +472,12 @@ impl Match {
     pub(super) fn hand_over(&mut self, from: Who, to: Who) {
         self.move_key(from, to);
         if let Some(s) = self.has(from, Rule::ShieldOnHandOver) {
-            self.fire(from, s.id);
-            self.shield(to, s.id);
+            self.fire(from, s.ability);
+            self.shield(to, s.ability);
         }
         let turn = from.0 == self.turn;
         if let Some(s) = self.has(from, Rule::RollOnHandOver).filter(|_| turn) {
-            self.fire(from, s.id);
+            self.fire(from, s.ability);
             self.now.extra.push(false);
         }
     }
@@ -487,7 +489,7 @@ impl Match {
         let team = who.0;
         for s in self.ours_on(team, Rule::BackupKey) {
             if s.who != who {
-                self.fire(s.who, s.id);
+                self.fire(s.who, s.ability);
                 self.move_key(who, s.who);
                 return Ok(());
             }
@@ -499,7 +501,7 @@ impl Match {
         }
         for s in self.ours_on(team, Rule::PointsOnLostKey) {
             if s.who != who {
-                self.fire(s.who, s.id);
+                self.fire(s.who, s.ability);
                 self.gain(s.who, s.count())?;
             }
         }
@@ -510,7 +512,7 @@ impl Match {
     pub(super) fn key_destroyed(&mut self, team: usize) {
         self.key_gone(team);
         for s in self.ours(team, Rule::KeyCostAfterLoss) {
-            self.fire(s.who, s.id);
+            self.fire(s.who, s.ability);
             self.lower_cost(team, self.key_share(s.count()));
         }
     }

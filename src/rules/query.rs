@@ -9,7 +9,7 @@
 
 use crate::board::Board;
 
-use super::catalog;
+use super::catalog::AbilityRef;
 use super::changes::{Change, Marker, Rule, When};
 use super::effects::{Effect, End, Kind, Token};
 use super::model::{Pawn, Stage, Who, AGAIN_ROLL, FULL_WORTH, TEAM};
@@ -20,14 +20,14 @@ use super::Match;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Source {
     pub(super) who: Who,
-    pub(super) id: u16,
+    pub(super) ability: AbilityRef,
     pub(super) n: i64,
     pub(super) reach: usize,
 }
 
 impl Source {
-    pub(super) fn by(self) -> (Who, u16) {
-        (self.who, self.id)
+    pub(super) fn by(self) -> (Who, AbilityRef) {
+        (self.who, self.ability)
     }
 
     /// `n` for points and dice.
@@ -400,17 +400,17 @@ impl Match {
     // The abilities.
 
     /// Its abilities, the ones that do not work now too.
-    pub fn kit(&self, who: Who) -> &[u16] {
+    pub fn kit(&self, who: Who) -> &[AbilityRef] {
         self.abilities.kit(who)
     }
 
     /// The ability of a pawn that changes a rule, even if it does not work now.
-    pub(super) fn holds(&self, who: Who, rule: Rule) -> Option<u16> {
+    pub(super) fn holds(&self, who: Who, rule: Rule) -> Option<AbilityRef> {
         if !self.abilities.change(rule) {
             return None;
         }
         let mut kit = self.kit(who).iter().copied();
-        kit.find(|&id| catalog::change(id, rule).is_some())
+        kit.find(|&ability| ability.change(rule).is_some())
     }
 
     /// true while a pawn's abilities do nothing.
@@ -425,25 +425,25 @@ impl Match {
 
     /// true if a pawn can use an ability of its own now, wherever it is: it also
     /// needs the points it costs.
-    pub(super) fn works(&self, who: Who, id: u16) -> bool {
-        self.kit(who).contains(&id)
-            && !self.abilities.is_spent(who, id)
-            && self.points(who) >= self.price(id)
+    pub(super) fn works(&self, who: Who, ability: AbilityRef) -> bool {
+        self.kit(who).contains(&ability)
+            && !self.abilities.is_spent(who, ability)
+            && self.points(who) >= self.price(ability)
             && !self.is_mute(who)
     }
 
     /// Adds to `found` how a pawn's abilities change a rule now.
     fn find(&self, who: Who, rule: Rule, found: &mut Vec<Source>) {
-        for &id in self.kit(who) {
-            let changes = catalog::get(id).parts.changes;
+        for &ability in self.kit(who) {
+            let changes = ability.parts.changes;
             let works = |c: &&Change| {
                 c.rule == rule
-                    && self.works(who, id)
+                    && self.works(who, ability)
                     && c.when.iter().all(|&w| self.is_when(w, who))
             };
             found.extend(changes.iter().filter(works).map(|c| Source {
                 who,
-                id,
+                ability,
                 n: c.n,
                 reach: c.reach,
             }));
@@ -476,7 +476,7 @@ impl Match {
             for who in self.all_pawns() {
                 self.find(who, rule, &mut found);
             }
-            found.sort_by_key(|s| s.id);
+            found.sort_by_key(|s| s.ability);
         }
         found
     }
@@ -487,11 +487,11 @@ impl Match {
         let mut found = Vec::new();
         if self.abilities.change(rule) {
             for who in self.all_pawns() {
-                for &id in self.kit(who) {
-                    if let Some(c) = catalog::change(id, rule).filter(|_| self.var(who, id) != 0) {
+                for &ability in self.kit(who) {
+                    if let Some(c) = ability.change(rule).filter(|_| self.var(who, ability) != 0) {
                         found.push(Source {
                             who,
-                            id,
+                            ability,
                             n: c.n,
                             reach: c.reach,
                         });
@@ -579,12 +579,12 @@ impl Match {
             .copied()
     }
 
-    pub(super) fn var(&self, who: Who, id: u16) -> i64 {
-        self.abilities.var(who, id)
+    pub(super) fn var(&self, who: Who, ability: AbilityRef) -> i64 {
+        self.abilities.var(who, ability)
     }
 
-    pub(super) fn set(&mut self, who: Who, id: u16, n: i64) {
-        self.abilities.set_var(who, id, n);
+    pub(super) fn set(&mut self, who: Who, ability: AbilityRef, n: i64) {
+        self.abilities.set_var(who, ability, n);
     }
 
     /// A pawn as a number an ability can remember. Never 0.
@@ -594,19 +594,16 @@ impl Match {
 
     /// Notes that an ability did something: its pawn pays for it, it is told, and
     /// it counts for its limit.
-    pub(super) fn fire(&mut self, who: Who, id: u16) {
-        if id == 0 {
-            return;
-        }
-        self.pay(who, self.price(id));
-        self.tell(who, id);
+    pub(super) fn fire(&mut self, who: Who, ability: AbilityRef) {
+        self.pay(who, self.price(ability));
+        self.tell(who, ability);
     }
 
     /// The same for what an ability left on the board, already paid for.
-    pub(super) fn tell(&mut self, who: Who, id: u16) {
+    pub(super) fn tell(&mut self, who: Who, ability: AbilityRef) {
         #[cfg(test)]
-        self.fired.insert(id);
-        self.abilities.spend(who, id);
+        self.fired.insert(ability);
+        self.abilities.spend(who, ability);
     }
 
     /// true if the roll in hand cannot be spent on a pawn in some way.
@@ -643,7 +640,7 @@ impl Match {
         self.effect(kind, who).is_some()
     }
 
-    pub(super) fn affect(&mut self, kind: Kind, who: Who, by: Who, ability: u16, end: End) {
+    pub(super) fn affect(&mut self, kind: Kind, who: Who, by: Who, ability: AbilityRef, end: End) {
         self.effects.push(Effect {
             kind,
             who,

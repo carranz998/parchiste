@@ -59,13 +59,13 @@ import uniffi.parchiste.searchAbilities
  * The team that picks, its pawns, and the abilities that nobody has: pick a
  * pawn, an ability from the list, and confirm. Then it is the next team's turn.
  * Undo takes back the last pick, whoever made it. [draft] is what the [match]
- * waits for, and [abilities] are all there are, by number.
+ * waits for, and [abilities] are all there are, by name.
  */
 @Composable
-fun AbilityScreen(draft: DraftView, abilities: Map<UInt, AbilityInfo>, match: MatchViewModel) {
+fun AbilityScreen(draft: DraftView, abilities: Map<String, AbilityInfo>, match: MatchViewModel) {
     // A new pick starts with nothing chosen.
     var pawn by remember(draft) { mutableStateOf(firstFree(draft)) }
-    var ability by remember(draft) { mutableStateOf<UInt?>(null) }
+    var ability by remember(draft) { mutableStateOf<String?>(null) }
     var search by remember(draft) { mutableStateOf("") }
     var tags by remember(draft) { mutableStateOf(emptySet<String>()) }
     // How the tags of a group are combined, by its name, if not by ANY.
@@ -135,10 +135,10 @@ fun AbilityScreen(draft: DraftView, abilities: Map<UInt, AbilityInfo>, match: Ma
                     enabled = picked != null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(picked?.let { "Pick ${abilities.getValue(it).name}" } ?: "Pick an ability")
+                    Text(picked?.let { "Pick $it" } ?: "Pick an ability")
                 }
                 OutlinedButton(
-                    onClick = { match.pickAbility(pawn, shown.random().number) },
+                    onClick = { match.pickAbility(pawn, shown.random().name) },
                     enabled = shown.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Random") }
@@ -189,16 +189,16 @@ fun AbilityScreen(draft: DraftView, abilities: Map<UInt, AbilityInfo>, match: Ma
                     }
                 }
                 LazyColumn(Modifier.fillMaxSize(), state = list) {
-                    items(shown, key = { it.number.toInt() }) {
+                    items(shown, key = { it.name }) {
                         AbilityRow(
                             it,
                             Modifier
                                 .background(
-                                    if (it.number == ability) MaterialTheme.colorScheme.primaryContainer
+                                    if (it.name == ability) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surface,
                                 )
-                                .clickable { ability = it.number },
-                            showTags = it.number == ability,
+                                .clickable { ability = it.name },
+                            showTags = it.name == ability,
                         )
                         HorizontalDivider()
                     }

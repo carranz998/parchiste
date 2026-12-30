@@ -71,7 +71,7 @@ class DiceBar(Gtk.Box):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.set_border_width(12)
         for pawn in self.pawns:
-            texts = [ability_markup(self.abilities[n]) for n in pawn.abilities]
+            texts = [ability_markup(self.abilities[name]) for name in pawn.abilities]
             label = Gtk.Label(xalign=0, wrap=True)
             label.set_markup(
                 f"<span background='{pawn.color}' foreground='{pawn.number_color}'>"

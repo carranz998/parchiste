@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::Board;
 
-use super::catalog;
+use super::catalog::AbilityRef;
 use super::model::{Action, Die, Walk, Who};
 use super::Match;
 
@@ -25,7 +25,7 @@ pub struct Choice {
     /// The square of the track it is about, to click on it.
     pub cell: Option<usize>,
     /// The ability it is about.
-    pub ability: Option<u16>,
+    pub ability: Option<AbilityRef>,
 }
 
 /// A question for a player, not always the one whose turn it is.
@@ -54,11 +54,10 @@ struct Paused {
 }
 
 /// A question, after the name of the ability that asks it, if one does.
-fn heading(id: u16, text: &str) -> String {
-    if id == 0 {
-        text.into()
-    } else {
-        format!("{}: {text}", catalog::get(id).name)
+fn heading(ability: Option<AbilityRef>, text: &str) -> String {
+    match ability {
+        None => text.into(),
+        Some(ability) => format!("{}: {text}", ability.name()),
     }
 }
 
@@ -203,7 +202,7 @@ impl Match {
     pub(super) fn pick_label(
         &mut self,
         who: Who,
-        id: u16,
+        ability: AbilityRef,
         text: &str,
         labels: &[String],
     ) -> Res<usize> {
@@ -216,32 +215,32 @@ impl Match {
             cell: None,
             ability: None,
         };
-        let text = heading(id, text);
+        let text = heading(Some(ability), text);
         self.ask(who.0, text, labels.iter().map(choice).collect())
     }
 
     /// Asks whether to use an ability.
-    pub(super) fn may(&mut self, who: Who, id: u16, text: &str) -> Res<bool> {
+    pub(super) fn may(&mut self, who: Who, ability: AbilityRef, text: &str) -> Res<bool> {
         let labels = [
-            match self.price(id) {
+            match self.price(ability) {
                 0 => "Yes".to_string(),
                 n => format!("Yes, for {n} points"),
             },
             "No".to_string(),
         ];
-        Ok(self.pick_label(who, id, text, &labels)? == 0)
+        Ok(self.pick_label(who, ability, text, &labels)? == 0)
     }
 
     /// Asks for a number from a list. `None` for the one that means no.
     pub(super) fn pick_number(
         &mut self,
         who: Who,
-        id: u16,
+        ability: AbilityRef,
         text: &str,
         numbers: &[u32],
     ) -> Res<u32> {
         let labels: Vec<String> = numbers.iter().map(u32::to_string).collect();
-        let i = self.pick_label(who, id, text, &labels)?;
+        let i = self.pick_label(who, ability, text, &labels)?;
         Ok(numbers.get(i).copied().unwrap_or(0))
     }
 
@@ -250,7 +249,7 @@ impl Match {
     pub(super) fn pick(
         &mut self,
         who: Who,
-        id: u16,
+        ability: impl Into<Option<AbilityRef>>,
         text: &str,
         pawns: &[Who],
         optional: bool,
@@ -275,7 +274,7 @@ impl Match {
                 ability: None,
             });
         }
-        let text = heading(id, text);
+        let text = heading(ability.into(), text);
         let i = self.ask(who.0, text, choices)?;
         Ok(pawns.get(i).copied())
     }
@@ -284,7 +283,7 @@ impl Match {
     pub(super) fn pick_cell(
         &mut self,
         who: Who,
-        id: u16,
+        ability: impl Into<Option<AbilityRef>>,
         text: &str,
         cells: &[usize],
     ) -> Res<Option<usize>> {
@@ -298,7 +297,7 @@ impl Match {
             ability: None,
         };
         let choices = cells.iter().map(choice).collect();
-        let text = heading(id, text);
+        let text = heading(ability.into(), text);
         let i = self.ask(who.0, text, choices)?;
         Ok(cells.get(i).copied())
     }
@@ -307,7 +306,7 @@ impl Match {
     pub(super) fn may_pick_cell(
         &mut self,
         who: Who,
-        id: u16,
+        ability: AbilityRef,
         text: &str,
         cells: &[usize],
     ) -> Res<Option<usize>> {
@@ -321,7 +320,7 @@ impl Match {
             ability: None,
         };
         let choices = cells.iter().map(Some).chain([None]).map(choice).collect();
-        let text = heading(id, text);
+        let text = heading(Some(ability), text);
         let i = self.ask(who.0, text, choices)?;
         Ok(cells.get(i).copied())
     }
@@ -330,21 +329,21 @@ impl Match {
     pub(super) fn pick_from(
         &mut self,
         who: Who,
-        id: u16,
+        ability: AbilityRef,
         text: &str,
-        abilities: &[u16],
-    ) -> Res<Option<u16>> {
+        abilities: &[AbilityRef],
+    ) -> Res<Option<AbilityRef>> {
         if abilities.is_empty() {
             return Ok(None);
         }
-        let choice = |&ability: &u16| Choice {
-            label: catalog::get(ability).name.into(),
+        let choice = |&offered: &AbilityRef| Choice {
+            label: offered.name().into(),
             pawn: None,
             cell: None,
-            ability: Some(ability),
+            ability: Some(offered),
         };
         let choices = abilities.iter().map(choice).collect();
-        let text = heading(id, text);
+        let text = heading(Some(ability), text);
         let i = self.ask(who.0, text, choices)?;
         Ok(abilities.get(i).copied())
     }

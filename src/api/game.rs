@@ -15,12 +15,12 @@ use crate::auto;
 use crate::board::Board;
 use crate::config::BoardConfig;
 use crate::error::describe_build_errors;
-use crate::rules::{Choice, Match};
+use crate::rules::{AbilityRef, Choice, Match};
 use crate::save;
 #[cfg(doc)]
 use crate::view::DraftView;
 use crate::view::{
-    abilities_of, action_of, info_of, view_of, AbilityInfo, GameView, MatchInfo, FIRST_ANSWER,
+    abilities_of, action_of, answer_of, info_of, view_of, AbilityInfo, GameView, MatchInfo,
 };
 
 use super::dice::roll_dice;
@@ -101,11 +101,13 @@ impl Game {
     }
 
     /// Gives a pawn of the [`GameView::draft`], by its index, an ability, by its
-    /// number. Does nothing if someone has it already.
-    pub fn pick_ability(&self, pawn: u32, ability: u32) -> GameView {
+    /// name. Does nothing if someone has it already or there is none.
+    pub fn pick_ability(&self, pawn: u32, ability: String) -> GameView {
         let mut state = self.state.lock().unwrap();
         let mut die = || roll_dice(self.dice_sides);
-        let ability = u16::try_from(ability).unwrap_or(0);
+        let Some(ability) = AbilityRef::find(&ability) else {
+            return self.view_of(&mut state);
+        };
         if let Some(ask) = state.asking() {
             let same = |c: &Choice| c.ability == Some(ability);
             if let Some(i) = ask.choices.iter().position(same) {
@@ -173,13 +175,13 @@ impl Game {
 
     /// Does one of the [`GameView::actions`], by its id. Does nothing if it is
     /// no longer possible.
-    pub fn act(&self, id: u32) -> GameView {
+    pub fn act(&self, id: String) -> GameView {
         let mut state = self.state.lock().unwrap();
-        if let Some(answer) = id.checked_sub(FIRST_ANSWER) {
+        if let Some(answer) = answer_of(&id) {
             if state.asking().is_some() {
-                state.answer(answer as usize, &mut || roll_dice(self.dice_sides));
+                state.answer(answer, &mut || roll_dice(self.dice_sides));
             }
-        } else if let Some(action) = action_of(id).filter(|_| !state.is_automatic(state.turn)) {
+        } else if let Some(action) = action_of(&id).filter(|_| !state.is_automatic(state.turn)) {
             state.act(action, &mut || roll_dice(self.dice_sides));
         }
         self.view_of(&mut state)

@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::catalog;
+use super::catalog::AbilityRef;
 use super::changes::Marker;
 use super::model::Who;
 
@@ -11,7 +11,7 @@ use super::model::Who;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Token {
     /// The ability it belongs to.
-    pub ability: u16,
+    pub ability: AbilityRef,
     pub by: Who,
     /// Its square, along the ring.
     pub cell: usize,
@@ -21,12 +21,12 @@ pub struct Token {
 
 impl Token {
     pub fn name(&self) -> &'static str {
-        catalog::get(self.ability).name
+        self.ability.name()
     }
 
     /// What it does.
     pub(super) fn marker(&self) -> Option<Marker> {
-        catalog::get(self.ability).parts.marker
+        self.ability.parts.marker
     }
 }
 
@@ -69,6 +69,6 @@ pub(super) struct Effect {
     pub(super) kind: Kind,
     pub(super) who: Who,
     pub(super) by: Who,
-    pub(super) ability: u16,
+    pub(super) ability: AbilityRef,
     pub(super) end: End,
 }

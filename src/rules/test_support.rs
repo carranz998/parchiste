@@ -4,7 +4,7 @@
 use crate::board::Board;
 use crate::config::BoardConfig;
 
-use super::{catalog, Action, Match, Stage, PAWN_COUNT};
+use super::{catalog, AbilityRef, Action, Match, Stage, PAWN_COUNT};
 
 /// A fixed sequence (xorshift), so a failure repeats.
 pub struct Luck(u64);
@@ -26,9 +26,18 @@ impl Luck {
     }
 }
 
-/// One of the abilities that were not deleted.
-pub fn any_ability(luck: &mut Luck) -> u16 {
-    let all: Vec<u16> = catalog::numbers().collect();
+/// The ability with this name.
+pub fn ability(name: &str) -> AbilityRef {
+    AbilityRef::find(name).unwrap_or_else(|| panic!("there is no ability {name:?}"))
+}
+
+pub fn abilities(names: &[&str]) -> Vec<AbilityRef> {
+    names.iter().map(|name| ability(name)).collect()
+}
+
+/// One of the abilities, at random.
+pub fn any_ability(luck: &mut Luck) -> AbilityRef {
+    let all: Vec<AbilityRef> = catalog::all().collect();
     all[luck.below(all.len())]
 }
 

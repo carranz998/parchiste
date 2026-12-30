@@ -55,7 +55,7 @@ fun DiceResult(view: GameView) {
 @Composable
 fun DiceBar(
     view: GameView,
-    onAction: (UInt) -> Unit,
+    onAction: (String) -> Unit,
     onAbilities: () -> Unit,
     saveButton: @Composable () -> Unit,
     infoButton: @Composable () -> Unit,
@@ -76,7 +76,7 @@ fun DiceBar(
 }
 
 @Composable
-private fun Status(view: GameView, onAction: (UInt) -> Unit) {
+private fun Status(view: GameView, onAction: (String) -> Unit) {
     // As tall as a button even without actions, so the board keeps its size.
     BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         // A long message leaves half of the row to the actions, which take all

@@ -51,8 +51,8 @@ sealed interface MatchState {
 
     data class Playing(
         val board: BoardImage,
-        /** Every ability, by its number, with what it costs in this match. */
-        val abilities: Map<UInt, AbilityInfo>,
+        /** Every ability, by its name, with what it costs in this match. */
+        val abilities: Map<String, AbilityInfo>,
         val view: GameView,
         val info: MatchInfo,
         /** The pawns that the last action moved, until they have been shown. */
@@ -148,7 +148,7 @@ class MatchViewModel(
             val game = open()
             game to MatchState.Playing(
                 board = engine.draw(game.config(), dark),
-                abilities = game.abilities().associateBy { it.number },
+                abilities = game.abilities().associateBy { it.name },
                 view = game.view(),
                 info = game.info(),
             )
@@ -213,9 +213,9 @@ class MatchViewModel(
     fun clickPawn(pawn: UInt) = play { clickPawn(pawn) }
 
     /** Does an action, or chooses a square, by its id. */
-    fun act(id: UInt) = play { act(id) }
+    fun act(id: String) = play { act(id) }
 
-    fun pickAbility(pawn: UInt, ability: UInt) = play { pickAbility(pawn, ability) }
+    fun pickAbility(pawn: UInt, ability: String) = play { pickAbility(pawn, ability) }
 
     fun skipPick() = play { skipPick() }
 

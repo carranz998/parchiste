@@ -7,7 +7,7 @@
 
 use crate::board::Board;
 
-use super::catalog;
+use super::catalog::AbilityRef;
 use super::Match;
 
 /// The least the key costs, for the smallest boards.
@@ -22,59 +22,21 @@ const USUAL_RING: usize = 102;
 /// The least an ability that costs a part of the key does.
 const LEAST_PRICE: u32 = 6;
 
-/// What it costs to use an ability.
+/// What a pawn pays for its ability each time it does something. It cannot use
+/// it with fewer points. The price of a [`Power`](super::changes::Power) is another one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Price {
-    /// The same on every board.
+    /// The same on every board, for what is worth the same on any: a roll, a turn
+    /// or a bonus.
     Points(u32),
-    /// A percentage of the key, but never very little.
+    /// A percentage of the key, but never very little, for an effect that grows
+    /// with the board or with the key.
     Key(u32),
     /// A percentage of the key, for what makes the key itself cheaper.
     Share(u32),
 }
 
 use Price::{Key, Points, Share};
-
-/// The abilities a pawn pays for each time they do something, by their name in
-/// `abilities.txt`. It cannot use them with fewer points. Those with a price in
-/// their [`Power`](super::changes::Power) or that ask for it are not here.
-pub(super) const PRICES: &[(&str, Price)] = &[
-    // The effect grows with the board or with the key.
-    ("Mirror Image", Key(50)),
-    ("Teleporter", Key(50)),
-    ("Rocket", Key(50)),
-    ("Trampler", Key(50)),
-    ("Exile", Key(50)),
-    ("Stand Down", Key(50)),
-    ("Guardian Angel", Key(40)),
-    ("Tough", Key(40)),
-    ("Time Out", Key(33)),
-    ("Charge", Key(33)),
-    ("Scramble", Key(33)),
-    ("Equalizer", Key(33)),
-    ("Homing Key", Key(33)),
-    ("Backup Key", Key(33)),
-    ("Emergency Exit", Key(25)),
-    ("Disarm", Key(25)),
-    ("Trapper", Key(25)),
-    ("Wormhole", Key(25)),
-    ("Key Shuffle", Key(25)),
-    ("Sabotage", Key(25)),
-    ("Care Package", Key(25)),
-    ("Shapeshifter", Key(25)),
-    ("Juggler", Key(25)),
-    ("Down Payment", Share(27)),
-    // A roll, a turn or a bonus is worth the same on any board.
-    ("Double Bonus", Points(10)),
-    ("Wildcard", Points(6)),
-    ("Extra Time", Points(5)),
-    ("Encore", Points(4)),
-    ("Benched", Points(4)),
-    ("Stop the Clock", Points(4)),
-    ("Hex", Points(4)),
-    ("Confuse", Points(4)),
-    ("Overrule", Points(3)),
-];
 
 /// The points that make a key on a board, without abilities.
 pub fn key_points(board: &Board) -> u32 {
@@ -107,8 +69,8 @@ impl Match {
     }
 
     /// The points an ability takes when it does something, or 0.
-    pub(super) fn price(&self, id: u16) -> u32 {
-        match catalog::get(id).price {
+    pub(super) fn price(&self, ability: AbilityRef) -> u32 {
+        match ability.price {
             None => 0,
             Some(Points(n)) => n,
             Some(Share(percent)) => self.key_share(percent),
@@ -117,19 +79,19 @@ impl Match {
     }
 
     /// The points using an ability takes, however it is paid, or 0.
-    pub fn cost_to_use(&self, id: u16) -> u32 {
-        self.price(id) + catalog::power(id).map_or(0, |p| p.price)
+    pub fn cost_to_use(&self, ability: AbilityRef) -> u32 {
+        self.price(ability) + ability.power().map_or(0, |p| p.price)
     }
 
     /// The effect of an ability, with the numbers of this board.
-    pub fn effect_text(&self, id: u16) -> String {
-        self.fill(catalog::get(id).effect)
+    pub fn effect_text(&self, ability: AbilityRef) -> String {
+        self.fill(ability.effect)
     }
 
     /// The limits and costs of an ability, with the numbers of this board.
-    pub fn nerf_text(&self, id: u16) -> String {
-        let nerf = self.fill(catalog::get(id).nerf);
-        match self.price(id) {
+    pub fn nerf_text(&self, ability: AbilityRef) -> String {
+        let nerf = self.fill(ability.nerf);
+        match self.price(ability) {
             0 => nerf,
             n => format!("Costs {n} points. {nerf}").trim_end().into(),
         }
@@ -162,6 +124,7 @@ impl Match {
 
 #[cfg(test)]
 mod tests {
+    use super::super::catalog;
     use super::*;
     use crate::config::BoardConfig;
 
@@ -176,10 +139,8 @@ mod tests {
         Match::new(Board::build(&config).unwrap())
     }
 
-    fn id(name: &str) -> u16 {
-        catalog::numbers()
-            .find(|&n| catalog::get(n).name == name)
-            .unwrap_or_else(|| panic!("no {name}"))
+    fn ability(name: &str) -> AbilityRef {
+        AbilityRef::find(name).unwrap_or_else(|| panic!("no {name}"))
     }
 
     #[test]
@@ -201,30 +162,30 @@ mod tests {
     #[test]
     fn everything_can_be_bought_and_is_cheaper_than_the_key() {
         for g in [on(2, 1, 17), on(6, 4, 17), on(6, 6, 51), on(15, 8, 51)] {
-            for (name, _) in PRICES {
-                let price = g.price(id(name));
+            for ability in catalog::all().filter(|ability| ability.price.is_some()) {
+                let (name, price) = (ability.name, g.price(ability));
                 assert!((3..g.key_points()).contains(&price), "{name}: {price}");
             }
             // It never pays to give points to oneself.
-            assert!(g.gift() < g.price(id("Care Package")));
+            assert!(g.gift() < g.price(ability("Care Package")));
         }
     }
 
     #[test]
     fn texts_have_the_numbers_of_the_board() {
         for g in [on(6, 4, 17), on(6, 6, 51)] {
-            for n in catalog::numbers() {
+            for n in catalog::all() {
                 let text = g.effect_text(n) + &g.nerf_text(n);
                 assert!(!text.contains(['{', '}']), "{text}");
             }
         }
         let g = on(6, 6, 51);
-        let rocket = id("Rocket");
+        let rocket = ability("Rocket");
         assert!(g.effect_text(rocket).contains("60 cells"));
         assert!(g
             .nerf_text(rocket)
             .starts_with("Costs 30 points. Once per turn"));
-        assert!(g.effect_text(id("Altar")).contains("48 points"));
+        assert!(g.effect_text(ability("Altar")).contains("48 points"));
     }
 
     /// `cargo test print_prices -- --ignored --nocapture`.
@@ -237,9 +198,9 @@ mod tests {
             println!("{name} | {}", cells.join(" | "));
         };
         row("The key", &Match::key_points);
-        for n in catalog::numbers() {
+        for n in catalog::all() {
             if boards[0].cost_to_use(n) > 0 {
-                row(catalog::get(n).name, &|g| g.cost_to_use(n));
+                row(n.name(), &|g| g.cost_to_use(n));
             }
         }
     }

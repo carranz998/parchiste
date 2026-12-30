@@ -9,8 +9,8 @@ use crate::rules::{Match, Stage};
 
 /// The format of [`save`], and the rules it is about. A match saved with
 /// another number cannot be resumed: add one when a field of the state changes
-/// what it means, or an ability changes its number or is deleted.
-pub const SAVE_VERSION: u32 = 6;
+/// what it means, or an ability changes its name or is deleted.
+pub const SAVE_VERSION: u32 = 7;
 
 /// Only the version of a saved match, to check it before reading the rest.
 #[derive(Deserialize)]

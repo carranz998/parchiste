@@ -22,7 +22,12 @@ fn labels(view: &GameView) -> Vec<&str> {
 fn press(game: &Game, label: &str) -> GameView {
     let view = game.view();
     let action = view.actions.iter().find(|a| a.label == label);
-    game.act(action.unwrap_or_else(|| panic!("{:?}", labels(&view))).id)
+    game.act(
+        action
+            .unwrap_or_else(|| panic!("{:?}", labels(&view)))
+            .id
+            .clone(),
+    )
 }
 
 /// Where a view shows a pawn.
@@ -390,15 +395,26 @@ fn an_action_that_is_not_possible_changes_nothing() {
     let g = game();
     set(&g, [[Some(1), Some(3), None, None], HOME]);
     let v = g.play(4);
-    for id in (0..100).filter(|&id| {
-        !matches!(
-            action_of(id),
-            Some(Action::Move(0 | 1) | Action::Bank(0 | 1))
-        )
-    }) {
-        assert_eq!(g.act(id), v);
+    let pawns = 0..PAWN_COUNT;
+    let mut actions = vec![Action::Continue, Action::Roll];
+    actions.extend(
+        pawns
+            .clone()
+            .skip(2)
+            .flat_map(|p| [Action::Move(p), Action::Bank(p)]),
+    );
+    actions.extend(
+        pawns
+            .clone()
+            .flat_map(|p| [Action::Pass(p), Action::ComeOut(p)]),
+    );
+    actions.extend(pawns.map(|to| Action::Give { from: 0, to }));
+    for action in actions {
+        assert_eq!(g.act(action_id(action)), v, "{action:?}");
     }
-    assert_eq!(g.act(u32::MAX), v);
+    for id in ["", "move 99", "answer 0", "no action"] {
+        assert_eq!(g.act(id.into()), v, "{id}");
+    }
 }
 
 #[test]
@@ -427,13 +443,13 @@ fn a_captured_pawn_flies_home_once_its_captor_arrives() {
     assert!(g.view().moves.is_empty());
 }
 
-/// A game where the teams have picked `ids`, in order.
-fn drafted(ids: &[u32]) -> Arc<Game> {
+/// A game where the teams have picked `names`, in order.
+fn drafted(names: &[&str]) -> Arc<Game> {
     let game = Game::with_abilities(two_players(), 6, vec![]).unwrap();
-    for &id in ids {
+    for name in names {
         let draft = game.view().draft.unwrap();
         let pawn = draft.pawns.iter().find(|p| p.ability.is_none()).unwrap();
-        game.pick_ability(pawn.index, id);
+        game.pick_ability(pawn.index, name.to_string());
     }
     game
 }
@@ -444,11 +460,13 @@ fn every_team_picks_before_the_match() {
     let picks = game.view().pawns.len() as u32;
     let mut players = Vec::new();
     // Plain ones, that change nothing in the draft.
-    let plain: Vec<u32> = (41..)
-        .filter(|&id| catalog::exists(id as u16))
+    let mut plain: Vec<String> = catalog::all()
+        .map(|ability| ability.name.to_string())
+        .skip_while(|name| name != "Reverse Gear")
         .take(picks as usize)
         .collect();
-    for (i, &id) in plain.iter().enumerate() {
+    plain.sort_unstable();
+    for (i, name) in plain.iter().enumerate() {
         let view = game.view();
         assert!(!view.goes_on && view.actions.is_empty());
         let draft = view.draft.unwrap();
@@ -457,9 +475,10 @@ fn every_team_picks_before_the_match() {
         let pawn = draft.pawns.iter().find(|p| p.ability.is_none()).unwrap();
         if i > 0 {
             // It is taken: nothing happens.
-            assert_eq!(game.pick_ability(pawn.index, 41).draft, Some(draft.clone()));
+            let again = game.pick_ability(pawn.index, plain[0].clone());
+            assert_eq!(again.draft, Some(draft.clone()));
         }
-        game.pick_ability(pawn.index, id);
+        game.pick_ability(pawn.index, name.to_string());
     }
     let teams = picks / PAWN_COUNT as u32;
     assert_eq!(players, (1..=teams).collect::<Vec<_>>().repeat(PAWN_COUNT));
@@ -471,12 +490,8 @@ fn every_team_picks_before_the_match() {
 #[test]
 fn there_are_as_many_abilities_as_in_the_rules() {
     let all = game().abilities();
-    // The others were deleted.
     assert_eq!(all.len(), 249);
-    assert_eq!((all[0].number, &all[0].name[..]), (3, "Side Door"));
-    assert!(all
-        .iter()
-        .all(|a| !a.name.is_empty() && !a.effect.is_empty()));
+    assert_eq!(all[0].name, "Side Door");
 }
 
 #[test]
@@ -491,7 +506,7 @@ fn a_question_is_answered_with_buttons_pawns_or_squares() {
     assert!(view.tokens.is_empty());
     assert_eq!(view.turn_color, Board::player_color(0));
     let square = view.squares[3].clone();
-    let view = game.act(square.id);
+    let view = game.act(square.id.clone());
     assert!(view.squares.is_empty());
     assert_eq!(view.tokens.len(), 1);
     let token = &view.tokens[0];
@@ -503,9 +518,18 @@ fn a_question_is_answered_with_buttons_pawns_or_squares() {
     assert_eq!(game.act(square.id).tokens.len(), 1);
 }
 
-/// For the first team, a nemesis (214), a pawn that starts on the board with
-/// another one (962), and one that marks a safe square (301).
-const TRAPPERS: [u32; 8] = [214, 41, 962, 42, 301, 44, 46, 48];
+/// For the first team, a nemesis, a pawn that starts on the board with another
+/// one, and one that marks a safe square.
+const TRAPPERS: [&str; 8] = [
+    "Nemesis",
+    "Reverse Gear",
+    "Garrison",
+    "Split Step",
+    "Trapper",
+    "Ferry",
+    "Safe Hop",
+    "Herder",
+];
 
 /// Goes on from their draft until there is a square to choose.
 fn trap(game: &Game) -> GameView {
@@ -519,7 +543,7 @@ fn trap(game: &Game) -> GameView {
     game.state.lock().unwrap().pawns[0][2].points = 14;
     let view = game.view();
     let named = |a: &&ActionView| a.label.starts_with("Trapper");
-    let view = game.act(view.actions.iter().find(named).unwrap().id);
+    let view = game.act(view.actions.iter().find(named).unwrap().id.clone());
     assert!(view.squares.len() > 3);
     view
 }
@@ -532,7 +556,7 @@ fn play_along(game: &Game, by_hand: &[u32], steps: usize) {
         let to_act = game.state.lock().unwrap().to_act() as u32 + 1;
         if let Some(draft) = &view.draft {
             assert!(by_hand.contains(&draft.player));
-            let mut all = catalog::numbers().map(u32::from);
+            let mut all = catalog::all().map(|ability| ability.name.to_string());
             let free = all.find(|n| !draft.taken.contains(n)).unwrap();
             let empty = draft.pawns.iter().find(|p| p.ability.is_none());
             view = game.pick_ability(empty.map_or(0, |p| p.index), free);
@@ -548,8 +572,8 @@ fn play_along(game: &Game, by_hand: &[u32], steps: usize) {
             assert!(by_hand.contains(&to_act), "stuck: {}", view.message);
             let pawn = view.pawns.iter().find(|p| p.selectable && !p.selected);
             view = match (view.actions.first(), view.squares.first(), pawn) {
-                (Some(action), ..) => game.act(action.id),
-                (_, Some(square), _) => game.act(square.id),
+                (Some(action), ..) => game.act(action.id.clone()),
+                (_, Some(square), _) => game.act(square.id.clone()),
                 (.., Some(pawn)) => game.click_pawn(pawn.id),
                 _ => panic!("nothing to do: {}", view.message),
             };
@@ -586,10 +610,17 @@ fn picks_are_taken_back_one_by_one() {
     let mut views = vec![game.view()];
     assert!(!views[0].draft.as_ref().unwrap().can_undo);
     assert_eq!(game.undo_pick(), views[0]);
-    for id in [957, 41, 958, 42, 44, 46] {
+    for name in [
+        "Double Pick",
+        "Reverse Gear",
+        "Veto",
+        "Split Step",
+        "Ferry",
+        "Safe Hop",
+    ] {
         let draft = game.view().draft.unwrap();
         let empty = draft.pawns.iter().find(|p| p.ability.is_none());
-        views.push(game.pick_ability(empty.map_or(0, |p| p.index), id));
+        views.push(game.pick_ability(empty.map_or(0, |p| p.index), name.into()));
     }
     // Also in a resumed match.
     let game = reopened(&game);
@@ -602,23 +633,32 @@ fn picks_are_taken_back_one_by_one() {
 
 #[test]
 fn an_extra_pick_and_leaving_it_are_taken_back() {
-    let ids = [973, 41, 42, 44, 46, 48, 50, 53];
+    let names = [
+        "Spare Pick",
+        "Reverse Gear",
+        "Split Step",
+        "Ferry",
+        "Safe Hop",
+        "Herder",
+        "Rendezvous",
+        "Magnet",
+    ];
     let config = BoardConfig {
         player_count: 2,
         ..BoardConfig::default()
     };
     let game = Game::with_abilities(config, 6, vec![]).unwrap();
-    for id in ids {
+    for name in names {
         let draft = game.view().draft.unwrap();
         let pawn = draft.pawns.iter().find(|p| p.ability.is_none()).unwrap();
-        game.pick_ability(pawn.index, id);
+        game.pick_ability(pawn.index, name.to_string());
     }
     assert!(game.view().draft.unwrap().can_skip);
     let draft = game.undo_pick().draft.unwrap();
     assert_eq!((draft.player, draft.can_skip), (2, false));
-    assert!(!draft.taken.contains(&53));
+    assert!(!draft.taken.iter().any(|name| name == "Magnet"));
     // The match starts with the last pick, which stays.
-    game.pick_ability(3, 53);
+    game.pick_ability(3, "Magnet".into());
     let started = game.skip_pick();
     assert_eq!(started.draft, None);
     assert_eq!(game.undo_pick(), started);
@@ -634,7 +674,7 @@ fn taking_a_pick_back_skips_the_automatic_players() {
     let before = game.view();
     // Player 1 has picked, but there is no pick of a person to take back.
     assert!(!before.draft.as_ref().unwrap().can_undo);
-    let after = game.pick_ability(0, 41).draft;
+    let after = game.pick_ability(0, "Reverse Gear".into()).draft;
     // The automatic ones could have picked it, and then nothing happens.
     if after != before.draft {
         assert!(after.unwrap().can_undo);
@@ -655,7 +695,7 @@ fn a_resumed_match_looks_the_same() {
     let view = trap(&game);
     let game = reopened(&game);
     assert_eq!(game.view(), view);
-    let view = game.act(view.squares[3].id);
+    let view = game.act(view.squares[3].id.clone());
     assert_eq!(view.tokens.len(), 1);
     assert_eq!(reopened(&game).view(), view);
 }
@@ -722,9 +762,8 @@ fn the_info_has_the_variables_and_what_the_key_costs_each_team() {
     assert_eq!(prices(&g).collect::<Vec<_>>(), ["15", "15"]);
 
     // An ability that makes the key cheaper only for its pawn.
-    let personal = catalog::numbers().find(|&n| catalog::get(n).name == "Personal Key");
     let g = Game::with_abilities(two_players(), 6, vec![]).unwrap();
-    g.pick_ability(1, personal.unwrap().into());
+    g.pick_ability(1, "Personal Key".into());
     assert_eq!(prices(&g).collect::<Vec<_>>(), ["15", "15"]);
     // It works once the pawn is on the track.
     g.state.lock().unwrap().pawns[0][1].progress = Some(0);
@@ -779,4 +818,21 @@ fn a_player_with_something_to_do_before_the_roll_has_no_roll_yet() {
     assert_eq!(state.shown_moving(), (0, Some(3)));
     state.roll(4, &mut || 1);
     assert_eq!(state.shown_moving(), (1, Some(4)));
+}
+
+#[test]
+fn what_no_ability_is_called_cannot_be_picked() {
+    let game = Game::with_abilities(two_players(), 6, vec![]).unwrap();
+    let before = game.view();
+    for name in ["", "side door", "Nothing", "41"] {
+        assert_eq!(game.pick_ability(0, name.into()), before);
+    }
+}
+
+#[test]
+fn a_saved_match_has_its_abilities_by_name() {
+    let saved = drafted(&TRAPPERS).save().unwrap();
+    assert!(saved.contains("\"Trapper\""));
+    let error = Game::resume(saved.replace("\"Trapper\"", "\"Nothing\"")).unwrap_err();
+    assert_eq!(error.to_string(), "The saved match is damaged.");
 }

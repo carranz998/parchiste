@@ -386,7 +386,7 @@ fn a_lap_counts_until_the_pawn_goes_home() {
 fn going_back_past_the_start_is_not_a_lap() {
     let who = (0, 0);
     let hop = |g: &mut Match, steps: i64| {
-        g.hop((who, 0), who, steps, false).ok();
+        g.hop(who, who, steps, false).ok();
     };
     let mut g = game([with(1, 12), HOME, HOME, HOME], [HOME; 4]);
     hop(&mut g, -3);
@@ -412,7 +412,7 @@ fn going_back_past_the_start_is_not_a_lap() {
 fn going_back_past_the_start_does_not_open_the_hallway() {
     let who = (0, 0);
     let mut g = game([carrier(1), at(5), HOME, HOME], [HOME; 4]);
-    g.hop((who, 0), who, -3, false).ok();
+    g.hop(who, who, -3, false).ok();
     assert_eq!(g.pawn(who).progress, Some(32));
     // Past its entry with the key, it starts its lap.
     roll(&mut g, 4);
@@ -425,7 +425,7 @@ fn going_back_past_the_start_does_not_open_the_hallway() {
     assert_eq!(g.destination(0), Some(36));
     // And one that has done it can go back and in again.
     let mut g = game([lapped(carrier(1)), at(5), HOME, HOME], [HOME; 4]);
-    g.hop((who, 0), who, -3, false).ok();
+    g.hop(who, who, -3, false).ok();
     roll(&mut g, 4);
     assert_eq!(g.destination(0), Some(36));
 }
@@ -436,34 +436,19 @@ fn a_jump_or_swap_back_past_the_start_is_not_a_lap() {
     let mut g = game([at(2), at(31), HOME, HOME], [HOME; 4]);
     g.swap_places(who, (0, 1));
     assert_eq!(g.pawn(who).progress, Some(31));
-    g.hop((who, 0), who, 3, false).ok();
+    g.hop(who, who, 3, false).ok();
     assert_eq!(g.pawn(who).progress, Some(34));
     assert!(!g.has_lapped(who));
     // Back to where it was before.
     let mut g = game([at(2), HOME, HOME, HOME], [HOME; 4]);
-    g.hop((who, 0), who, -4, false).ok();
+    g.hop(who, who, -4, false).ok();
     assert_eq!(g.pawn(who).behind, 1);
     g.jump_to(who, 2, false).ok();
     assert_eq!(g.pawn(who), at(2));
     // Sent to its start, it has one lap to do and not two.
-    g.hop((who, 0), who, -4, false).ok();
+    g.hop(who, who, -4, false).ok();
     g.jump_to(who, 0, false).ok();
     assert_eq!(g.pawn(who), at(0));
-}
-
-#[test]
-fn deleted_abilities_cannot_be_picked() {
-    let config = BoardConfig {
-        player_count: 2,
-        ..BoardConfig::default()
-    };
-    let mut g = Match::with_draft(Board::build(&config).unwrap());
-    for id in [1, 43, 479, 636, 971, catalog::COUNT as u16 + 1] {
-        assert!(!catalog::exists(id));
-        assert!(!g.unpicked().contains(&id));
-        g.pick_ability(0, id, &mut no_duel);
-        assert!(g.kit((0, 0)).is_empty());
-    }
 }
 
 #[test]

@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::catalog::AbilityRef;
+
 /// The roll that brings a pawn out.
 pub const SPAWN_ROLL: u32 = 5;
 /// The roll that gives another one.
@@ -65,17 +67,22 @@ pub enum Action {
     /// Moves a pawn in another way, thanks to an ability.
     Step {
         pawn: usize,
-        ability: u16,
+        ability: AbilityRef,
         to: usize,
     },
-    /// Uses a pawn's ability. Ability 0 brings the pawn out.
-    Use { pawn: usize, ability: u16 },
+    /// Brings a pawn out, when the roll does not force it.
+    ComeOut(usize),
+    /// Uses a pawn's ability.
+    Use { pawn: usize, ability: AbilityRef },
 }
 
 impl Action {
     /// true for what the rules allow without abilities.
     pub fn is_plain(self) -> bool {
-        !matches!(self, Self::Use { .. } | Self::Step { .. })
+        !matches!(
+            self,
+            Self::ComeOut(_) | Self::Use { .. } | Self::Step { .. }
+        )
     }
 }
 

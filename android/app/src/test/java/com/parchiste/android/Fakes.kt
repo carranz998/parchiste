@@ -54,12 +54,12 @@ class FakeGame(var next: GameView = viewOf()) : GameInterface {
     }
 
     override fun abilities() = emptyList<AbilityInfo>()
-    override fun act(id: UInt) = played("act $id")
+    override fun act(id: String) = played("act $id")
     override fun clickPawn(id: UInt) = played("click $id")
     override fun config() = CONFIG
     override fun goOn() = played("go on")
     override fun info() = MatchInfo(15u, emptyList(), emptyList())
-    override fun pickAbility(pawn: UInt, ability: UInt) = played("pick $pawn $ability")
+    override fun pickAbility(pawn: UInt, ability: String) = played("pick $pawn $ability")
     override fun save() = text
     override fun skipPick() = played("skip")
     override fun undoPick() = played("undo")

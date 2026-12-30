@@ -22,7 +22,7 @@ use crate::rules::{Match, Stage, SPAWN_ROLL};
 pub use abilities::{abilities_of, tag_groups};
 #[cfg(test)]
 pub use action_ids::action_id;
-pub use action_ids::{action_of, FIRST_ANSWER};
+pub use action_ids::{action_of, answer_of};
 pub use info::info_of;
 #[cfg(test)]
 pub use moves::{FLIGHT_MS, MAX_HOPS};
@@ -77,7 +77,7 @@ pub fn view_of(state: &mut Match, dice_sides: u32) -> GameView {
             selected: asked.is_none() && on_turn && state.selected == Some(pawn),
             abilities: {
                 let kit = state.kit((player, pawn)).iter();
-                kit.map(|&id| u32::from(id)).collect()
+                kit.map(|ability| ability.name.to_string()).collect()
             },
         });
     }

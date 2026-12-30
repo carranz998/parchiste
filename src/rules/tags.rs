@@ -1,9 +1,8 @@
 //! The tags the abilities are searched by.
 //!
-//! `tags.txt` has the tags of one ability per line, in the order of
-//! `abilities.txt`. Each tag belongs to one dimension.
+//! Each tag belongs to one dimension.
 
-use super::catalog::{self, Ability, GROUPS};
+use super::catalog::{self, Ability, AbilityRef};
 
 /// Every dimension, with its tags.
 pub const DIMENSIONS: [(&str, &[&str]); 10] = [
@@ -178,27 +177,25 @@ impl TagFilter {
     }
 }
 
-/// The numbers of the abilities that have every word of `text`, in their texts
+/// The abilities that have every word of `text`, in their texts
 /// or their tags, and that every one of the `filters` accepts.
-pub fn search(text: &str, filters: &[TagFilter]) -> Vec<u16> {
+pub fn search(text: &str, filters: &[TagFilter]) -> Vec<AbilityRef> {
     let text = text.to_lowercase();
     let words: Vec<&str> = text.split_whitespace().collect();
-    let matches = |ability: &Ability| {
-        filters.iter().all(|filter| filter.accepts(ability)) && has_words(ability, &words)
+    let matches = |ability: AbilityRef| {
+        filters.iter().all(|filter| filter.accepts(&ability)) && has_words(ability, &words)
     };
-    catalog::numbers()
-        .filter(|&number| matches(catalog::get(number)))
-        .collect()
+    catalog::all().filter(|&ability| matches(ability)).collect()
 }
 
-fn has_words(ability: &Ability, words: &[&str]) -> bool {
+fn has_words(ability: AbilityRef, words: &[&str]) -> bool {
     if words.is_empty() {
         return true;
     }
     let text = format!(
         "{} {} {} {} {}",
         ability.name,
-        GROUPS[ability.group - 1],
+        ability.group(),
         ability.effect,
         ability.nerf,
         ability.tags.join(" ")
@@ -209,7 +206,8 @@ fn has_words(ability: &Ability, words: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::catalog::{numbers, Limit, COUNT};
+    use super::super::catalog::{all, Limit};
+    use super::super::test_support::ability;
     use super::*;
     use std::collections::HashSet;
 
@@ -219,7 +217,7 @@ mod tests {
     }
 
     /// Searches with each of the tags as a filter of its own.
-    fn found(text: &str, tags: &[&str]) -> Vec<u16> {
+    fn found(text: &str, tags: &[&str]) -> Vec<AbilityRef> {
         let filters: Vec<_> = tags.iter().map(|&t| filter(TagMatch::Any, &[t])).collect();
         search(text, &filters)
     }
@@ -230,18 +228,16 @@ mod tests {
 
     #[test]
     fn every_ability_has_known_tags() {
-        assert_eq!(include_str!("tags.txt").lines().count(), COUNT);
         let known: Vec<&str> = DIMENSIONS.iter().flat_map(|d| d.1).copied().collect();
         let unique: HashSet<&str> = known.iter().copied().collect();
         assert_eq!(known.len(), unique.len(), "a tag is in two dimensions");
-        for number in numbers() {
-            let ability = catalog::get(number);
+        for ability in all() {
             let own: HashSet<&str> = ability.tags.iter().copied().collect();
-            assert_eq!(own.len(), ability.tags.len(), "{number} repeats a tag");
-            assert!(own.is_subset(&unique), "{number}: {own:?}");
+            assert_eq!(own.len(), ability.tags.len(), "{ability:?} repeats a tag");
+            assert!(own.is_subset(&unique), "{ability:?}: {own:?}");
             for name in ["Effect", "Trigger", "Target", "Limit", "Playstyle"] {
                 let any = dimension(name).iter().any(|tag| own.contains(tag));
-                assert!(any, "{number} has no {name}");
+                assert!(any, "{ability:?} has no {name}");
             }
         }
     }
@@ -255,45 +251,47 @@ mod tests {
 
     #[test]
     fn limit_tags_say_what_the_game_does() {
-        for number in numbers() {
-            let ability = catalog::get(number);
-            let tag = match ability.limit {
+        for ability in all() {
+            let tag = match ability.limit() {
                 Some(Limit::Turn) => "once-per-turn",
                 Some(Limit::Key) => "once-per-key",
                 Some(Limit::KeySpent) => "recharges",
                 None => continue,
             };
-            assert!(ability.tags.contains(&tag), "{number} is not {tag}");
+            assert!(ability.tags.contains(&tag), "{ability:?} is not {tag}");
         }
     }
 
     #[test]
     fn searches_by_tags_and_words() {
-        assert!(found("", &[]).into_iter().eq(numbers()));
+        assert!(found("", &[]).into_iter().eq(all()));
         // Every filter has to accept it.
         let both = found("", &["on-capture", "gain-points"]);
-        assert!(both.contains(&171) && !both.contains(&170));
+        assert!(both.contains(&ability("Point Thief")) && !both.contains(&ability("Ambush")));
         // Typed tags and words, in any case.
-        assert!(found("ON-CAPTURE points", &[]).contains(&171));
-        assert_eq!(found("doorstep ambush", &["on-exit"]), [5]);
+        assert!(found("ON-CAPTURE points", &[]).contains(&ability("Point Thief")));
+        assert_eq!(
+            found("doorstep ambush", &["on-exit"]),
+            [ability("Doorstep Ambush")]
+        );
         assert!(found("doorstep ambush", &["on-bank"]).is_empty());
     }
 
     #[test]
     fn combines_the_tags_of_a_filter() {
-        let has = |number: u16, tag: &str| found("", &[tag]).contains(&number);
+        let has = |ability: AbilityRef, tag: &str| found("", &[tag]).contains(&ability);
         let pair = ["jump", "capture"];
         let by = |matching| search("", &[filter(matching, &pair)]);
-        let expect = |test: fn(bool, bool) -> bool| -> Vec<u16> {
-            numbers()
+        let expect = |test: fn(bool, bool) -> bool| -> Vec<AbilityRef> {
+            all()
                 .filter(|&n| test(has(n, pair[0]), has(n, pair[1])))
                 .collect()
         };
         assert_eq!(by(TagMatch::Any), expect(|a, b| a || b));
         assert_eq!(by(TagMatch::All), expect(|a, b| a && b));
         assert_eq!(by(TagMatch::None), expect(|a, b| !a && !b));
-        // Ability 5 has both, and 358 has neither.
-        assert!(by(TagMatch::All).contains(&5) && by(TagMatch::None).contains(&358));
+        let (both, neither) = (ability("Doorstep Ambush"), ability("Deposit Guard"));
+        assert!(by(TagMatch::All).contains(&both) && by(TagMatch::None).contains(&neither));
 
         // Each filter is combined in its own way.
         let mixed = search(
@@ -303,13 +301,11 @@ mod tests {
                 filter(TagMatch::None, &["on-roll", "on-exit"]),
             ],
         );
-        assert!(!mixed.contains(&5));
+        assert!(!mixed.contains(&both));
         assert!(mixed.iter().all(|n| by(TagMatch::All).contains(n)));
 
         for matching in [TagMatch::Any, TagMatch::All, TagMatch::None] {
-            assert!(search("", &[filter(matching, &[])])
-                .into_iter()
-                .eq(numbers()));
+            assert!(search("", &[filter(matching, &[])]).into_iter().eq(all()));
         }
     }
 }

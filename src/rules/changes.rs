@@ -1,6 +1,6 @@
-//! What each ability changes in the match.
+//! What an ability can change in the match.
 //!
-//! An ability is made of parts, all of them data, in [`ABILITIES`]:
+//! An ability is made of [`Parts`], all of them data:
 //!
 //! - its [`Change`]s, which alter a [`Rule`] for as long as it works: by how
 //!   much, how far away and in which circumstances ([`When`]);
@@ -10,9 +10,8 @@
 //!
 //! The rest of the rules never ask for an ability: they ask who has a change of
 //! the rule they apply (see [`super::query`]), whatever ability it comes from.
-//! So a new ability made of parts there already are only needs a line here.
-
-use super::model::AGAIN_ROLL;
+//! So a new ability made of parts there already are is only an entry
+//! in [`super::abilities`].
 
 /// Any distance.
 pub const ANY: usize = usize::MAX;
@@ -494,20 +493,20 @@ pub struct Change {
 }
 
 impl Change {
-    const fn n(self, n: i64) -> Self {
+    pub(super) const fn n(self, n: i64) -> Self {
         Self { n, ..self }
     }
 
-    const fn reach(self, reach: usize) -> Self {
+    pub(super) const fn reach(self, reach: usize) -> Self {
         Self { reach, ..self }
     }
 
-    const fn when(self, when: &'static [When]) -> Self {
+    pub(super) const fn when(self, when: &'static [When]) -> Self {
         Self { when, ..self }
     }
 }
 
-const fn on(rule: Rule) -> Change {
+pub(super) const fn on(rule: Rule) -> Change {
     Change {
         rule,
         n: 0,
@@ -729,23 +728,23 @@ pub struct Power {
 }
 
 impl Power {
-    const fn price(self, price: u32) -> Self {
+    pub(super) const fn price(self, price: u32) -> Self {
         Self { price, ..self }
     }
 
-    const fn rolls(self, rolls: Rolls) -> Self {
+    pub(super) const fn rolls(self, rolls: Rolls) -> Self {
         Self { rolls, ..self }
     }
 
-    const fn when(self, when: &'static [When]) -> Self {
+    pub(super) const fn when(self, when: &'static [When]) -> Self {
         Self { when, ..self }
     }
 
-    const fn place(self, place: Place) -> Self {
+    pub(super) const fn place(self, place: Place) -> Self {
         Self { place, ..self }
     }
 
-    const fn on(self, side: Side, fits: &'static [Fit]) -> Self {
+    pub(super) const fn on(self, side: Side, fits: &'static [Fit]) -> Self {
         Self {
             on: Some(side),
             fits,
@@ -753,7 +752,7 @@ impl Power {
         }
     }
 
-    const fn unlimited(self) -> Self {
+    pub(super) const fn unlimited(self) -> Self {
         Self {
             unlimited: true,
             ..self
@@ -761,7 +760,7 @@ impl Power {
     }
 }
 
-const fn can(cost: Cost, deed: Deed) -> Power {
+pub(super) const fn can(cost: Cost, deed: Deed) -> Power {
     Power {
         cost,
         deed,
@@ -827,14 +826,14 @@ pub struct Parts {
 }
 
 impl Parts {
-    const fn power(self, power: Power) -> Self {
+    pub(super) const fn power(self, power: Power) -> Self {
         Self {
             power: Some(power),
             ..self
         }
     }
 
-    const fn marker(self, marker: Marker) -> Self {
+    pub(super) const fn marker(self, marker: Marker) -> Self {
         Self {
             marker: Some(marker),
             ..self
@@ -842,7 +841,7 @@ impl Parts {
     }
 }
 
-const fn changes(changes: &'static [Change]) -> Parts {
+pub(super) const fn changes(changes: &'static [Change]) -> Parts {
     Parts {
         changes,
         power: None,
@@ -850,323 +849,6 @@ const fn changes(changes: &'static [Change]) -> Parts {
     }
 }
 
-const fn power(power: Power) -> Parts {
+pub(super) const fn power(power: Power) -> Parts {
     changes(&[]).power(power)
 }
-
-use Cost::{BeforeRoll, Bonus, ChangesRoll, Free, Roll};
-use Side::{Allies, Both, Foes};
-use When::*;
-
-/// What every ability does, by its name in `abilities.txt`.
-#[rustfmt::skip]
-pub(super) static ABILITIES: &[(&str, Parts)] = &[
-    // Leaving Home
-    ("Side Door", changes(&[on(Rule::ExitToSafe).reach(20)])),
-    ("Doorstep Ambush", changes(&[on(Rule::ExitAmbush).reach(6)])),
-    ("Ignition", changes(&[on(Rule::ExitPoints).n(10).when(&[TeamKeyless])])),
-    ("Changing Places", changes(&[on(Rule::ExitSwap)])),
-    ("Five's Echo", changes(&[on(Rule::ExitMovesIt).n(10)])),
-    ("Bail", changes(&[on(Rule::ExitEachTurn)])),
-    ("Starter's Gun", changes(&[on(Rule::ExitRolls).n(3)])),
-    ("Rally Cry", changes(&[on(Rule::ExitMovesAllies).n(6)])),
-
-    // Moving on the Main Track
-    ("Reverse Gear", changes(&[on(Rule::MoveBack)])),
-    ("Split Step", power(can(ChangesRoll, Deed::Split(Rest::Ally)).rolls(Rolls::AtLeast(2)))),
-    ("Ferry", changes(&[on(Rule::Ferry)])),
-    ("Safe Hop", changes(&[on(Rule::HopToSafe).n(1)])),
-    ("Herder", power(can(Roll, Deed::PushByRoll).on(Foes(6), &[Fit::Lone, Fit::Unloaded]))),
-    ("Rendezvous", changes(&[on(Rule::StopOnMeeting)])),
-    ("Magnet", changes(&[on(Rule::AttractAlly).reach(3)])),
-    ("Relay Run", changes(&[on(Rule::RelayMove)])),
-    ("Leapfrog", changes(&[on(Rule::SkipAllies)])),
-    ("Portal", changes(&[on(Rule::Portal).when(&[NotCarrier])])),
-    ("Sprinter", changes(&[on(Rule::DoubleStride).when(&[Unloaded])])),
-    ("Teleporter", power(can(Free, Deed::Swap).on(Foes(ANY), &[]))),
-    ("Rocket", changes(&[on(Rule::RollAs).n(20)])),
-    ("Tortoise", changes(&[on(Rule::HalfStride), on(Rule::Guard).when(&[Unloaded])])),
-    ("Push Your Luck", changes(&[on(Rule::PushLuck).n(2)])),
-    ("Confuse", power(can(Free, Deed::Confuse).on(Foes(ANY), &[]))),
-    ("Snag", changes(&[on(Rule::StopFirstPast)])),
-    ("Stepping Stone", changes(&[on(Rule::StridePast).n(2)])),
-
-    // Rolls, Sixes and Actions
-    ("Long Six", changes(&[on(Rule::SixAs).n(12), on(Rule::SixAsEndsRolls)])),
-    ("Golden Six", changes(&[on(Rule::BankSix).n(9), on(Rule::NoSixMoves)])),
-    ("Half and Half", power(can(ChangesRoll, Deed::Split(Rest::Itself)).rolls(Rolls::AtLeast(2)))),
-    ("Second Chance", power(can(ChangesRoll, Deed::Reroll { own: true }))),
-    ("Double or Nothing", power(can(Roll, Deed::AddRoll(7)))),
-    ("Mirror", power(can(ChangesRoll, Deed::Flip).rolls(Rolls::AtMost(6)))),
-    ("Hat-trick", changes(&[on(Rule::HatTrick).n(10)])),
-    ("Six Swap", power(can(Roll, Deed::Swap).rolls(Rolls::Only(AGAIN_ROLL)).when(&[NotCarrier])
-        .on(Allies(ANY), &[Fit::NotCarrier]))),
-    ("Halo", changes(&[on(Rule::ShieldOnSix).when(&[NotCarrier])])),
-    ("Overheat", changes(&[on(Rule::BankOnSix).n(6)])),
-    ("Wildcard", power(can(BeforeRoll, Deed::ChooseRoll))),
-    ("Meditate", power(can(BeforeRoll, Deed::BankInstead(4)).when(&[TurnStart]))),
-    ("Encore", changes(&[on(Rule::UseRollTwice)]).power(can(ChangesRoll, Deed::UseTwice))),
-    ("Extra Time", power(can(Free, Deed::ExtraTurn).place(Place::Anywhere).when(&[NotBetweenRolls]))),
-    ("Benched", power(can(Free, Deed::Bench).place(Place::Anywhere).when(&[NotBetweenRolls]))),
-    ("Hex", changes(&[on(Rule::Hex).n(1)])
-        .power(can(Free, Deed::Hex).place(Place::Anywhere).when(&[NotBetweenRolls]))),
-
-    // Acting on Foes' Turns
-    ("Interrupt", changes(&[on(Rule::RollOnFoeTurn)])),
-    ("Tithe", changes(&[on(Rule::TitheBank).n(1).reach(6).when(&[TeamKeyless])])),
-    ("Panic Pass", changes(&[on(Rule::PassOnCapture)])),
-    ("Jinx", changes(&[on(Rule::RerollCapture)])),
-    ("Shield Wall", changes(&[on(Rule::JoinToProtect).reach(2).when(&[NotCarrier])])),
-    ("Stand In", changes(&[on(Rule::StandIn).reach(2)])),
-    ("Stop the Clock", changes(&[on(Rule::EndFoeTurn)])),
-    ("Prophet", changes(&[on(Rule::GuessRoll).n(6)])),
-    ("Emergency Exit", changes(&[on(Rule::FleeOnFoeTurn)])),
-    ("Overrule", changes(&[on(Rule::ChooseRollUser)])),
-
-    // Capturing
-    ("Backstab", changes(&[on(Rule::CaptureBack)])),
-    ("Ambush", changes(&[on(Rule::Ambush)])),
-    ("Point Thief", changes(&[on(Rule::StealPoints).n(5).when(&[TeamKeyless])])),
-    ("Snare", changes(&[on(Rule::MarkBeside)]).marker(Marker::Snare)),
-    ("Double Strike", changes(&[on(Rule::CaptureNext)])),
-    ("Keyhunter", changes(&[on(Rule::CaptureCarrierPast).reach(6)])),
-    ("Pincer", changes(&[on(Rule::Pincer)])),
-    ("Hunter's Mark", changes(&[on(Rule::MarkPrey)])),
-    ("Aftershock", changes(&[on(Rule::CaptureDrains).n(2).reach(3)])),
-    ("Trampler", changes(&[on(Rule::CapturePast)])),
-    ("Shock", changes(&[on(Rule::CaptureBansBank)])),
-    ("Triumph", changes(&[on(Rule::ShieldOnCapture).when(&[NotCarrier])])),
-    ("Tag Team", changes(&[on(Rule::MoveOnCapture).n(5)])),
-    ("Plunder", changes(&[on(Rule::CapturePushes).n(5)])),
-    ("Exile", power(can(Free, Deed::SendToStart).on(Foes(ANY), &[Fit::Lone, Fit::Unloaded, Fit::OffStart]))),
-    ("Gamble Shot", power(can(Free, Deed::GambleShot(5)).on(Foes(3), &[Fit::Lone, Fit::Unshielded]))),
-
-    // Capture and Home Bonuses
-    ("Split Bounty", changes(&[on(Rule::SplitBonus)])),
-    ("Banked Bounty", changes(&[on(Rule::BankBonus).n(5)])),
-    ("Bounty Pass", power(can(Bonus, Deed::PassBonus).when(&[Carrier]))),
-    ("Setback", power(can(Bonus, Deed::Push(20)).rolls(Rolls::AtLeast(20)).on(Foes(ANY), &[Fit::Lone]))),
-    ("Speed Trap", changes(&[on(Rule::StopBonus)])),
-    ("Hero's Welcome", changes(&[on(Rule::GoalBonus).n(20)])),
-    ("Nemesis", changes(&[on(Rule::NemesisBonus).n(40)])),
-    ("Open Road", changes(&[on(Rule::BonusPassBarriers)])),
-    ("Top-up", changes(&[on(Rule::BonusDie)])),
-    ("Skimmer", changes(&[on(Rule::SkimBonus).n(5).reach(6)])),
-    ("Bonus Ban", changes(&[on(Rule::BanBonus).reach(6)])),
-    ("Double Bonus", changes(&[on(Rule::DoubleBonus)])),
-    ("Bonus Spin", changes(&[on(Rule::RollOnBonus)])),
-    ("Puppeteer", changes(&[on(Rule::PickBonusUser)])),
-    ("Exchange", power(can(Bonus, Deed::AddRolls(2)).rolls(Rolls::AtLeast(20)))),
-    ("High Roller", changes(&[on(Rule::GambleBonus).n(40)])),
-
-    // Getting Captured
-    ("Soft Landing", changes(&[on(Rule::SoftLanding)])),
-    ("Last Gift", changes(&[on(Rule::DonateOnCapture).reach(6)])),
-    ("Retribution", changes(&[on(Rule::Retribution)])),
-    ("Phantom", changes(&[on(Rule::ExitWhereLost)])),
-    ("Shrapnel", changes(&[on(Rule::DrainCaptor)])),
-    ("Fair Trade", changes(&[on(Rule::MoveOnLoss).n(10)])),
-    ("Return Address", changes(&[on(Rule::ReturnCaptor)])),
-    ("Duelist", changes(&[on(Rule::DuelCaptor).when(&[NotCarrier])])),
-    ("Tough", changes(&[on(Rule::Tough)])),
-    ("Guardian Angel", changes(&[on(Rule::ReturnCaptured)])),
-    ("Mercy Rule", changes(&[on(Rule::GuardFromLeaders).n(2)])),
-    ("Guard Stance", changes(&[on(Rule::ShieldIdle).when(&[Unloaded])])),
-    ("Stand Down", changes(&[on(Rule::StopCapture)])),
-
-    // Safe Squares
-    ("Squatter", changes(&[on(Rule::BanStopOnSafe)])),
-    ("Pocket Safe", changes(&[on(Rule::SafeBeside).when(&[NotCarrier])])),
-    ("Haven", changes(&[on(Rule::GuardBeside).when(&[OnSafe])])),
-    ("Mark the Spot", power(can(Free, Deed::MarkPlain(2))).marker(Marker::Safe)),
-    ("Fault Line", power(can(Free, Deed::MarkSafeForTurn(6))).marker(Marker::Unsafe)),
-    ("Safe Cracker", changes(&[on(Rule::CaptureOnSafe)])),
-    ("Trapper", power(can(Free, Deed::MarkSafe(ANY))).marker(Marker::Thief)),
-    ("Lucky Landing", changes(&[on(Rule::RollOnSafe)])),
-    ("Bouncer", changes(&[on(Rule::HoldOnSafe).n(4)])),
-
-    // Barriers
-    ("Dissolve", changes(&[on(Rule::BreakBarrier).reach(6)])),
-    ("Lone Wall", power(can(Roll, Deed::Wall).when(&[NotCarrier]))),
-    ("Wedge", changes(&[on(Rule::SplitBarrier)])),
-    ("Long Barrier", changes(&[on(Rule::LongBarrier)])),
-    ("Toll Gate", changes(&[on(Rule::BarrierToll).n(2)])),
-    ("Creeping Wall", power(can(Free, Deed::MoveBarrier))),
-    ("Ghost", changes(&[on(Rule::PassBarriers)])),
-
-    // Banking Points
-    ("Fuel", power(can(Free, Deed::BuySteps(3)).price(2))),
-    ("Interference", changes(&[on(Rule::BanBankNear).reach(2)])),
-    ("Split Bank", changes(&[on(Rule::BankSplit).n(2)])),
-    ("Armor Plating", changes(&[on(Rule::PayCaptor).n(6).when(&[NotCarrier])])),
-    ("Capital Gains", changes(&[on(Rule::CaptureDoubles)])),
-    ("Salvager", changes(&[on(Rule::SalvagePoints).n(5).reach(3)])),
-    ("Double Banker", changes(&[on(Rule::BankTimes).n(2), on(Rule::PointsCap).n(65)])),
-    ("Deposit Guard", changes(&[on(Rule::ShieldAfterBank).when(&[NotCarrier])])),
-    ("Fallback", power(can(Roll, Deed::BackAndBank))),
-    ("Mutual Fund", changes(&[on(Rule::BankElsewhere).n(1)])),
-    ("All In", changes(&[on(Rule::BankTimes).n(3), on(Rule::LoseOnOne)])),
-    ("Parlay", changes(&[on(Rule::BankAgain).n(2)])),
-
-    // The Cap and Forging the Key
-    ("Overflow Sprint", changes(&[on(Rule::MoveOverflow)])),
-    ("Forge Anywhere", changes(&[on(Rule::GiveOnKey).reach(3)])),
-    ("Personal Key", changes(&[on(Rule::KeyCost).n(80), on(Rule::KeepKey)])),
-    ("Forge Leap", changes(&[on(Rule::SafeOnKey).reach(6)])),
-    ("Hot Start", changes(&[on(Rule::RollOnKey)])),
-    ("Trophy Key", changes(&[on(Rule::ForgeOnCapture).n(65).when(&[TeamKeyless])])),
-    ("Sabotage", power(can(Free, Deed::RaiseCost(20)))),
-    ("Final Key", changes(&[on(Rule::TeamKeyCost).n(55).when(&[OneLeft])])),
-
-    // One Key per Team
-    ("Discard", power(can(Free, Deed::DestroyKey(55)).when(&[Carrier, TurnStart]))),
-    ("Twin Key", changes(&[on(Rule::TwinKey).n(125)])),
-    ("Bursar", changes(&[on(Rule::BankBesideKey).n(5)])),
-
-    // Donating and Handing Over
-    ("Windfall", changes(&[on(Rule::DoubleGift)])),
-    ("Pen Pal", changes(&[on(Rule::PenPal)])
-        .power(can(Free, Deed::ChoosePenPal).on(Allies(ANY), &[]).unlimited())),
-    ("Running Handoff", changes(&[on(Rule::HandKeyPassing).when(&[Carrier])])),
-    ("Handoff Shield", changes(&[on(Rule::ShieldOnHandOver)])),
-    ("Dead Drop", power(can(Free, Deed::DropKey).when(&[Carrier])).marker(Marker::Key)),
-    ("Baton", changes(&[on(Rule::RollOnHandOver)])),
-    ("Homing Key", power(can(Free, Deed::CallKey).when(&[AllyCarrier]))),
-    ("Care Package", power(can(Free, Deed::GivePoints).when(&[TeamKeyless]).on(Allies(ANY), &[]))),
-
-    // The Exposed Carrier
-    ("Heavy Key", changes(&[on(Rule::StrideCap).n(4).when(&[Carrier]), on(Rule::SafeWithKey)])),
-    ("Carrier Wall", changes(&[on(Rule::CarrierWall)])),
-    ("Bodyguard", changes(&[on(Rule::Bodyguard)])),
-    ("Glass Key", changes(&[on(Rule::Stride).n(2).when(&[Carrier]), on(Rule::PreyBonus).n(30)])),
-    ("Blink", power(can(Roll, Deed::JumpTo).when(&[Carrier]).on(Allies(12), &[Fit::Lone]))),
-    ("Avenger", changes(&[on(Rule::Avenger).reach(6)])),
-    ("Burdened", changes(&[
-        on(Rule::Stride).n(-1).when(&[Carrier]),
-        on(Rule::GuardFromRolls).n(5).when(&[Carrier]),
-    ])),
-    ("Key Shuffle", power(can(Free, Deed::SwapWithCarrier).when(&[AllyCarrier]))),
-
-    // Destroyed Keys
-    ("Salvage", changes(&[on(Rule::PointsOnLostKey).n(5)])),
-    ("Last Breath", changes(&[on(Rule::SaveKeyOnCapture).reach(2)])),
-    ("Boomerang", changes(&[on(Rule::ReturnLostKey)])),
-    ("Second Forge", changes(&[on(Rule::KeyCostAfterLoss).n(80)])),
-    ("Self-Destruct", changes(&[on(Rule::BreakKey)])),
-    ("Backup Key", changes(&[on(Rule::BackupKey)])),
-
-    // Passing: Cost and Timing
-    ("Hot Hands", changes(&[on(Rule::PassOnKey)])),
-    ("Follow Through", changes(&[on(Rule::FollowPass)])),
-    ("Open Hands", power(can(Free, Deed::CallPass(3)).when(&[AllyCarrier]))),
-    ("Safe Hands", changes(&[on(Rule::ShieldOnCatch)])),
-    ("Tempo", changes(&[on(Rule::RollOnPass)])),
-
-    // Passing: Range and Target
-    ("Drop Zone", power(can(Roll, Deed::PassToSquare).when(&[Carrier])).marker(Marker::Key)),
-    ("Relay", changes(&[on(Rule::RelayPass)])),
-    ("Hail Mary", changes(&[on(Rule::PassAnywhere)])),
-    ("Big Throw", changes(&[on(Rule::PassTimes).n(2)])),
-
-    // Duels
-    ("Steady Nerve", changes(&[on(Rule::RerollDuel)])),
-    ("Ghost Pass", changes(&[on(Rule::SkipFirstDuel)])),
-    ("Thunderbolt", changes(&[on(Rule::StrikeDuelLoser)])),
-    ("Punisher", changes(&[on(Rule::StrikeInterceptor)])),
-    ("Blind Throw", changes(&[on(Rule::SkipDuels)])
-        .power(can(BeforeRoll, Deed::PassBlind).when(&[Carrier]))),
-
-    // Intercepting Foe Passes
-    ("Wide Watch", changes(&[on(Rule::WatchPasses).reach(1)])),
-    ("Heavy Presence", changes(&[on(Rule::DuelTwice)])),
-    ("Fixed Guard", changes(&[on(Rule::FixDuel).n(4)])),
-    ("Key Thief", changes(&[on(Rule::PointsOnStop).n(5)])),
-    ("Pick-Six", changes(&[on(Rule::StrikeReceiver), on(Rule::TeamMoveOnStop).n(20)])),
-    ("Rattled", changes(&[on(Rule::StopBansPass)])),
-    ("Cutoff", changes(&[on(Rule::BanPassAcross)])),
-    ("Smoke", changes(&[on(Rule::BanPassFrom).reach(3)])),
-
-    // The Hallway Gate
-    ("Gatecrasher", changes(&[on(Rule::BlockGate)])),
-    ("Gate Warden", changes(&[on(Rule::GateDuel).reach(6)])),
-    ("Encore Entry", changes(&[on(Rule::RollOnEntry)])),
-    ("Grand Entrance", changes(&[on(Rule::MoveOnOwnEntry).n(10)])),
-    ("Next in Line", changes(&[on(Rule::GateOnEntry)])),
-    ("Door Jam", changes(&[on(Rule::ShutGateOnKey)])),
-
-    // The Hallway and Reaching Home
-    ("Hallway Hop", changes(&[on(Rule::GoalOnSix)])),
-    ("Homecoming Gift", changes(&[on(Rule::PointsAtGoal).n(5).when(&[TeamKeyless])])),
-    ("Homecoming Guard", changes(&[on(Rule::ShieldAtGoal)])),
-    ("Homecoming Roll", changes(&[on(Rule::RollAtGoal)])),
-    ("Pension", changes(&[on(Rule::TurnPointsForAlly).n(1).when(&[TeamKeyless])])),
-    ("Parting Shot", changes(&[on(Rule::PushAtGoal).n(5)])),
-    ("Pioneer", changes(&[on(Rule::OvershootGoal)])),
-
-    // Points and Loaded Pawns
-    ("Weighted Wall", changes(&[on(Rule::WallAlone).when(&[PointsBetween(10, 14)])])),
-    ("Buy a Roll", power(can(Free, Deed::BuyRoll).price(5))),
-    ("Bought Shelter", power(can(Free, Deed::ShieldSelf).price(3).when(&[Unshielded]))),
-    ("Hush Money", power(can(Free, Deed::Stun).price(4).on(Foes(6), &[Fit::Lone]))),
-    ("Contract", power(can(Free, Deed::SendHome).price(5)
-        .on(Foes(ANY), &[Fit::Lone, Fit::Ahead(1), Fit::Unshielded]))),
-    ("Second Opinion", changes(&[on(Rule::RerollFoe).n(3)])),
-    ("Down Payment", power(can(Free, Deed::LowerCost(65)))),
-    ("Spoilsport", changes(&[on(Rule::CancelSix).n(3)])),
-    ("Shakedown", power(can(Roll, Deed::TakePoints(3)).on(Foes(6), &[Fit::HasPoints]))),
-    ("Greed Trap", changes(&[on(Rule::LoadedTrap)])),
-    ("Jackpot", changes(&[on(Rule::RollAtPoints).n(10)])),
-    ("Treasure Map", power(can(Free, Deed::MarkSafeOnce(12)).when(&[TeamKeyless]).unlimited())
-        .marker(Marker::Treasure { points: 3, reach: 12 })),
-    ("Bank Holiday", power(can(Free, Deed::BanBanks))),
-    ("Customs", changes(&[on(Rule::TollPoints).n(2)])),
-
-    // Position, Company and Timing
-    ("Chain Link", changes(&[on(Rule::GiveBeside)])),
-    ("Sole Survivor", changes(&[on(Rule::BankTimes).n(2).when(&[OnlyOne])])),
-    ("Party Crasher", changes(&[on(Rule::CatchExits)])),
-    ("Wake-Up Call", changes(&[on(Rule::TurnPoints).n(1).when(&[OnSafe])])),
-    ("Retrace", changes(&[on(Rule::Retrace)])),
-    ("Overtime", changes(&[on(Rule::CaptureRoll)])),
-    ("Time Out", power(can(BeforeRoll, Deed::TimeOut).place(Place::Anywhere).when(&[TurnStart]))),
-    ("Shadow Escort", changes(&[on(Rule::FollowCarrier)])),
-    ("Mirror Image", power(can(Free, Deed::JumpAcross).when(&[NotCarrier]))),
-    ("Sniper", power(can(Roll, Deed::SendHome)
-        .on(Foes(ANY), &[Fit::Lone, Fit::AtRoll, Fit::OffSafe, Fit::Unshielded]))),
-    ("Rubber Band", changes(&[on(Rule::Stride).n(2).when(&[Rear])])),
-    ("Formation", changes(&[on(Rule::FormationStride).n(1).reach(6)])),
-    ("Reunion", changes(&[on(Rule::RollOnMeeting)])),
-    ("Charge", power(can(Free, Deed::MoveAllies(3)))),
-    ("Shield Line", changes(&[on(Rule::Guard).when(&[NotCarrier, InLine]), on(Rule::GuardLine).when(&[InLine])])),
-    ("Repel", changes(&[on(Rule::BanStopBeside)])),
-    ("Scramble", power(can(Free, Deed::SwapFoes))),
-    ("Equalizer", power(can(Free, Deed::PushAll(3)).when(&[LastTeam]))),
-
-    // Board Markers
-    ("Wormhole", power(can(Roll, Deed::MarkEmpty(2))).marker(Marker::Wormhole)),
-    ("Mile Marker", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Mile(1))),
-    ("Bonfire", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Fire)),
-    ("Altar", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::KeyCost(80))),
-    ("Fountain", power(can(Roll, Deed::MarkEmpty(1)).unlimited()).marker(Marker::Roll)),
-    ("Fog Bank", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Fog)),
-    ("Tent", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Shield)),
-    ("Net", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Net)),
-    ("Catapult", power(can(Roll, Deed::MarkEmpty(1))).marker(Marker::Double)),
-
-    // Setup, the Draft and Abilities
-    ("Double Pick", changes(&[on(Rule::PickAgain)])),
-    ("Veto", changes(&[on(Rule::BanAbility)])),
-    ("Garrison", changes(&[on(Rule::StartOut)])),
-    ("Starter Key", changes(&[on(Rule::FirstKeyCost).n(65)])),
-    ("Spare Pick", changes(&[on(Rule::SparePick)])),
-    ("Mimic", power(can(Free, Deed::Borrow).on(Both(6), &[Fit::HasLendable]))),
-    ("Apprentice", changes(&[on(Rule::CopyAlly)])),
-    ("Shapeshifter", power(can(Free, Deed::Shift).place(Place::Anywhere).when(&[NotBetweenRolls]))),
-    ("Absorb", changes(&[on(Rule::TakeAbility)])),
-    ("Immune", changes(&[on(Rule::Immune)])),
-    ("Juggler", power(can(Free, Deed::SwapTeamKits).place(Place::Anywhere).when(&[NotBetweenRolls]))),
-    ("Bequest", changes(&[on(Rule::Bequest)])),
-    ("Curse", changes(&[on(Rule::MuteCaptor)])),
-    ("Disarm", power(can(Free, Deed::Disarm).on(Foes(ANY), &[Fit::HasAbility]))),
-    ("Dazzle", changes(&[on(Rule::Dazzle)])),
-];

@@ -65,14 +65,14 @@ class MatchViewModelTest {
             start()
             game.next = viewOf("moved")
             match.clickPawn(3u)
-            match.act(7u)
+            match.act("roll 7")
             assertEquals("", playing.view.message)
             runCurrent()
             assertEquals("moved", playing.view.message)
             assertEquals(listOf("click 3"), game.calls)
-            match.act(7u)
+            match.act("roll 7")
             runCurrent()
-            assertEquals(listOf("click 3", "act 7"), game.calls)
+            assertEquals(listOf("click 3", "act roll 7"), game.calls)
         }
 
     @Test
@@ -80,7 +80,7 @@ class MatchViewModelTest {
         game.next = viewOf("before")
         start()
         game.next = viewOf("after", goesOn = true, moves = listOf(move()))
-        match.act(1u)
+        match.act("roll 1")
         runCurrent()
         val moving = playing.moving!!
         assertEquals(280, moving.durationMs)
@@ -89,9 +89,9 @@ class MatchViewModelTest {
         val shown = playing.shown
         assertEquals(listOf("before", "#000002", 2u), listOf(shown.message, shown.turnColor, shown.roll))
 
-        match.act(2u)
+        match.act("roll 2")
         runCurrent()
-        assertEquals(listOf("act 1"), game.calls)
+        assertEquals(listOf("act roll 1"), game.calls)
 
         match.movesShown(MovingPawns(listOf(move()), viewOf()))
         assertEquals("another one", moving, playing.moving)
@@ -176,11 +176,11 @@ class MatchViewModelTest {
         file.text = "saved"
         match.resume(dark = true)
         runCurrent()
-        match.act(1u)
+        match.act("roll 1")
         match.save()
         runCurrent()
         assertNull(playing.question)
-        assertEquals("after act 1", file.text)
+        assertEquals("after act roll 1", file.text)
     }
 
     @Test
@@ -206,7 +206,7 @@ class MatchViewModelTest {
         assertTrue(playing.picking)
 
         game.next = viewOf(draft = draftOf(inMatch = false))
-        match.pickAbility(0u, 41u)
+        match.pickAbility(0u, "Rocket")
         runCurrent()
         assertTrue(playing.picking)
         match.leave()
@@ -217,14 +217,14 @@ class MatchViewModelTest {
     @Test
     fun `an action that ends after its match was closed changes nothing`() = runTest {
         start()
-        match.act(1u)
+        match.act("roll 1")
         match.close()
         runCurrent()
         assertEquals(MatchState.Closed, match.state.value)
         // And the next match can be played.
         start()
-        match.act(2u)
+        match.act("roll 2")
         runCurrent()
-        assertEquals("act 2", game.calls.last())
+        assertEquals("act roll 2", game.calls.last())
     }
 }

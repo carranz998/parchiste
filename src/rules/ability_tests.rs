@@ -2,7 +2,7 @@
 
 use super::effects::Kind;
 use super::model::{CAPTURE_BONUS, SQUARE_CAPACITY};
-use super::test_support::{any_ability, board, board_for, step, Luck};
+use super::test_support::{abilities, ability, any_ability, board, board_for, step, Luck};
 use super::turn_state::Bonus;
 use super::*;
 
@@ -84,7 +84,7 @@ fn check(g: &Match, what: &str) {
 }
 
 /// Plays a game, and returns the abilities that did something.
-fn run(mut g: Match, seed: u64, anywhere: bool, actions: usize) -> BTreeSet<u16> {
+fn run(mut g: Match, seed: u64, anywhere: bool, actions: usize) -> BTreeSet<AbilityRef> {
     let mut luck = Luck::new(seed);
     let mut die = Luck::new(seed ^ 1);
     g.turns[0] = 0;
@@ -108,25 +108,25 @@ fn run(mut g: Match, seed: u64, anywhere: bool, actions: usize) -> BTreeSet<u16>
 
 /// Plays `games` from anywhere, each ability in as many as the others, and
 /// returns those that did something.
-fn play(shard: u64, games: usize, actions: usize) -> BTreeSet<u16> {
+fn play(shard: u64, games: usize, actions: usize) -> BTreeSet<AbilityRef> {
     let mut luck = Luck::new(shard);
     let mut fired = BTreeSet::new();
     let boards = [board(2), board(3)];
-    let mut deck: Vec<u16> = Vec::new();
+    let mut deck: Vec<AbilityRef> = Vec::new();
     let mut failed = 0;
     for game in 0..games {
         let players = 2 + usize::from(game % 4 == 3);
         let mut g = Match::new(boards[players - 2].clone());
         for who in g.all_pawns().collect::<Vec<_>>() {
             if deck.is_empty() {
-                deck = catalog::numbers().collect();
+                deck = catalog::all().collect();
                 for i in (1..deck.len()).rev() {
                     deck.swap(i, luck.below(i + 1));
                 }
             }
-            let id = deck.pop().unwrap();
-            g.abilities.set_kit(who, vec![id]);
-            g.draft.forbid(id);
+            let ability = deck.pop().unwrap();
+            g.abilities.set_kit(who, vec![ability]);
+            g.draft.forbid(ability);
         }
         let seed = luck.below(usize::MAX) as u64;
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -148,7 +148,7 @@ macro_rules! shards {
         fn $name() {
             let fired = play($n, 750, 120);
             if let Ok(dir) = std::env::var("FIRED") {
-                let text: Vec<String> = fired.iter().map(u16::to_string).collect();
+                let text: Vec<String> = fired.iter().map(|ability| ability.name.to_string()).collect();
                 std::fs::write(format!("{dir}/{}", $n), text.join("\n")).unwrap();
             }
         }
@@ -244,11 +244,17 @@ fn look(g: &Match) -> String {
     )
 }
 
+/// A number for a name, always the same (FNV-1a).
+fn seed_of(name: &str) -> u64 {
+    let add = |hash: u32, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+    name.bytes().fold(0x811c_9dc5, add).into()
+}
+
 /// Plays the same with an ability and without it, until something differs.
-fn matters_in(id: u16, trials: impl Iterator<Item = usize>) -> Option<usize> {
+fn matters_in(ability: AbilityRef, trials: impl Iterator<Item = usize>) -> Option<usize> {
     let boards = [board(2), board(3)];
     for trial in trials {
-        let mut luck = Luck::new(u64::from(id) << 32 | trial as u64);
+        let mut luck = Luck::new(seed_of(ability.name()) << 32 | trial as u64);
         for _ in 0..4 {
             luck.die();
         }
@@ -283,9 +289,11 @@ fn matters_in(id: u16, trials: impl Iterator<Item = usize>) -> Option<usize> {
             }
         }
         let mut with = without.clone();
-        with.abilities.set_kit(owner, vec![id]);
+        with.abilities.set_kit(owner, vec![ability]);
         // One that does nothing on the board.
-        without.abilities.set_kit(owner, vec![973]);
+        without
+            .abilities
+            .set_kit(owner, vec![super::test_support::ability("Spare Pick")]);
         let seed = luck.below(usize::MAX) as u64;
         if with.homes(with.turn) == PAWN_COUNT {
             continue;
@@ -340,20 +348,28 @@ fn matters_in(id: u16, trials: impl Iterator<Item = usize>) -> Option<usize> {
     None
 }
 
-fn matters(id: u16, trials: usize) -> bool {
-    matters_in(id, 0..trials).is_some()
+fn matters(ability: AbilityRef, trials: usize) -> bool {
+    matters_in(ability, 0..trials).is_some()
 }
 
 /// Those that only work before the match, or only show something.
-const ELSEWHERE: &[u16] = &[214, 957, 958, 962, 963, 973, 976];
+const ELSEWHERE: &[&str] = &[
+    "Nemesis",
+    "Double Pick",
+    "Veto",
+    "Garrison",
+    "Starter Key",
+    "Spare Pick",
+    "Apprentice",
+];
 
 // Some abilities that random games seldom reach.
 
 /// Two players: each pawn as (steps from its start, points, key) with its
 /// abilities. Player 1 has to move.
-type Setup<'a> = [(usize, u32, bool, &'a [u16]); PAWN_COUNT];
+type Setup<'a> = [(usize, u32, bool, &'a [&'a str]); PAWN_COUNT];
 const HOME: usize = usize::MAX;
-const NOBODY: (usize, u32, bool, &[u16]) = (HOME, 0, false, &[]);
+const NOBODY: (usize, u32, bool, &[&str]) = (HOME, 0, false, &[]);
 
 fn set(teams: [Setup; 2]) -> Match {
     let mut g = Match::new(board(2));
@@ -366,7 +382,7 @@ fn set(teams: [Setup; 2]) -> Match {
                 lapped: at != HOME,
                 behind: 0,
             };
-            g.abilities.set_kit((team, i), kit.to_vec());
+            g.abilities.set_kit((team, i), abilities(kit));
         }
     }
     g.turns.fill(3);
@@ -395,7 +411,7 @@ fn never() -> u32 {
 }
 
 /// A pawn of player 1 is `steps` behind one of player 2.
-fn duel_ground(steps: usize, ours: &[u16], theirs: &[u16], more: [&[u16]; 2]) -> (Match, usize) {
+fn duel_ground(steps: usize, ours: &[&str], theirs: &[&str], more: [&[&str]; 2]) -> (Match, usize) {
     let at = plain_stretch(&Match::new(board(2)));
     let to = at + steps;
     let other = |kit| (Match::new(board(2)).ring() / 2 + 20, 0, false, kit);
@@ -442,7 +458,7 @@ fn dice(values: &[u32]) -> impl FnMut() -> u32 + '_ {
 }
 
 /// Player 1's carrier is four squares behind an ally, with a foe halfway.
-fn pass_ground(from: &[u16], to: &[u16], foe: &[u16], foe_mate: &[u16]) -> Match {
+fn pass_ground(from: &[&str], to: &[&str], foe: &[&str], foe_mate: &[&str]) -> Match {
     let at = plain_stretch(&Match::new(board(2)));
     let mut g = set([
         [(at, 0, true, from), (at + 4, 0, false, to), NOBODY, NOBODY],
@@ -477,8 +493,11 @@ fn a_plain_pass_needs_the_higher_die() {
 #[test]
 fn abilities_change_the_duels_of_a_pass() {
     // Ghost Pass has no first duel, and Heavy Presence duels twice.
-    assert!(passes(&mut pass_ground(&[556], &[], &[], &[]), &[]));
-    let twice = &[600];
+    assert!(passes(
+        &mut pass_ground(&["Ghost Pass"], &[], &[], &[]),
+        &[]
+    ));
+    let twice = &["Heavy Presence"];
     assert!(passes(
         &mut pass_ground(&[], &[], twice, &[]),
         &[4, 3, 5, 1]
@@ -487,16 +506,19 @@ fn abilities_change_the_duels_of_a_pass() {
         &mut pass_ground(&[], &[], twice, &[]),
         &[4, 3, 1, 5]
     ));
-    assert!(passes(&mut pass_ground(&[556], &[], twice, &[]), &[4, 3]));
+    assert!(passes(
+        &mut pass_ground(&["Ghost Pass"], &[], twice, &[]),
+        &[4, 3]
+    ));
     // Boomerang keeps the key of a lost one.
-    let mut g = pass_ground(&[492], &[], &[], &[]);
+    let mut g = pass_ground(&["Boomerang"], &[], &[], &[]);
     assert!(!passes(&mut g, &[1, 5]));
     assert!(g.pawns[0][0].has_key);
     // Punisher sends home who won it, and Pick-Six who was to get the key.
-    let mut g = pass_ground(&[], &[581], &[], &[]);
+    let mut g = pass_ground(&[], &["Punisher"], &[], &[]);
     assert!(!passes(&mut g, &[1, 5]));
     assert!(g.at_home((1, 0)) && !g.at_home((0, 1)));
-    let mut g = pass_ground(&[], &[], &[604], &[]);
+    let mut g = pass_ground(&[], &[], &["Pick-Six"], &[]);
     g.act(Action::Pass(1), &mut dice(&[1, 5]));
     assert!(g.at_home((0, 1)));
 }
@@ -505,14 +527,14 @@ fn abilities_change_the_duels_of_a_pass() {
 fn a_lost_duel_can_be_rolled_again_or_lost_for_sure() {
     // Steady Nerve, of the pawn that gets the key.
     for (again, wins) in [(5, true), (2, false)] {
-        let mut g = pass_ground(&[], &[554], &[], &[]);
+        let mut g = pass_ground(&[], &["Steady Nerve"], &[], &[]);
         g.act(Action::Pass(1), &mut dice(&[1, 4, again]));
         assert_eq!(g.asking().map(|a| a.player), Some(0));
         g.answer(0, &mut dice(&[again]));
         assert_eq!(g.pawns[0][1].has_key, wins);
     }
     // Fixed Guard, of the foe: its roll counts as 4.
-    let mut g = pass_ground(&[], &[], &[601], &[]);
+    let mut g = pass_ground(&[], &[], &["Fixed Guard"], &[]);
     g.act(Action::Pass(1), &mut dice(&[4]));
     assert_eq!(g.asking().map(|a| a.player), Some(1));
     g.answer(0, &mut never);
@@ -522,15 +544,18 @@ fn a_lost_duel_can_be_rolled_again_or_lost_for_sure() {
 #[test]
 fn foes_can_forbid_a_pass() {
     // Smoke near the carrier, and Cutoff on the way.
-    for (id, forbids) in [(635, true), (610, true), (601, false)] {
-        let g = pass_ground(&[], &[], &[id], &[]);
-        assert_eq!(!g.options().contains(&Action::Pass(1)), forbids, "{id}");
+    for (name, forbids) in [("Smoke", true), ("Cutoff", true), ("Fixed Guard", false)] {
+        let g = pass_ground(&[], &[], &[name], &[]);
+        assert_eq!(!g.options().contains(&Action::Pass(1)), forbids, "{name}");
     }
 }
 
 /// The way of using an ability without the roll, if the pawn has one now.
-fn using(pawn: usize, ability: u16) -> Action {
-    Action::Use { pawn, ability }
+fn using(pawn: usize, name: &str) -> Action {
+    Action::Use {
+        pawn,
+        ability: ability(name),
+    }
 }
 
 #[test]
@@ -538,7 +563,7 @@ fn rendezvous_stops_early_with_an_ally_or_on_a_safe_square() {
     let at = plain_stretch(&Match::new(board(2)));
     let mut g = set([
         [
-            (at, 0, false, &[50]),
+            (at, 0, false, &["Rendezvous"]),
             (at + 2, 0, false, &[]),
             NOBODY,
             NOBODY,
@@ -561,7 +586,7 @@ fn rendezvous_stops_early_with_an_ally_or_on_a_safe_square() {
     assert_eq!(stops, expected);
     let stop = Action::Step {
         pawn: 0,
-        ability: 50,
+        ability: ability("Rendezvous"),
         to: at + 2,
     };
     g.act(stop, &mut never);
@@ -571,14 +596,14 @@ fn rendezvous_stops_early_with_an_ally_or_on_a_safe_square() {
 #[test]
 fn captured_pawns_have_the_last_word() {
     // Tough stays, without its points.
-    let (mut g, to) = duel_ground(3, &[], &[265], [&[], &[]]);
+    let (mut g, to) = duel_ground(3, &[], &["Tough"], [&[], &[]]);
     g.pawns[1][0].points = 14;
     g.roll(3, &mut never);
     g.act(Action::Move(0), &mut never);
     assert_eq!(g.pawns[1][0].progress, Some(across(to)));
     assert_eq!(g.points((1, 0)), 0);
     // Return Address sends its captor back, before the bonus.
-    let (mut g, to) = duel_ground(3, &[], &[251], [&[], &[]]);
+    let (mut g, to) = duel_ground(3, &[], &["Return Address"], [&[], &[]]);
     g.pawns[0][1].progress = Some(1);
     g.roll(3, &mut never);
     g.act(Action::Move(0), &mut never);
@@ -586,7 +611,7 @@ fn captured_pawns_have_the_last_word() {
     assert_eq!(g.pawns[0][0].progress, Some(to - 3));
     // Duelist wins its duel, or loses it.
     for (rolls, wins) in [([2, 5], false), ([5, 2], true)] {
-        let (mut g, _) = duel_ground(3, &[], &[255], [&[], &[]]);
+        let (mut g, _) = duel_ground(3, &[], &["Duelist"], [&[], &[]]);
         g.pawns[0][1].progress = Some(1);
         g.roll(3, &mut never);
         g.act(Action::Move(0), &mut dice(&rolls));
@@ -594,7 +619,7 @@ fn captured_pawns_have_the_last_word() {
         assert_eq!(g.at_home((1, 0)), !wins);
     }
     // Curse silences its captor for the rest of the game.
-    let (mut g, _) = duel_ground(3, &[41], &[999], [&[], &[]]);
+    let (mut g, _) = duel_ground(3, &["Reverse Gear"], &["Curse"], [&[], &[]]);
     g.pawns[0][1].progress = Some(1);
     g.roll(3, &mut never);
     g.act(Action::Move(0), &mut never);
@@ -603,7 +628,7 @@ fn captured_pawns_have_the_last_word() {
 
 #[test]
 fn a_stopped_capture_leaves_the_roll() {
-    let (mut g, _) = duel_ground(3, &[], &[281], [&[], &[]]);
+    let (mut g, _) = duel_ground(3, &[], &["Stand Down"], [&[], &[]]);
     g.pawns[1][0].points = 14;
     g.pawns[0][1].progress = Some(1);
     g.roll(3, &mut never);
@@ -617,10 +642,10 @@ fn a_stopped_capture_leaves_the_roll() {
 
 #[test]
 fn turns_are_added_and_skipped() {
-    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
+    let team = |kit| [(20, 14, false, kit), NOBODY, NOBODY, NOBODY];
     // Extra Time: player 1 plays again, once.
-    let mut g = set([team(&[139]), team(&[])]);
-    g.act(using(0, 139), &mut never);
+    let mut g = set([team(&["Extra Time"]), team(&[])]);
+    g.act(using(0, "Extra Time"), &mut never);
     g.pawns[0][0].points = 0;
     for turn in [0, 1, 0] {
         g.roll(1, &mut never);
@@ -628,8 +653,8 @@ fn turns_are_added_and_skipped() {
         assert_eq!((g.turn, g.stage), (turn, Stage::Roll));
     }
     // Benched: player 2 does not play, once.
-    let mut g = set([team(&[144]), team(&[])]);
-    g.act(using(0, 144), &mut never);
+    let mut g = set([team(&["Benched"]), team(&[])]);
+    g.act(using(0, "Benched"), &mut never);
     // Without points for more.
     g.pawns[0][0].points = 0;
     for turn in [0, 1] {
@@ -638,23 +663,23 @@ fn turns_are_added_and_skipped() {
         assert_eq!((g.turn, g.stage), (turn, Stage::Roll));
     }
     // Time Out: nobody captures it, but its turn is over.
-    let mut g = set([team(&[873]), team(&[])]);
-    g.act(using(0, 873), &mut never);
+    let mut g = set([team(&["Time Out"]), team(&[])]);
+    g.act(using(0, "Time Out"), &mut never);
     assert_eq!((g.turn, g.stage), (1, Stage::Roll));
     assert!(g.under(Kind::Shield, (0, 0)));
 }
 
 #[test]
 fn a_roll_can_be_chosen_or_turned_against_a_foe() {
-    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
-    let mut g = set([team(&[128]), team(&[])]);
-    g.act(using(0, 128), &mut never);
+    let team = |kit| [(20, 14, false, kit), NOBODY, NOBODY, NOBODY];
+    let mut g = set([team(&["Wildcard"]), team(&[])]);
+    g.act(using(0, "Wildcard"), &mut never);
     // The fourth side.
     g.answer(3, &mut never);
     assert_eq!(g.roll, Some(4));
     // Confuse: the next move of the foe goes back.
-    let mut g = set([team(&[78]), team(&[])]);
-    g.act(using(0, 78), &mut never);
+    let mut g = set([team(&["Confuse"]), team(&[])]);
+    g.act(using(0, "Confuse"), &mut never);
     g.roll(1, &mut never);
     g.act(Action::Move(0), &mut never);
     g.roll(2, &mut never);
@@ -665,7 +690,7 @@ fn a_roll_can_be_chosen_or_turned_against_a_foe() {
 
 #[test]
 fn one_pawn_of_a_barrier_can_be_captured() {
-    for (kit, captures) in [(&[][..], false), (&[317], true)] {
+    for (kit, captures) in [(&[][..], false), (&["Wedge"], true)] {
         let (mut g, to) = duel_ground(3, kit, &[], [&[], &[]]);
         g.pawns[1][1].progress = Some(across(to));
         g.roll(3, &mut never);
@@ -683,7 +708,7 @@ fn one_pawn_of_a_barrier_can_be_captured() {
 #[test]
 fn a_loaded_captor_can_build_the_key() {
     for (points, builds) in [(9, false), (10, true)] {
-        let (mut g, _) = duel_ground(3, &[390], &[], [&[], &[]]);
+        let (mut g, _) = duel_ground(3, &["Trophy Key"], &[], [&[], &[]]);
         g.pawns[0][0].points = points;
         g.pawns[0][1].progress = Some(1);
         g.roll(3, &mut never);
@@ -696,7 +721,7 @@ fn a_loaded_captor_can_build_the_key() {
 fn a_foe_at_the_gate_shuts_it() {
     let g = Match::new(board(2));
     let entry = g.board.entry_steps();
-    for (kit, open) in [(&[][..], true), (&[639], false)] {
+    for (kit, open) in [(&[][..], true), (&["Gatecrasher"], false)] {
         let g = set([
             [(entry - 2, 0, true, &[]), NOBODY, NOBODY, NOBODY],
             [(across(entry), 0, false, kit), NOBODY, NOBODY, NOBODY],
@@ -707,7 +732,7 @@ fn a_foe_at_the_gate_shuts_it() {
 
 #[test]
 fn a_captured_pawn_can_come_out_where_it_was() {
-    let (mut g, to) = duel_ground(3, &[], &[248], [&[], &[]]);
+    let (mut g, to) = duel_ground(3, &[], &["Phantom"], [&[], &[]]);
     g.pawns[0][1].progress = Some(1);
     g.roll(3, &mut never);
     g.act(Action::Move(0), &mut never);
@@ -726,10 +751,10 @@ fn a_captured_pawn_can_come_out_where_it_was() {
 #[test]
 fn an_ability_can_be_swapped_for_a_new_one() {
     let mut g = set([
-        [(20, 14, false, &[978]), NOBODY, NOBODY, NOBODY],
+        [(20, 14, false, &["Shapeshifter"]), NOBODY, NOBODY, NOBODY],
         [(20, 0, false, &[]), NOBODY, NOBODY, NOBODY],
     ]);
-    g.act(using(0, 978), &mut never);
+    g.act(using(0, "Shapeshifter"), &mut never);
     let ability = g.asking().unwrap().choices[2].ability.unwrap();
     g.answer(2, &mut never);
     assert_eq!(g.kit((0, 0)), [ability]);
@@ -737,54 +762,56 @@ fn an_ability_can_be_swapped_for_a_new_one() {
 
 #[test]
 fn abilities_are_paid_with_points() {
-    let one = |points, id| {
+    let one = |points, kit| {
         set([
-            [(20, points, false, id), NOBODY, NOBODY, NOBODY],
+            [(20, points, false, kit), NOBODY, NOBODY, NOBODY],
             [(20, 0, false, &[]), NOBODY, NOBODY, NOBODY],
         ])
     };
     // Teleporter: not with a point less than it costs.
-    let price = one(0, &[62]).price(62);
-    assert!(!one(price - 1, &[62]).extras().contains(&using(0, 62)));
-    let mut g = one(price + 2, &[62]);
-    g.act(using(0, 62), &mut never);
+    let price = one(0, &["Teleporter"]).price(ability("Teleporter"));
+    assert!(!one(price - 1, &["Teleporter"])
+        .extras()
+        .contains(&using(0, "Teleporter")));
+    let mut g = one(price + 2, &["Teleporter"]);
+    g.act(using(0, "Teleporter"), &mut never);
     assert_eq!((g.points((0, 0)), g.on_track(0, 0)), (2, g.on_track(0, 0)));
     // Once per turn, even if it could pay again.
     g.pawns[0][0].points = 14;
-    assert!(!g.extras().contains(&using(0, 62)));
+    assert!(!g.extras().contains(&using(0, "Teleporter")));
     // Trapper is paid when it is placed, not when it works, and is only one.
-    let mut g = one(14, &[301]);
-    g.act(using(0, 301), &mut never);
+    let mut g = one(14, &["Trapper"]);
+    g.act(using(0, "Trapper"), &mut never);
     g.answer(0, &mut never);
     let left = g.points((0, 0));
-    assert_eq!(left, 14 - g.price(301));
-    g.tell((0, 0), 301);
+    assert_eq!(left, 14 - g.price(ability("Trapper")));
+    g.tell((0, 0), ability("Trapper"));
     assert_eq!(g.points((0, 0)), left);
     g.abilities.renew_all();
     g.pawns[0][0].points = 14;
-    g.act(using(0, 301), &mut never);
+    g.act(using(0, "Trapper"), &mut never);
     g.answer(1, &mut never);
     assert_eq!(g.tokens.len(), 1);
 }
 
 #[test]
 fn an_extra_turn_cannot_buy_another() {
-    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
-    let mut g = set([team(&[139]), team(&[])]);
-    g.act(using(0, 139), &mut never);
+    let team = |kit| [(20, 14, false, kit), NOBODY, NOBODY, NOBODY];
+    let mut g = set([team(&["Extra Time"]), team(&[])]);
+    g.act(using(0, "Extra Time"), &mut never);
     g.roll(1, &mut never);
     g.act(Action::Move(0), &mut never);
     g.pawns[0][0].points = 14;
     assert_eq!((g.turn, g.stage), (0, Stage::Roll));
-    assert!(!g.extras().contains(&using(0, 139)));
+    assert!(!g.extras().contains(&using(0, "Extra Time")));
 }
 
 #[test]
 fn what_was_bought_works_later() {
-    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
+    let team = |kit| [(20, 14, false, kit), NOBODY, NOBODY, NOBODY];
     // Hex: the next 6 of the foe is a 1, though its pawn has no points left.
-    let mut g = set([team(&[147]), team(&[])]);
-    g.act(using(0, 147), &mut never);
+    let mut g = set([team(&["Hex"]), team(&[])]);
+    g.act(using(0, "Hex"), &mut never);
     if g.asking().is_some() {
         g.answer(0, &mut never);
     }
@@ -794,38 +821,43 @@ fn what_was_bought_works_later() {
     g.roll(6, &mut never);
     assert_eq!((g.turn, g.roll), (1, Some(1)));
     // Encore: the roll that banked also moves.
-    let mut g = set([team(&[132]), team(&[])]);
+    let mut g = set([team(&["Encore"]), team(&[])]);
     g.pawns[0][0].lapped = false;
     g.pawns[0][0].points = 5;
     g.roll(3, &mut never);
-    g.act(using(0, 132), &mut never);
+    g.act(using(0, "Encore"), &mut never);
     g.act(Action::Bank(0), &mut never);
     // Moving is all that is left, so it is done at once.
     let pawn = g.pawn((0, 0));
-    let paid = g.price(132);
+    let paid = g.price(ability("Encore"));
     assert_eq!((pawn.progress, pawn.points), (Some(23), 5 - paid + 3));
     assert_eq!(g.turn, 1);
 }
 
 #[test]
 fn a_team_can_be_sabotaged_once_for_each_key() {
-    let team = |id| [(20, 14, false, id), NOBODY, NOBODY, NOBODY];
-    let mut g = set([team(&[397]), team(&[])]);
+    let team = |kit| [(20, 14, false, kit), NOBODY, NOBODY, NOBODY];
+    let mut g = set([team(&["Sabotage"]), team(&[])]);
     let before = g.key_cost((1, 0));
-    g.act(using(0, 397), &mut never);
+    g.act(using(0, "Sabotage"), &mut never);
     if g.asking().is_some() {
         g.answer(0, &mut never);
     }
     assert_eq!(g.key_cost((1, 0)), before + 3);
     g.abilities.renew_all();
     g.pawns[0][0].points = 14;
-    assert!(!g.extras().contains(&using(0, 397)));
+    assert!(!g.extras().contains(&using(0, "Sabotage")));
 }
 
 #[test]
 fn a_twin_key_is_dearer_and_never_a_third() {
     let mut g = set([
-        [(20, 0, true, &[]), (30, 18, false, &[407]), NOBODY, NOBODY],
+        [
+            (20, 0, true, &[]),
+            (30, 18, false, &["Twin Key"]),
+            NOBODY,
+            NOBODY,
+        ],
         [NOBODY; PAWN_COUNT],
     ]);
     assert_eq!(g.key_cost((0, 1)), 19);
@@ -850,8 +882,22 @@ fn every_team_picks_in_turn_and_never_the_same() {
     let mut luck = Luck::new(1);
     let mut g = Match::with_draft(board(3));
     let mut order = Vec::new();
-    let plain = [41, 42, 44, 46, 48, 50, 53, 54, 57, 58, 60, 62];
-    for (i, &id) in plain.iter().enumerate() {
+    let mut plain = [
+        "Reverse Gear",
+        "Split Step",
+        "Ferry",
+        "Safe Hop",
+        "Herder",
+        "Rendezvous",
+        "Magnet",
+        "Relay Run",
+        "Leapfrog",
+        "Portal",
+        "Sprinter",
+        "Teleporter",
+    ]
+    .map(ability);
+    for (i, &ability) in plain.iter().enumerate() {
         assert_eq!(g.stage, Stage::Draft);
         order.push(g.draft.player());
         let pawn = i / 3;
@@ -864,22 +910,31 @@ fn every_team_picks_in_turn_and_never_the_same() {
         }
         if i >= 3 {
             // A pawn with one already.
-            g.pick_ability(pawn - 1, id, &mut die_of(&mut luck));
-            assert!(!g.draft.is_taken(id));
+            g.pick_ability(pawn - 1, ability, &mut die_of(&mut luck));
+            assert!(!g.draft.is_taken(ability));
         }
-        g.pick_ability(pawn, id, &mut die_of(&mut luck));
+        g.pick_ability(pawn, ability, &mut die_of(&mut luck));
     }
     assert_eq!(order, [0, 1, 2].repeat(4));
     assert_eq!(g.stage, Stage::Roll);
     let mut kits = g.abilities.kits().concat().concat();
     kits.sort_unstable();
+    plain.sort_unstable();
     assert_eq!(kits, plain);
 }
 
 #[test]
 fn whole_drafts_with_any_ability_end_with_one_each() {
     let mut luck = Luck::new(2);
-    let special = [957, 958, 962, 963, 973, 976];
+    let special = [
+        "Double Pick",
+        "Veto",
+        "Garrison",
+        "Starter Key",
+        "Spare Pick",
+        "Apprentice",
+    ]
+    .map(ability);
     for game in 0..400 {
         let mut die = Luck::new(game);
         let mut g = Match::with_draft(board_for(2 + game as u32 % 2, 1 + game as u32 / 2 % 8));
@@ -887,7 +942,7 @@ fn whole_drafts_with_any_ability_end_with_one_each() {
         while g.stage == Stage::Draft {
             picks += 1;
             assert!(picks < 1000, "the draft does not end");
-            let id = if luck.below(3) == 0 {
+            let ability = if luck.below(3) == 0 {
                 special[luck.below(special.len())]
             } else {
                 any_ability(&mut luck)
@@ -896,7 +951,7 @@ fn whole_drafts_with_any_ability_end_with_one_each() {
                 g.skip_pick(&mut || die.die());
             } else {
                 let pawn = luck.below(g.pawn_count());
-                g.pick_ability(pawn, id, &mut || die.die());
+                g.pick_ability(pawn, ability, &mut || die.die());
             }
         }
         for who in g.all_pawns() {
@@ -916,64 +971,68 @@ fn whole_drafts_with_any_ability_end_with_one_each() {
 #[test]
 fn draft_abilities_change_the_order() {
     let mut luck = Luck::new(3);
-    let mut pick = |g: &mut Match, pawn, id| g.pick_ability(pawn, id, &mut || luck.die());
+    let mut pick =
+        |g: &mut Match, pawn, name| g.pick_ability(pawn, ability(name), &mut || luck.die());
     // Two in a row.
     let mut g = Match::with_draft(board(2));
-    pick(&mut g, 0, 957);
+    pick(&mut g, 0, "Double Pick");
     assert_eq!(g.draft.player(), 0);
-    pick(&mut g, 1, 42);
+    pick(&mut g, 1, "Split Step");
     assert_eq!(g.draft.player(), 1);
     // A ban, then the other team.
-    pick(&mut g, 0, 958);
+    pick(&mut g, 0, "Veto");
     assert!(g.draft.is_banning());
-    pick(&mut g, 0, 41);
-    assert!(g.draft.is_taken(41) && !g.draft.is_banning());
+    pick(&mut g, 0, "Reverse Gear");
+    assert!(g.draft.is_taken(ability("Reverse Gear")) && !g.draft.is_banning());
     assert!(g
         .abilities
         .kits()
         .concat()
         .concat()
         .iter()
-        .all(|&id| id != 41));
+        .all(|ability| ability.name() != "Reverse Gear"));
     // A fifth one, to keep the best.
     let mut g = Match::with_draft(board(2));
-    for (pawn, id) in [
-        (0, 973),
-        (0, 41),
-        (1, 42),
-        (1, 44),
-        (2, 46),
-        (2, 48),
-        (3, 50),
-        (3, 53),
+    for (pawn, name) in [
+        (0, "Spare Pick"),
+        (0, "Reverse Gear"),
+        (1, "Split Step"),
+        (1, "Ferry"),
+        (2, "Safe Hop"),
+        (2, "Herder"),
+        (3, "Rendezvous"),
+        (3, "Magnet"),
     ] {
-        pick(&mut g, pawn, id);
+        pick(&mut g, pawn, name);
     }
     assert!(g.is_spare_pick());
-    pick(&mut g, 2, 54);
-    assert_eq!((g.kit((0, 2)), g.stage), (&[54][..], Stage::Roll));
+    pick(&mut g, 2, "Relay Run");
+    assert_eq!(
+        (g.kit((0, 2)), g.stage),
+        (&[ability("Relay Run")][..], Stage::Roll)
+    );
 }
 
 #[test]
 fn the_comparison_sees_no_difference_where_there_is_none() {
-    assert!(!matters(973, 1500));
-    assert!(!matters(957, 1500));
+    assert!(!matters(ability("Spare Pick"), 1500));
+    assert!(!matters(ability("Double Pick"), 1500));
 }
 
 /// A game where each ability that seldom matters does, so as not to look for it.
 /// `FIND=<file> cargo test find_games -- --ignored` writes them again.
-const FOUND: &[(u16, usize)] = &include!("found.in");
+const FOUND: &[(&str, usize)] = &include!("found.in");
 
 const TRIALS: usize = 200;
 
 fn all_matter(shard: usize, shards: usize) {
-    let ids = catalog::numbers().filter(|&id| usize::from(id) % shards == shard);
+    let abilities = catalog::all().skip(shard).step_by(shards);
     let mut dead = Vec::new();
-    for id in ids.filter(|id| !ELSEWHERE.contains(id)) {
-        let found = FOUND.iter().filter(|f| f.0 == id).map(|f| f.1);
+    for ability in abilities.filter(|ability| !ELSEWHERE.contains(&ability.name())) {
+        let found = FOUND.iter().filter(|f| f.0 == ability.name()).map(|f| f.1);
         // The rules can have changed since they were found.
-        if matters_in(id, found.chain(0..10 * TRIALS)).is_none() {
-            dead.push(id);
+        if matters_in(ability, found.chain(0..10 * TRIALS)).is_none() {
+            dead.push(ability);
         }
     }
     assert!(dead.is_empty(), "these change nothing: {dead:?}");
@@ -982,25 +1041,25 @@ fn all_matter(shard: usize, shards: usize) {
 #[test]
 #[ignore = "looks for the games of `FOUND`, which takes minutes"]
 fn find_games() {
-    let next = std::sync::atomic::AtomicUsize::new(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
     let found = std::sync::Mutex::new(Vec::new());
     std::thread::scope(|s| {
         for _ in 0..7 {
             s.spawn(|| loop {
-                let id = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed) as u16;
-                if usize::from(id) > catalog::COUNT {
+                let next = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(ability) = catalog::all().nth(next) else {
                     break;
-                }
-                if !catalog::exists(id) || ELSEWHERE.contains(&id) {
+                };
+                if ELSEWHERE.contains(&ability.name()) {
                     continue;
                 }
-                match matters_in(id, 0..4_000) {
+                match matters_in(ability, 0..4_000) {
                     Some(trial) if trial < TRIALS => {}
                     Some(trial) => {
-                        println!("({id}, {trial})");
-                        found.lock().unwrap().push((id, trial))
+                        println!("({ability:?}, {trial})");
+                        found.lock().unwrap().push((ability.name(), trial))
                     }
-                    None => println!("{id} changes nothing"),
+                    None => println!("{ability:?} changes nothing"),
                 }
             });
         }
@@ -1042,8 +1101,8 @@ fn teams_of_any_size_can_have_any_ability() {
             let mut g = Match::new(board_for(3, pawns));
             let mut luck = Luck::new(seed);
             for who in g.all_pawns().collect::<Vec<_>>() {
-                let id = any_ability(&mut luck);
-                g.abilities.set_kit(who, vec![id]);
+                let ability = any_ability(&mut luck);
+                g.abilities.set_kit(who, vec![ability]);
             }
             let mut die = Luck::new(seed + 500);
             g.go(Todo::Start, &mut || die.die());

@@ -1,8 +1,8 @@
 //! What the player can do, as buttons with their labels.
 
-use crate::rules::{catalog, Action, Match, Stage};
+use crate::rules::{Action, Match, Stage};
 
-use super::action_ids::{action_id, FIRST_ANSWER};
+use super::action_ids::{action_id, answer_id};
 use super::records::ActionView;
 use super::svg::CELL_SIZE;
 
@@ -10,10 +10,10 @@ use super::svg::CELL_SIZE;
 pub fn actions_of(state: &Match) -> Vec<ActionView> {
     if let Some(ask) = state.asking() {
         // Squares are clicked on the board, and abilities have their screen.
-        let numbered = (FIRST_ANSWER..).zip(&ask.choices);
+        let numbered = ask.choices.iter().enumerate();
         let shown = numbered.filter(|(_, c)| c.cell.is_none() && c.ability.is_none());
-        let view = |(id, choice): (u32, &crate::rules::Choice)| ActionView {
-            id,
+        let view = |(i, choice): (usize, &crate::rules::Choice)| ActionView {
+            id: answer_id(i),
             label: choice.label.clone(),
         };
         return shown.map(view).collect();
@@ -80,7 +80,7 @@ fn label_of(state: &Match, action: Action) -> String {
         }
         Action::Roll => "Roll".into(),
         Action::Step { pawn, ability, to } => {
-            let name = catalog::get(ability).name;
+            let name = ability.name();
             let from = state.team()[pawn].progress.unwrap_or(0);
             let steps = to.abs_diff(from);
             let way = if to < from { "back " } else { "" };
@@ -90,9 +90,9 @@ fn label_of(state: &Match, action: Action) -> String {
                 format!("{name}: move")
             }
         }
-        Action::Use { pawn, ability: 0 } => format!("Bring out {}", name(pawn)),
+        Action::ComeOut(pawn) => format!("Bring out {}", name(pawn)),
         Action::Use { pawn, ability } => {
-            let ability_name = catalog::get(ability).name;
+            let ability_name = ability.name();
             match state.cost_to_use(ability) {
                 0 => format!("{ability_name} ({})", name(pawn)),
                 n => format!("{ability_name} ({}, {n} points)", name(pawn)),

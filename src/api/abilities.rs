@@ -11,11 +11,14 @@ pub fn all_tags() -> Vec<TagGroup> {
     tag_groups()
 }
 
-/// The abilities, by [`AbilityInfo::number`], with every word of `text` in
+/// The abilities, by [`AbilityInfo::name`], with every word of `text` in
 /// their texts or tags, that every one of the `filters` accepts. The apps make
 /// one filter for each group of [`all_tags`] with any tag chosen.
 #[uniffi::export]
-pub fn search_abilities(text: String, filters: Vec<TagFilter>) -> Vec<u32> {
+pub fn search_abilities(text: String, filters: Vec<TagFilter>) -> Vec<String> {
     let found = tags::search(&text, &filters);
-    found.into_iter().map(u32::from).collect()
+    found
+        .into_iter()
+        .map(|ability| ability.name.to_string())
+        .collect()
 }

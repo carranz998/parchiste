@@ -102,7 +102,7 @@ fun ZoomableBoard(
     moving: MovingPawns?,
     elapsed: () -> Float,
     onPawn: (UInt) -> Unit,
-    onSquare: (UInt) -> Unit,
+    onSquare: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The gesture handlers outlive a recomposition; these keep them up to date.

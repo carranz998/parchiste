@@ -4,7 +4,7 @@
 use crate::board::Board;
 use crate::rules::Match;
 
-use super::action_ids::FIRST_ANSWER;
+use super::action_ids::answer_id;
 use super::layout::point_at;
 use super::records::{SquareView, TargetView, TokenView};
 use super::svg::CELL_SIZE;
@@ -28,12 +28,12 @@ pub fn tokens_of(state: &Match) -> Vec<TokenView> {
 /// The squares a question is about.
 pub fn squares_of(state: &Match) -> Vec<SquareView> {
     let choices = state.asking().map_or(&[][..], |ask| &ask.choices);
-    let numbered = (FIRST_ANSWER..).zip(choices);
-    let view = |(id, choice): (u32, &crate::rules::Choice)| {
+    let numbered = choices.iter().enumerate();
+    let view = |(i, choice): (usize, &crate::rules::Choice)| {
         let (column, row) = state.board.track_square(choice.cell?);
         let corner = point_at(&state.board, column as f32, row as f32);
         Some(SquareView {
-            id,
+            id: answer_id(i),
             x: corner.x,
             y: corner.y,
             size: CELL_SIZE as f32,

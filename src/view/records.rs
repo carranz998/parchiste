@@ -31,15 +31,14 @@ pub struct PawnView {
     pub selectable: bool,
     /// true for the pawn clicked last, until something is done or the turn ends.
     pub selected: bool,
-    /// Its abilities, by [`AbilityInfo::number`]. Empty if it has none.
-    pub abilities: Vec<u32>,
+    /// Its abilities, by [`AbilityInfo::name`]. Empty if it has none.
+    pub abilities: Vec<String>,
 }
 
 /// An ability a pawn can have, as the players read it.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct AbilityInfo {
-    /// What [`Game::pick_ability`] takes, from 1.
-    pub number: u32,
+    /// What identifies it, and what [`Game::pick_ability`] takes.
     pub name: String,
     /// The part of the rules it changes.
     pub group: String,
@@ -64,8 +63,8 @@ pub struct DraftPawn {
     pub index: u32,
     /// The number shown on it.
     pub number: u32,
-    /// [`AbilityInfo::number`], once it has one.
-    pub ability: Option<u32>,
+    /// [`AbilityInfo::name`], once it has one.
+    pub ability: Option<String>,
 }
 
 /// An ability has to be picked, before the match or later. Until it is, nothing
@@ -79,8 +78,8 @@ pub struct DraftView {
     pub text: String,
     /// Their pawns, or none if the ability is not for a pawn to choose.
     pub pawns: Vec<DraftPawn>,
-    /// The abilities that cannot be picked, by [`AbilityInfo::number`].
-    pub taken: Vec<u32>,
+    /// The abilities that cannot be picked, by [`AbilityInfo::name`].
+    pub taken: Vec<String>,
     /// true if the picked ability can replace the one of a pawn, or be left
     /// with [`Game::skip_pick`].
     pub can_skip: bool,
@@ -108,7 +107,7 @@ pub struct TokenView {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct SquareView {
     /// What [`Game::act`] takes.
-    pub id: u32,
+    pub id: String,
     /// Top-left corner of the square.
     pub x: f32,
     pub y: f32,
@@ -153,7 +152,7 @@ pub struct PawnMove {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ActionView {
     /// What [`Game::act`] takes.
-    pub id: u32,
+    pub id: String,
     /// What to write on the button.
     pub label: String,
 }
