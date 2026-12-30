@@ -25,19 +25,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import uniffi.parchiste.Game
-import uniffi.parchiste.GameView
 import uniffi.parchiste.MatchInfo
 
 /**
  * Shows, when tapped, what the key costs on this board and every variable of the
- * match. What it costs each team changes during the match, so it is read again
- * with every [view].
+ * match.
  */
 @Composable
-fun MatchInfoButton(game: Game, view: GameView) {
+fun MatchInfoButton(info: MatchInfo) {
     var open by remember { mutableStateOf(false) }
-    val info = remember(game, view) { game.info() }
     OutlinedButton(onClick = { open = true }) { Text("Match parameters") }
     if (open) MatchInfoDialog(info) { open = false }
 }

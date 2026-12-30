@@ -6,23 +6,17 @@
         android:label="Parchiste"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
-        <!-- A match lives in the activity: a change of settings must not restart it. -->
+        <!-- A change of settings keeps the zoom of the board and what is half written. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="true"
-            android:screenOrientation="sensorLandscape">
+            android:screenOrientation="sensorLandscape"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name=".AbilityActivity"
-            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

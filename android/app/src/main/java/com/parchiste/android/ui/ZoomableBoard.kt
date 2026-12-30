@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.parchiste.android.BoardImage
+import com.parchiste.android.MovingPawns
 import kotlin.math.PI
 import kotlin.math.sin
 import uniffi.parchiste.PathPoint
@@ -78,7 +79,8 @@ private val NumberPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.LINEAR_TEXT_FLAG 
 
 /**
  * Shows the board's vector picture filling the available space, with the
- * [pawns] on top, the [moving] ones hopping along their paths, and the [target]
+ * [pawns] on top, the [moving] ones hopping along their paths, where they are
+ * [elapsed] milliseconds after they started, and the [target]
  * square where the selected one would land; tapping one that can be selected
  * calls [onPawn] with its id, at once. Under them are the [tokens] of the
  * abilities, and the [squares] to choose from, which call [onSquare]. Pinch to
@@ -98,6 +100,7 @@ fun ZoomableBoard(
     tokens: List<TokenView>,
     squares: List<SquareView>,
     moving: MovingPawns?,
+    elapsed: () -> Float,
     onPawn: (UInt) -> Unit,
     onSquare: (UInt) -> Unit,
     modifier: Modifier = Modifier,
@@ -234,7 +237,7 @@ fun ZoomableBoard(
                 // Last, so they pass over the others.
                 if (moving != null) {
                     onTheirWay.forEach {
-                        val (center, size) = positionAt(moves.getValue(it.id), moving.elapsed.value)
+                        val (center, size) = positionAt(moves.getValue(it.id), elapsed())
                         drawPawn(it, center, it.radius * size, highlight)
                     }
                 }

@@ -8,10 +8,10 @@ ABIS         ?= x86_64 arm64-v8a
 DEV_RUN = docker run --rm -v "$(CURDIR)":/app -v $(CARGO_VOLUME):/usr/local/cargo/registry
 
 .DEFAULT_GOAL := help
-.PHONY: help build dev-image test lint fmt fmt-check shell check android-apk desktop-deb clean
+.PHONY: help build dev-image test lint fmt fmt-check shell check android-test android-apk desktop-deb clean
 
 help: ## List the commands
-	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-11s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-12s %s\n", $$1, $$2}'
 
 ## Build image
 
@@ -41,6 +41,9 @@ shell: dev-image ## Open a shell in the development image
 check: fmt-check lint test ## Formatting, Clippy and tests together
 
 ## Android image
+
+android-test: ## Run the unit tests of the Android app
+	docker build --target android-test .
 
 android-apk: ## Build the debug APK into ./parchiste-debug.apk; ABIS="x86_64" for the emulator only
 	docker build --target apk --build-arg ANDROID_ABIS="$(ABIS)" --output type=local,dest=. .

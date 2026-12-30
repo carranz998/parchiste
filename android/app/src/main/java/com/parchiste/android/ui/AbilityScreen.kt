@@ -38,7 +38,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,12 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.parchiste.android.abilities
+import com.parchiste.android.MatchViewModel
 import uniffi.parchiste.AbilityInfo
 import uniffi.parchiste.DraftPawn
 import uniffi.parchiste.DraftView
-import uniffi.parchiste.Game
-import uniffi.parchiste.GameView
 import uniffi.parchiste.TagFilter
 import uniffi.parchiste.TagGroup
 import uniffi.parchiste.TagMatch
@@ -61,11 +58,11 @@ import uniffi.parchiste.searchAbilities
 /**
  * The team that picks, its pawns, and the abilities that nobody has: pick a
  * pawn, an ability from the list, and confirm. Then it is the next team's turn.
- * Undo takes back the last pick, whoever made it.
+ * Undo takes back the last pick, whoever made it. [draft] is what the [match]
+ * waits for, and [abilities] are all there are, by number.
  */
 @Composable
-fun AbilityScreen(game: Game, onDone: () -> Unit) {
-    var draft by remember { mutableStateOf(game.view().draft) }
+fun AbilityScreen(draft: DraftView, abilities: Map<UInt, AbilityInfo>, match: MatchViewModel) {
     // A new pick starts with nothing chosen.
     var pawn by remember(draft) { mutableStateOf(firstFree(draft)) }
     var ability by remember(draft) { mutableStateOf<UInt?>(null) }
@@ -76,16 +73,7 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
     var showTags by remember { mutableStateOf(false) }
     val list = remember(draft, search, tags, matching) { LazyListState() }
 
-    val current = draft
-    if (current == null) {
-        LaunchedEffect(Unit) { onDone() }
-        return
-    }
-    fun next(view: GameView) {
-        draft = view.draft
-    }
-
-    val taken = remember(current) { current.taken.toSet() }
+    val taken = remember(draft) { draft.taken.toSet() }
     val groups = remember { allTags() }
     // The chosen tags of each group that has any, by its name.
     val filters = remember(tags, matching) {
@@ -129,41 +117,42 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(Modifier.size(24.dp).background(parseColor(current.color), CircleShape))
-                    Text(current.text, style = MaterialTheme.typography.titleMedium)
+                    Box(Modifier.size(24.dp).background(parseColor(draft.color), CircleShape))
+                    Text(draft.text, style = MaterialTheme.typography.titleMedium)
                 }
-                current.pawns.forEach {
+                draft.pawns.forEach {
                     PawnSlot(
                         pawn = it,
+                        ability = abilities[it.ability],
                         selected = it.index == pawn,
-                        enabled = it.ability == null || current.canSkip,
+                        enabled = it.ability == null || draft.canSkip,
                         onClick = { pawn = it.index },
                     )
                 }
                 val picked = ability
                 Button(
-                    onClick = { if (picked != null) next(game.pickAbility(pawn, picked)) },
+                    onClick = { if (picked != null) match.pickAbility(pawn, picked) },
                     enabled = picked != null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(picked?.let { "Pick ${abilities.getValue(it).name}" } ?: "Pick an ability")
                 }
                 OutlinedButton(
-                    onClick = { next(game.pickAbility(pawn, shown.random().number)) },
+                    onClick = { match.pickAbility(pawn, shown.random().number) },
                     enabled = shown.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Random") }
-                if (current.canSkip) {
+                if (draft.canSkip) {
                     OutlinedButton(
-                        onClick = { next(game.skipPick()) },
+                        onClick = match::skipPick,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Keep these") }
                 }
                 // Nothing to take back in the picks during the match.
-                if (!current.inMatch) {
+                if (!draft.inMatch) {
                     OutlinedButton(
-                        onClick = { next(game.undoPick()) },
-                        enabled = current.canUndo,
+                        onClick = match::undoPick,
+                        enabled = draft.canUndo,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Undo last pick") }
                 }
@@ -181,7 +170,7 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedButton(onClick = { showTags = true }) { Text("Tags") }
-                    SaveButton(game)
+                    SaveButton(match::save)
                 }
                 if (tags.isNotEmpty()) {
                     Row(
@@ -219,8 +208,8 @@ fun AbilityScreen(game: Game, onDone: () -> Unit) {
     }
 }
 
-private fun firstFree(draft: DraftView?): UInt =
-    draft?.pawns?.firstOrNull { it.ability == null }?.index ?: 0u
+private fun firstFree(draft: DraftView): UInt =
+    draft.pawns.firstOrNull { it.ability == null }?.index ?: 0u
 
 private val TagMatch.label: String
     get() = when (this) {
@@ -298,8 +287,14 @@ private fun TagChip(tag: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PawnSlot(pawn: DraftPawn, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val name = pawn.ability?.let { abilities[it]?.name } ?: "No ability yet"
+private fun PawnSlot(
+    pawn: DraftPawn,
+    ability: AbilityInfo?,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val name = ability?.name ?: "No ability yet"
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,

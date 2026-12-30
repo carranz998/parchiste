@@ -12,15 +12,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
-import com.parchiste.android.AppTheme
 
 private val White = lightColorScheme(background = Color.White, surface = Color.White)
 private val Black = darkColorScheme(background = Color.Black, surface = Color.Black)
 
-/** Draws [content] in the theme that [AppTheme] says, and the system bars to match. */
+/** Draws [content] in the white or the [dark] theme, and the system bars to match. */
 @Composable
-fun ParchisteTheme(content: @Composable () -> Unit) {
-    val dark = AppTheme.dark
+fun ParchisteTheme(dark: Boolean, content: @Composable () -> Unit) {
     val colors = if (dark) Black else White
     val window = (LocalContext.current as? Activity)?.window
     SideEffect { window?.match(colors.background, dark) }

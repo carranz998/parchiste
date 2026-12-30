@@ -15,11 +15,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.parchiste.android.AppTheme
 
-/** The first screen. [canLoad] is false while no game is saved. */
+/**
+ * The first screen. [canLoad] is false while no game is saved. [onTheme] is called
+ * with true to change to the [dark] theme.
+ */
 @Composable
-fun HomeScreen(canLoad: Boolean, onLoad: () -> Unit, onNew: () -> Unit) {
+fun HomeScreen(
+    canLoad: Boolean,
+    onLoad: () -> Unit,
+    onNew: () -> Unit,
+    dark: Boolean,
+    onTheme: (Boolean) -> Unit,
+) {
     Surface(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.safeDrawingPadding(),
@@ -38,18 +46,14 @@ fun HomeScreen(canLoad: Boolean, onLoad: () -> Unit, onNew: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Theme")
-                ThemeChip("White", dark = false)
-                ThemeChip("Black", dark = true)
+                ThemeChip("White", selected = !dark) { onTheme(false) }
+                ThemeChip("Black", selected = dark) { onTheme(true) }
             }
         }
     }
 }
 
 @Composable
-private fun ThemeChip(name: String, dark: Boolean) {
-    FilterChip(
-        selected = AppTheme.dark == dark,
-        onClick = { AppTheme.choose(dark) },
-        label = { Text(name) },
-    )
+private fun ThemeChip(name: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected = selected, onClick = onClick, label = { Text(name) })
 }

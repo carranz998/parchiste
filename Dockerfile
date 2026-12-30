@@ -91,13 +91,21 @@ RUN yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/
 RUN ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager \
     "platforms;android-35" "build-tools;35.0.0"
 
-# Android APK stage: build the debug APK with Gradle. Gradle's downloaded
-# dependencies stay in a cache mount between builds.
-FROM android-sdk AS android-apk
+# The Android project with its Kotlin bindings. Gradle's downloaded dependencies
+# stay in a cache mount between builds.
+FROM android-sdk AS android-app
 ENV GRADLE_USER_HOME=/cache/gradle
 WORKDIR /app
 COPY android/ ./
 COPY --from=android-ffi /app/bindings/uniffi/parchiste/ app/src/main/java/uniffi/parchiste/
+
+# Runs the unit tests of the app. They need no phone and no Rust library.
+FROM android-app AS android-test
+RUN --mount=type=cache,id=gradle,target=/cache/gradle \
+    gradle testDebugUnitTest --no-daemon --stacktrace
+
+# Android APK stage: build the debug APK with Gradle.
+FROM android-app AS android-apk
 COPY --from=android-lib /out/jniLibs/ app/src/main/jniLibs/
 RUN --mount=type=cache,id=gradle,target=/cache/gradle \
     gradle assembleDebug --no-daemon --stacktrace

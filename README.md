@@ -17,6 +17,7 @@ make build                                 # build the library in Docker and run
 make test                                  # tests on your current code
 make check                                 # formatting, Clippy and tests
 make shell                                 # a shell with Rust and Cargo
+make android-test                          # run the unit tests of the Android app
 make android-apk                           # build the Android app into parchiste-debug.apk
 make android-apk ABIS=x86_64               # faster: emulator only (or ABIS=arm64-v8a for phones)
 make desktop-deb                           # build the Ubuntu desktop app into parchiste_<version>_amd64.deb
@@ -173,7 +174,7 @@ being played: `{key:80}` in `abilities.txt` is a percentage of the key and
 Before the first turn the teams pick an ability for each of their pawns: one
 team after another, one ability at a time, until every pawn has one. An ability
 that someone picked is gone for everybody. On Android this is a screen of its
-own (`AbilityActivity`), with a search box and a button to pick at random; it
+own (`AbilityScreen`), with a search box and a button to pick at random; it
 opens again when an ability lets a player pick another during the match.
 "Undo last pick" takes back the last pick, ban or skip that a person made, with
 those of the automatic teams after it, and can be repeated up to the first one.
@@ -251,7 +252,12 @@ docker build --target apk --output type=local,dest=. .
 docker build --target apk --build-arg ANDROID_ABIS=x86_64 --output type=local,dest=. .
 ```
 
-The Android build does not run the Rust tests; use `make test` for that.
+The Android build runs no tests: use `make test` for those of the Rust library and
+`make android-test` for those of the app.
+
+`MatchViewModel` holds the match being played, and all the calls to its `Game` go
+through it, always off the main thread; the screens only show its state and tell it what
+the players do. Its tests play with a fake `Game`, so they need no phone.
 
 To install it on a connected phone or a running emulator, use `adb` from the
 Android SDK platform-tools: `adb install -r parchiste-debug.apk`.
