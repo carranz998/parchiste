@@ -5,13 +5,11 @@
 //! long the rows are.
 
 mod builder;
+mod colors;
 mod path;
-mod svg;
 
 #[cfg(test)]
 mod tests;
-
-pub use svg::{CELL_SIZE, MARGIN};
 
 /// A built, validated board, derived from a [`BoardConfig`](crate::config::BoardConfig).
 #[derive(Clone, Debug, Default)]

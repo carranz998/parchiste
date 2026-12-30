@@ -13,19 +13,23 @@
 
 uniffi::setup_scaffolding!();
 
+// They depend on each other one way: `api` → `view` and `save` → `rules` → `board`,
+// and any of them on `config` and `error`.
+mod api;
 mod board;
 mod config;
-mod dice;
 mod error;
-mod ffi;
-mod game;
 mod rules;
+mod save;
+mod view;
 
-pub use config::BoardConfig;
-pub use dice::{default_dice_sides, roll_dice};
-pub use ffi::{default_board_config, player_colors, render_board_svg, BoardSvg, ParchisteError};
-pub use game::{
-    all_tags, search_abilities, AbilityInfo, ActionView, DraftPawn, DraftView, Game, GameView,
-    PathPoint, PawnMove, PawnView, SquareView, TagGroup, TargetView, TokenView,
+pub use api::{
+    all_tags, default_board_config, default_dice_sides, player_colors, render_board_svg, roll_dice,
+    search_abilities, BoardSvg, Game, ParchisteError,
 };
+pub use config::BoardConfig;
 pub use rules::tags::{TagFilter, TagMatch};
+pub use view::{
+    AbilityInfo, ActionView, DraftPawn, DraftView, GameView, PathPoint, PawnMove, PawnView,
+    SquareView, TagGroup, TargetView, TokenView,
+};

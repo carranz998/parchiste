@@ -73,7 +73,7 @@ Only one match is kept: saving another replaces it, after asking.
 
 `Game::save` in the library writes the whole state as JSON and `Game::resume`
 reads it. A change that gives another meaning to a saved field, or another number
-to an ability, or deletes one, must raise `SAVE_VERSION` in `src/game.rs`: older matches are then
+to an ability, or deletes one, must raise `SAVE_VERSION` in `src/save.rs`: older matches are then
 refused with a message. The desktop app does not save matches.
 
 ### Themes
@@ -220,8 +220,9 @@ Where the texts leave room, this is how it plays:
   a lap, neither to build the key nor to enter the hallway.
 - An ability never has to be used, unless its text says it always happens.
 
-The rules are in Rust (`src/rules/`), shared by both apps, and `src/game.rs`
-turns them into what the apps show. The board never changes, so each app caches
+The rules are in Rust (`src/rules/`), shared by both apps. `src/view/` turns them
+into what the apps show, `src/save.rs` writes a match down, and `src/api/` is what
+the apps call. The board never changes, so each app caches
 its drawing; the pawns and the buttons come from the library as short lists after
 every roll or action, with the paths of the pawns that moved, and are drawn on
 top, never cached.

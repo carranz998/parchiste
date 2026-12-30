@@ -15,6 +15,32 @@ impl Board {
         self.pawn_count
     }
 
+    /// Length of a player's home, the wide cell left of their row, in squares:
+    /// one for each of their pawns.
+    pub fn home_length(&self) -> usize {
+        self.pawn_count
+    }
+
+    /// L: squares of the track in each row.
+    pub fn track_length(&self) -> usize {
+        self.track_length
+    }
+
+    /// G: steps from the entry to the goal.
+    pub fn steps_to_goal(&self) -> usize {
+        self.steps_to_goal
+    }
+
+    /// Columns of the safe squares, the same on every row, ascending.
+    pub fn safe_offsets(&self) -> &[usize] {
+        &self.safe_offsets
+    }
+
+    /// Column of the start square, the same on every row.
+    pub fn start_offset(&self) -> usize {
+        self.start_offset
+    }
+
     /// Squares of the track, all rows together.
     pub fn ring_length(&self) -> usize {
         self.player_count * self.track_length

@@ -23,7 +23,7 @@ impl Board {
 
     /// Validates the parameters `b` against the rules `c` and builds it. All
     /// problems found are returned together, in the order the checks run.
-    pub(super) fn build_with(b: &BoardConfig, c: &Constraints) -> Result<Self, Vec<BoardError>> {
+    pub fn build_with(b: &BoardConfig, c: &Constraints) -> Result<Self, Vec<BoardError>> {
         let (n, l, h) = (
             size(b.player_count),
             size(b.track_length),

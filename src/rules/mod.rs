@@ -15,8 +15,8 @@
 //! question, for any player: see [`ask`]. The teams that nobody plays by hand are
 //! in [`auto`].
 //!
-//! This module draws nothing and rolls nothing: [`crate::game`] hands it the
-//! dice and shows the result.
+//! This module draws nothing and rolls nothing: [`crate::api`] hands it the
+//! dice and [`crate::view`] shows the result.
 
 mod ask;
 mod auto;
