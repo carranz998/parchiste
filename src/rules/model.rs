@@ -19,9 +19,6 @@ pub(super) const CAPTURE_BONUS: u32 = 20;
 pub(super) const GOAL_BONUS: u32 = 10;
 /// The most pawns on one square, except the goal.
 pub(super) const SQUARE_CAPACITY: usize = 2;
-/// Pawns of a player in the tests, unless they say otherwise.
-#[cfg(test)]
-pub const PAWN_COUNT: usize = 4;
 /// In place of a pawn's number, for what affects a whole team.
 pub(super) const TEAM: usize = usize::MAX;
 

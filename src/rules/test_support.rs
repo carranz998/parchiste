@@ -4,7 +4,17 @@
 use crate::board::Board;
 use crate::config::BoardConfig;
 
-use super::{catalog, AbilityRef, Action, Match, Stage, PAWN_COUNT};
+use super::{catalog, AbilityRef, Action, Match, Stage};
+
+/// Pawns of a player in the tests, unless they say otherwise.
+pub const PAWN_COUNT: usize = 4;
+
+impl Match {
+    /// The square of the track a pawn is on, if it is on the track.
+    pub(super) fn on_track(&self, player: usize, pawn: usize) -> Option<usize> {
+        self.cell((player, pawn))
+    }
+}
 
 /// A fixed sequence (xorshift), so a failure repeats.
 pub struct Luck(u64);

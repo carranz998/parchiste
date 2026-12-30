@@ -63,8 +63,6 @@ use turn_state::{Bind, Only, TurnState};
 pub use ask::Choice;
 pub use catalog::AbilityRef;
 pub use effects::Token;
-#[cfg(test)]
-pub use model::PAWN_COUNT;
 pub use model::{Action, Die, Pawn, Pawns, Stage, Walk, Who, SPAWN_ROLL};
 pub use outlook::{Outlook, PawnOutlook, Place};
 pub use prices::LEAST_KEY;

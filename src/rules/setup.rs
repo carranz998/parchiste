@@ -44,11 +44,6 @@ impl Draft {
         self.taken.iter().copied()
     }
 
-    #[cfg(test)]
-    pub(super) fn forbid(&mut self, ability: AbilityRef) {
-        self.taken.insert(ability);
-    }
-
     /// true if the next ability is taken out of the game instead of picked.
     pub fn is_banning(&self) -> bool {
         self.banning
@@ -238,3 +233,6 @@ impl Match {
         }
     }
 }
+
+#[cfg(test)]
+mod test_support;

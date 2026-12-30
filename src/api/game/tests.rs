@@ -1,9 +1,12 @@
 use super::*;
 use crate::config::MAX_PAWN_COUNT;
-use crate::rules::{catalog, Action, Pawn, Stage, PAWN_COUNT, SPAWN_ROLL};
+use crate::rules::test_support::PAWN_COUNT;
+use crate::rules::{catalog, Action, Pawn, Stage, SPAWN_ROLL};
 use crate::save::SAVE_VERSION;
+use crate::view::action_ids::action_id;
+use crate::view::moves::{FLIGHT_MS, MAX_HOPS};
 use crate::view::svg::{CELL_SIZE, MARGIN};
-use crate::view::{action_id, ActionView, PathPoint, PawnView, DUEL_DELAY_MS, FLIGHT_MS, MAX_HOPS};
+use crate::view::{ActionView, PathPoint, PawnView, DUEL_DELAY_MS};
 
 const HOME: [Option<usize>; PAWN_COUNT] = [None; PAWN_COUNT];
 

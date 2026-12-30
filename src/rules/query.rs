@@ -217,11 +217,6 @@ impl Match {
         self.board.track_index(who.0, self.pawn(who).progress?)
     }
 
-    #[cfg(test)]
-    pub(super) fn on_track(&self, player: usize, pawn: usize) -> Option<usize> {
-        self.cell((player, pawn))
-    }
-
     pub(super) fn start(&self, player: usize) -> usize {
         self.board.track_index(player, 0).unwrap_or(0)
     }

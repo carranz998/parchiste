@@ -138,12 +138,6 @@ impl AbilityState {
         self.spent.retain(|&(w, _), l| w.0 != team || *l != limit);
     }
 
-    /// Everybody can use every ability again.
-    #[cfg(test)]
-    pub(super) fn renew_all(&mut self) {
-        self.spent.clear();
-    }
-
     // What they remember.
 
     /// What an ability remembers of its pawn, or 0.
@@ -165,3 +159,6 @@ impl AbilityState {
             .retain(|&(_, ability), var| ability.change(rule).is_none() || *var != n);
     }
 }
+
+#[cfg(test)]
+mod test_support;

@@ -2,7 +2,9 @@
 
 use super::effects::Kind;
 use super::model::{CAPTURE_BONUS, SQUARE_CAPACITY};
-use super::test_support::{abilities, ability, any_ability, board, board_for, step, Luck};
+use super::test_support::{
+    abilities, ability, any_ability, board, board_for, step, Luck, PAWN_COUNT,
+};
 use super::turn_state::Bonus;
 use super::*;
 

@@ -6,12 +6,12 @@
 //! shown.
 
 mod abilities;
-mod action_ids;
+pub mod action_ids;
 mod actions;
 mod draft;
 mod info;
 mod layout;
-mod moves;
+pub mod moves;
 mod records;
 mod squares;
 pub mod svg;
@@ -20,12 +20,8 @@ use crate::board::Board;
 use crate::rules::{Match, Stage, SPAWN_ROLL};
 
 pub use abilities::{abilities_of, tag_groups};
-#[cfg(test)]
-pub use action_ids::action_id;
 pub use action_ids::{action_of, answer_of};
 pub use info::info_of;
-#[cfg(test)]
-pub use moves::{FLIGHT_MS, MAX_HOPS};
 pub use records::*;
 
 use actions::actions_of;
@@ -134,12 +130,4 @@ fn readable_on(color: &str) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::readable_on;
-
-    #[test]
-    fn numbers_are_dark_on_light_colors_and_white_on_dark_ones() {
-        assert_eq!(readable_on("#fdd835"), "#212121");
-        assert_eq!(readable_on("#8e24aa"), "#ffffff");
-    }
-}
+mod tests;
