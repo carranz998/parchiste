@@ -6,3 +6,4 @@ android/app/build
 android/build
 *.apk
 *.deb
+**/__pycache__

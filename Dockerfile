@@ -145,6 +145,7 @@ RUN set -e; \
     install -m 644 /out/lib/parchiste.py $root/usr/lib/parchiste/; \
     install -m 644 /out/lib/libparchiste.so $root/usr/lib/parchiste/; \
     install -m 755 desktop/parchiste_desktop.py $root/usr/lib/parchiste/; \
+    install -m 644 -D -t $root/usr/lib/parchiste/parchiste_ui desktop/parchiste_ui/*.py; \
     install -m 755 desktop/parchiste $root/usr/bin/; \
     install -m 644 desktop/parchiste.desktop $root/usr/share/applications/; \
     strip --strip-unneeded $root/usr/lib/parchiste/libparchiste.so; \

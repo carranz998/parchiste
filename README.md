@@ -283,6 +283,9 @@ librsvg, already present on a standard Ubuntu desktop). Then open Parchiste
 from the app grid, or run `parchiste`. Remove it with `sudo apt remove parchiste`.
 The package is built for the architecture Docker runs on: amd64 on a usual PC.
 
+The app is in `desktop/parchiste_ui/`, with a module for each screen;
+`desktop/parchiste_desktop.py` only starts it.
+
 ## Work on the code
 
 The `dev` image has Rust, Cargo, Clippy and rustfmt. Mount this folder into it
