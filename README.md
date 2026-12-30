@@ -303,3 +303,8 @@ folder. In Windows PowerShell, write `${PWD}` instead of `"$PWD"`.
 
 `make build` (or `docker build --target build -t parchiste .`) compiles the
 library and runs the tests in a fresh image.
+
+GitHub runs `make check`, `make android-test`, `make android-apk` and
+`make desktop-deb` on every pull request and every push to `main`
+(`.github/workflows/ci.yml`). The APK and the `.deb` can be downloaded from the
+page of each run for 14 days.

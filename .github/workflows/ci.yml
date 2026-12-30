@@ -1,0 +1,57 @@
+# Runs the same make commands as on your computer: see the README.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run of the one before.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  library:
+    name: Library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Formatting, Clippy and tests
+        run: make check
+
+  android:
+    name: Android app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests
+        run: make android-test
+      - name: Build the APK
+        run: make android-apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: parchiste-apk
+          path: parchiste-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  desktop:
+    name: Desktop app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the package
+        run: make desktop-deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: parchiste-deb
+          path: parchiste_*.deb
+          if-no-files-found: error
+          retention-days: 14
