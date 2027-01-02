@@ -139,12 +139,14 @@ impl Match {
     /// Sends the last pawn used home, unless it is already at the goal.
     pub(super) fn punish(&mut self) -> Res {
         let team = self.turn;
-        if let Some(s) = self.ours_on(team, Rule::HatTrick).next() {
-            self.fire(s.who, s.ability);
-            self.hop(s.who, s.who, s.n, true)?;
-            return Ok(());
+        if let Some(who) = self.now.last_used.map(|pawn| (team, pawn)) {
+            if let Some(s) = self.own(who, Rule::HatTrick) {
+                self.fire(s.who, s.ability);
+                self.hop(s.who, who, s.n, true)?;
+                return Ok(());
+            }
         }
-        let Some(who) = self.now.last_used.map(|p| (team, p)) else {
+        let Some(who) = self.now.last_used.map(|pawn| (team, pawn)) else {
             return Ok(());
         };
         if self.at_goal(who) || self.at_home(who) {
@@ -514,10 +516,12 @@ impl Match {
                 self.now.extra.push(true);
             }
         }
-        for s in self.ours_on(team, Rule::ShieldIdle) {
-            if !self.now.memory.moved.contains(&s.who.1) {
-                self.fire(s.who, s.ability);
-                self.shield(s.who, s.ability);
+        for who in self.team_on(team) {
+            if !self.now.memory.moved.contains(&who.1) {
+                for s in self.all_own(who, Rule::ShieldIdle) {
+                    self.fire(s.who, s.ability);
+                    self.shield(who, s.ability);
+                }
             }
         }
         for s in self.ours_on(team, Rule::MarkBeside) {

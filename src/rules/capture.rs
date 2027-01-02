@@ -232,7 +232,7 @@ impl Match {
             .collect();
         let split = pair.len() == 2 && self.can_split(who, &pair, cell);
         if let Some(s) = self.has(who, Rule::SplitBarrier).filter(|_| split) {
-            self.fire(who, s.ability);
+            self.fire(s.who, s.ability);
         }
         if let Some(ability) = pierced {
             self.fire(holder, ability);
@@ -264,9 +264,9 @@ impl Match {
         let soft = self.has(foe, Rule::SoftLanding);
         let soft = soft.filter(|_| self.start_has_room(foe, 0));
         if let Some(s) = tough {
-            self.fire(foe, s.ability);
+            self.fire(s.who, s.ability);
         } else if let Some(s) = soft {
-            self.fire(foe, s.ability);
+            self.fire(s.who, s.ability);
             self.put(foe, Some(0), &[]);
             // As if it had just come out.
             self.pawn_mut(foe).lapped = false;
@@ -294,19 +294,19 @@ impl Match {
     /// What the abilities of the captor and its team do.
     fn captor_effects(&mut self, who: Who, foe: Who, cell: usize, worth: u32) -> Res {
         if let Some(s) = self.has(who, Rule::StealPoints).filter(|_| worth > 0) {
-            self.fire(who, s.ability);
+            self.fire(s.who, s.ability);
             self.gain(who, worth.min(s.count()))?;
         }
         if let Some(s) = self.has(who, Rule::CaptureDoubles) {
             let points = self.points(who);
             if points > 0 {
-                self.fire(who, s.ability);
+                self.fire(s.who, s.ability);
                 self.pawn_mut(who).points = (2 * points).min(self.key_points() - 1).max(points);
             }
         }
         if let Some(s) = self.has(who, Rule::ForgeOnCapture) {
             if self.points(who) >= self.key_share(s.count()) && !self.waits_for_lap(who) {
-                self.fire(who, s.ability);
+                self.fire(s.who, s.ability);
                 self.gain(who, self.key_cost(who))?;
             }
         }
@@ -315,7 +315,7 @@ impl Match {
             if let ([p], false) = (&self.on_cell(next)[..], self.is_safe(next)) {
                 let p = *p;
                 if p.0 != who.0 && !self.is_loaded(p) && !self.under(Kind::Shield, p) {
-                    self.fire(who, s.ability);
+                    self.fire(s.who, s.ability);
                     self.strike(p)?;
                 }
             }
@@ -323,18 +323,18 @@ impl Match {
         if let Some(s) = self.has(who, Rule::CaptureDrains) {
             for f in self.foes(who.0) {
                 if self.near_cell(f, cell, s.reach) && self.points(f) > 0 {
-                    self.fire(who, s.ability);
+                    self.fire(s.who, s.ability);
                     self.pay(f, s.count());
                 }
             }
         }
         if let Some(s) = self.has(who, Rule::CaptureBansBank) {
-            self.fire(who, s.ability);
+            self.fire(s.who, s.ability);
             let end = self.next_turn(foe.0);
-            self.affect(Kind::NoBank, (foe.0, TEAM), who, s.ability, end);
+            self.affect(Kind::NoBank, (foe.0, TEAM), s.who, s.ability, end);
         }
         if let Some(s) = self.has(who, Rule::ShieldOnCapture) {
-            self.fire(who, s.ability);
+            self.fire(s.who, s.ability);
             self.shield(who, s.ability);
         }
         if let Some(s) = self.has(who, Rule::CapturePushes) {
@@ -342,7 +342,7 @@ impl Match {
             others.retain(|&p| self.can_hop(p, -s.n));
             let text = format!("which other pawn moves {} back?", s.n);
             if let Some(p) = self.pick(foe, s.ability, &text, &others, false)? {
-                self.fire(who, s.ability);
+                self.fire(s.who, s.ability);
                 self.hop(s.who, p, -s.n, false)?;
             }
         }
