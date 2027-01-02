@@ -52,10 +52,10 @@ pub(super) struct Way {
 
 impl Way {
     /// For a move that is the effect of an ability.
-    pub fn hop(back: bool, capture: bool) -> Self {
+    pub fn hop(back: bool, capture: bool, bonus: bool) -> Self {
         Self {
             roll: 0,
-            bonus: false,
+            bonus,
             back,
             capture,
             main: false,
@@ -645,8 +645,10 @@ impl Match {
                     .filter(|&m| self.cell(m) == Some(start))
                     .collect();
                 if self.has_room(who, to) && self.on_cell(to).len() < SQUARE_CAPACITY {
-                    if let Some(m) = self.pick(who, s.ability, "who rides along?", &mates, true)? {
-                        self.fire(who, s.ability);
+                    if let Some(m) =
+                        self.pick(s.who, s.ability, "who rides along?", &mates, true)?
+                    {
+                        self.fire(s.who, s.ability);
                         self.jump(m, to, false)?;
                     }
                 }
@@ -672,7 +674,7 @@ impl Match {
             self.now.encore = false;
         }
         if let Some(s) = self.has(who, Rule::ShieldOnSix).filter(|_| six) {
-            self.fire(who, s.ability);
+            self.fire(s.who, s.ability);
             self.shield(who, s.ability);
         }
         if let Some(s) = self.has(who, Rule::BankOnSix).filter(|_| six) {
@@ -688,10 +690,10 @@ impl Match {
         // It can risk more steps.
         while let Some(s) = self.has(who, Rule::PushLuck).filter(|_| plan.roll > 0) {
             let text = format!("roll for {} more squares? A 1 sends it back", s.n);
-            if !self.can_hop(who, s.n) || !self.may(who, s.ability, &text)? {
+            if !self.can_hop(who, s.n) || !self.may(s.who, s.ability, &text)? {
                 break;
             }
-            self.fire(who, s.ability);
+            self.fire(s.who, s.ability);
             if self.die()? == 1 {
                 let back =
                     self.now.memory.start[who.1].and_then(|p| self.board.track_index(who.0, p));
@@ -716,30 +718,58 @@ impl Match {
         there.iter().filter(|&&p| p != who).count() < SQUARE_CAPACITY && self.can_stop(who, cell)
     }
 
-    fn hop_plan(&self, who: Who, steps: i64, capture: bool) -> Option<Plan> {
+    fn hop_plan(&self, who: Who, steps: i64, capture: bool, bonus: bool) -> Option<Plan> {
         if self.at_goal(who) || steps == 0 {
             return None;
         }
-        self.route(who, steps.abs(), Way::hop(steps < 0, capture))
-            .filter(|p| self.can_end(p))
+        let way = Way::hop(steps < 0, capture, bonus);
+        let route = self.route(who, steps.abs(), way.clone());
+        if route.is_some() || !bonus {
+            return route.filter(|p| self.can_end(p));
+        }
+        let source = self.ours(who.0, Rule::BonusPassBarriers).next()?;
+        let through = Way {
+            through: true,
+            used: vec![source.by()],
+            ..way
+        };
+        let mut plan = self.route(who, steps.abs(), through)?;
+        plan.by = Some(source.ability);
+        self.can_end(&plan).then_some(plan)
     }
 
     pub(super) fn can_hop(&self, who: Who, steps: i64) -> bool {
-        !self.under(Kind::NoMove, who) && self.hop_plan(who, steps, false).is_some()
+        !self.under(Kind::NoMove, who) && self.hop_plan(who, steps, false, false).is_some()
+    }
+
+    /// Whether an ability can offer this bonus move to a pawn.
+    pub(super) fn can_offer(&self, who: Who, steps: i64) -> bool {
+        !self.under(Kind::NoMove, who) && self.hop_plan(who, steps, false, true).is_some()
     }
 
     /// Moves a pawn some squares, because of `by`, back if they are negative. A foe that cannot
     /// go all the way goes as far as it can. true if it moved.
     pub(super) fn hop(&mut self, by: Who, who: Who, steps: i64, capture: bool) -> Res<bool> {
+        self.hop_with_bonus(by, who, steps, capture, false)
+    }
+
+    fn hop_with_bonus(
+        &mut self,
+        by: Who,
+        who: Who,
+        steps: i64,
+        capture: bool,
+        bonus: bool,
+    ) -> Res<bool> {
         let foe = by.0 != who.0;
         let mut steps = steps;
         if self.at_home(who) || self.at_goal(who) {
             return Ok(false);
         }
-        let mut plan = self.hop_plan(who, steps, capture);
+        let mut plan = self.hop_plan(who, steps, capture, bonus);
         while foe && plan.is_none() && steps != 0 {
             steps -= steps.signum();
-            plan = self.hop_plan(who, steps, capture);
+            plan = self.hop_plan(who, steps, capture, bonus);
         }
         let Some(plan) = plan else { return Ok(false) };
         self.travel(plan)?;
@@ -748,7 +778,7 @@ impl Match {
 
     /// Offers a pawn some squares, if it can move them. They capture nothing.
     pub(super) fn offer(&mut self, by: (Who, AbilityRef), who: Who, steps: i64) -> Res<bool> {
-        if !self.can_hop(who, steps) {
+        if !self.can_offer(who, steps) {
             return Ok(false);
         }
         let name = self.label(who, by.0 .0).to_lowercase();
@@ -758,7 +788,7 @@ impl Match {
             return Ok(false);
         }
         self.fire(by.0, by.1);
-        self.hop(by.0, who, steps, false)
+        self.hop_with_bonus(by.0, who, steps, false, true)
     }
 
     /// Offers some squares to any pawn of a team.

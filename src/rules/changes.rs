@@ -394,7 +394,7 @@ pub enum Rule {
     RollAtGoal,
 
     // Rolls and turns.
-    /// Instead of the penalty for three sixes, it moves `n`.
+    /// Instead of the penalty for three sixes, the last pawn used moves `n`.
     HatTrick,
     /// It can reroll a foe's roll that would capture it.
     RerollCapture,
@@ -445,7 +445,8 @@ impl Rule {
     pub(super) const WORDS: usize = Self::Dazzle as usize / 64 + 1;
 }
 
-/// A circumstance of the pawn that has the ability, or of its team.
+/// A circumstance of the pawn with the ability, or its team. For shared
+/// changes, it is checked on the pawn receiving the effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
     Carrier,
@@ -490,6 +491,8 @@ pub struct Change {
     pub reach: usize,
     /// It only works while all of these hold.
     pub when: &'static [When],
+    /// Allies can also benefit; circumstances are checked on the recipient.
+    pub team: bool,
 }
 
 impl Change {
@@ -504,6 +507,10 @@ impl Change {
     pub(super) const fn when(self, when: &'static [When]) -> Self {
         Self { when, ..self }
     }
+
+    pub(super) const fn team(self) -> Self {
+        Self { team: true, ..self }
+    }
 }
 
 pub(super) const fn on(rule: Rule) -> Change {
@@ -512,6 +519,7 @@ pub(super) const fn on(rule: Rule) -> Change {
         n: 0,
         reach: 0,
         when: &[],
+        team: false,
     }
 }
 

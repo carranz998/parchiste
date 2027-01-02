@@ -445,10 +445,36 @@ impl Match {
         }
     }
 
-    /// Every change a pawn makes to a rule now, wherever it is.
+    /// Adds the team-shared changes of a pawn to a recipient's rules.
+    fn find_shared(&self, holder: Who, recipient: Who, rule: Rule, found: &mut Vec<Source>) {
+        if self.cell(holder).is_none() {
+            return;
+        }
+        for &ability in self.kit(holder) {
+            let Some(change) = ability.change(rule).filter(|change| {
+                change.team && change.when.iter().all(|&w| self.is_when(w, recipient))
+            }) else {
+                continue;
+            };
+            if self.works(holder, ability) {
+                found.push(Source {
+                    who: holder,
+                    ability,
+                    n: change.n,
+                    reach: change.reach,
+                });
+            }
+        }
+    }
+
+    /// Every change that applies to a pawn now, wherever its source is.
     pub(super) fn all_own(&self, who: Who, rule: Rule) -> Vec<Source> {
         let mut found = Vec::new();
         if self.abilities.change(rule) {
+            // Shared effects take precedence when a rule selects only one source.
+            for ally in self.allies(who) {
+                self.find_shared(ally, who, rule, &mut found);
+            }
             self.find(who, rule, &mut found);
         }
         found

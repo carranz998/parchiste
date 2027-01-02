@@ -145,8 +145,8 @@ impl Match {
                 .filter(|&c| c != cell)
                 .min_by_key(|&c| self.dist(cell, c));
             if let Some(next) = next.filter(|&c| self.has_room(who, c)) {
-                if self.may(who, s.ability, "jump to the next start square?")? {
-                    self.fire(who, s.ability);
+                if self.may(s.who, s.ability, "jump to the next start square?")? {
+                    self.fire(s.who, s.ability);
                     self.jump(who, next, false)?;
                 }
             }
@@ -157,7 +157,7 @@ impl Match {
             let at = self.cell(who);
             if let Some(at) = at.filter(|&at| self.on_cell(at).len() < SQUARE_CAPACITY) {
                 if let Some(a) = self.pick(who, s.ability, "who joins it?", &near, true)? {
-                    self.fire(who, s.ability);
+                    self.fire(s.who, s.ability);
                     self.jump(a, at, false)?;
                 }
             }
@@ -169,7 +169,7 @@ impl Match {
                 let ally = self.on_cell(far).iter().any(|p| p.0 == who.0 && *p != who);
                 if let ([foe], true) = (&self.on_cell(near)[..], ally && !self.is_safe(near)) {
                     if foe.0 != who.0 {
-                        self.fire(who, s.ability);
+                        self.fire(s.who, s.ability);
                         self.strike(*foe)?;
                     }
                 }

@@ -163,7 +163,7 @@ impl Match {
             Deed::AddRolls(_) => self.now.bonus.is_some_and(|b| b.capture),
             Deed::BuyRoll => matches!(self.stage, Stage::Spend { .. } | Stage::End),
             Deed::BackAndBank => {
-                let back = moves::Way::hop(true, false);
+                let back = moves::Way::hop(true, false, false);
                 self.can_bank(who)
                     && self
                         .route(who, i64::from(value), back)
@@ -171,7 +171,7 @@ impl Match {
             }
             Deed::JumpAcross => self.across(who).is_some(),
             Deed::BuySteps(_) => self.can_hop(who, 1),
-            Deed::MoveAllies(n) => allies().iter().any(|&a| self.can_hop(a, self.long(n))),
+            Deed::MoveAllies(n) => allies().iter().any(|&a| self.can_offer(a, self.long(n))),
             Deed::MoveBarrier => {
                 self.in_barrier(who)
                     && (self.can_shift_barrier(who, 1) || self.can_shift_barrier(who, -1))

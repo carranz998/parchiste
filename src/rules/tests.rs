@@ -61,6 +61,97 @@ fn no_duel() -> u32 {
     panic!("no duel expected")
 }
 
+#[test]
+fn offered_ally_moves_use_team_bonus_synergies() {
+    let mut g = game([at(1), at(2), at(2), with(5, 12)], [HOME; 4]);
+    let charge = super::test_support::ability("Charge");
+    g.abilities.set_kit((0, 3), vec![charge]);
+    assert!(!g.can_offer((0, 0), 3));
+
+    let open_road = super::test_support::ability("Open Road");
+    g.abilities.set_kit((0, 1), vec![open_road]);
+    assert!(g.can_offer((0, 0), 3));
+
+    g.stage = Stage::Spend {
+        value: 3,
+        bonus: false,
+    };
+    g.act(
+        Action::Use {
+            pawn: 3,
+            ability: charge,
+        },
+        &mut no_duel,
+    );
+    while g.asking().is_some() {
+        g.answer(0, &mut no_duel);
+    }
+    assert_eq!(g.pawn((0, 0)).progress, Some(4));
+}
+
+#[test]
+fn a_teammates_sprinter_boosts_an_unloaded_pawn() {
+    let mut g = game([at(1), with(10, 4), HOME, HOME], [HOME; 4]);
+    let sprinter = super::test_support::ability("Sprinter");
+    g.abilities.set_kit((0, 1), vec![sprinter]);
+
+    let boosted = g
+        .plans((0, 0), 3, false)
+        .into_iter()
+        .find(|plan| plan.to == 7)
+        .unwrap();
+    assert!(!boosted.capture);
+    assert!(boosted.used.contains(&((0, 1), sprinter)));
+
+    g.pawns[0][0].points = 1;
+    let loaded = g
+        .plans((0, 0), 3, false)
+        .into_iter()
+        .find(|plan| plan.to == 4)
+        .unwrap();
+    assert!(loaded.capture);
+    assert!(!loaded.used.contains(&((0, 1), sprinter)));
+}
+
+#[test]
+fn hat_trick_moves_the_pawn_that_used_the_third_six() {
+    let mut g = game([at(3), at(8), HOME, HOME], [HOME; 4]);
+    let hat_trick = super::test_support::ability("Hat-trick");
+    g.abilities.set_kit((0, 1), vec![hat_trick]);
+    g.now.last_used = Some(0);
+
+    g.punish().unwrap();
+
+    assert_eq!(g.pawn((0, 0)).progress, Some(13));
+    assert_eq!(g.pawn((0, 1)).progress, Some(8));
+}
+
+#[test]
+fn a_teammates_tortoise_protects_unloaded_allies() {
+    let mut g = game([at(1), at(8), HOME, HOME], [at(2), HOME, HOME, HOME]);
+    let tortoise = super::test_support::ability("Tortoise");
+    g.abilities.set_kit((0, 1), vec![tortoise]);
+    let plan = g.plans((1, 0), 1, false).remove(0);
+
+    assert!(g.is_shielded((0, 0), &plan));
+    g.pawns[0][0].points = 1;
+    assert!(!g.is_shielded((0, 0), &plan));
+}
+
+#[test]
+fn a_teammates_safe_cracker_enables_safe_square_captures() {
+    let mut g = game([at(6), at(10), HOME, HOME], [at(24), HOME, HOME, HOME]);
+    let safe_cracker = super::test_support::ability("Safe Cracker");
+    g.abilities.set_kit((0, 1), vec![safe_cracker]);
+    let plan = g
+        .plans((0, 0), 1, false)
+        .into_iter()
+        .find(|plan| plan.to == 7)
+        .unwrap();
+
+    assert!(g.victims(&plan).contains(&(1, 0)));
+}
+
 fn roll(game: &mut Match, value: u32) {
     game.roll(value, &mut no_duel);
 }
