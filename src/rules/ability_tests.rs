@@ -593,6 +593,25 @@ fn rendezvous_stops_early_with_an_ally_or_on_a_safe_square() {
     };
     g.act(stop, &mut never);
     assert_eq!(g.mates((0, 0)), [(0, 1)]);
+    assert!(g.abilities.is_spent((0, 0), ability("Rendezvous")));
+}
+
+#[test]
+fn ghost_only_lets_unloaded_teammates_pass_barriers() {
+    let at = plain_stretch(&Match::new(board(2)));
+    for (points, has_key, can_pass) in [(0, false, true), (1, false, false), (0, true, false)] {
+        let mut g = set([
+            [
+                (at, points, has_key, &["Ghost"]),
+                (at + 2, 0, false, &[]),
+                (at + 2, 0, false, &[]),
+                NOBODY,
+            ],
+            [NOBODY; PAWN_COUNT],
+        ]);
+        g.roll(4, &mut never);
+        assert_eq!(g.options().contains(&Action::Move(0)), can_pass);
+    }
 }
 
 #[test]
